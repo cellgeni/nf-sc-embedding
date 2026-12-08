@@ -2,17 +2,19 @@ nextflow.enable.types = true
 
 include { SCANPY_UMAP } from '../../../modules/cellgeni/scanpy/umap'
 include { SCANPY_PLOTEMBEDDING } from '../../../modules/cellgeni/scanpy/plotembedding'
-include { Dataset; Embedding; Umap; Plots } from '../../../workflows/types'
+include { Dataset; Embedding; RunCount; Umap; Plots } from '../../../workflows/types'
 
 /*
  * A UMAP of every embedding (once per embedding task: runs that share one share its UMAP), then the figures of each
  * dataset: one per run and colour, and one comparison per colour. Colours: --plot_color, or else the batch column
- * (when the dataset has two or more batches) and the label column.
+ * (when the dataset has two or more batches) and the label column. `sizes` gives each dataset's number of runs, so
+ * a dataset's figures start as soon as its own UMAPs are done.
  */
 workflow VISUALISE {
     take:
     embeddings: Channel<Embedding>
     datasets: Channel<Dataset>
+    sizes: Channel<RunCount>
     umap_args: String
     umap_engine: String
     plot_color: String?
@@ -34,13 +36,14 @@ workflow VISUALISE {
         .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, umap: u.umap) }
 
     // One figure task per dataset, once all its UMAPs are done; runs in name order
-    per_dataset = run_umaps.collect().flatMap { all ->
-        all.groupBy { u -> u.dataset }.entrySet().collect { e ->
-            def sorted = e.value.toSorted { u -> u.run }
-            record(dataset: e.key, umaps: sorted.collect { u -> u.umap }.toList(),
+    per_dataset = run_umaps.join(sizes, by: 'dataset')
+        .map { u -> tuple(groupKey(u.dataset, u.n_runs), u) }
+        .groupBy()
+        .map { group ->
+            def sorted = group[1].toSorted { u -> u.run }
+            record(dataset: "${group[0]}", umaps: sorted.collect { u -> u.umap }.toList(),
                    names: sorted.collect { u -> u.run }.toList())
-        }.toList()
-    }
+        }
     plot_inputs = per_dataset.join(
         datasets.map { d -> record(dataset: d.id, adata: d.adata, n_batches: d.n_batches) }, by: 'dataset'
     )

@@ -53,6 +53,12 @@ record Run {
     params: Map<String, String>
 }
 
+// How many runs a dataset has: steps that gather a dataset's runs start as soon as all of its own are done
+record RunCount {
+    dataset: String
+    n_runs: Integer
+}
+
 // The embedding a run produced; key is the obsm key inside the slim object (X_<step>), task the id of the task that
 // computed it (runs that resolve to the same parameters share it)
 record Embedding {

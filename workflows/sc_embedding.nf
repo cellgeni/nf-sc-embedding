@@ -7,7 +7,7 @@ include { EMBED_ATAC } from '../subworkflows/local/embed_atac'
 include { VISUALISE } from '../subworkflows/local/visualise'
 include { EVALUATE } from '../subworkflows/local/evaluate'
 include { ANNDATA_ASSEMBLE } from '../modules/cellgeni/anndata/assemble'
-include { Sample; Dataset; Run; Embedding; Umap; Plots; Scores; ScoreTable; Assembled } from './types'
+include { Sample; Dataset; Run; RunCount; Embedding; Umap; Plots; Scores; ScoreTable; Assembled } from './types'
 include { matchesAny } from './routes'
 
 /*
@@ -43,27 +43,31 @@ workflow SC_EMBEDDING {
     datasets = DATASETS(ingest, groups, batch_key, concat_args, inspect_args)
 
     runs = datasets.flatMap { d -> runsFor(d, specs) }
+    sizes = datasets.map { d -> record(dataset: d.id, n_runs: runsFor(d, specs).size()) }
     rna = EMBED_RNA(runs.filter { r -> r.modality == 'rna' }, datasets.filter { d -> d.modality == 'rna' })
     atac = EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }, datasets.filter { d -> d.modality == 'atac' })
     embeddings = rna.mix(atac)
 
     vis = VISUALISE(
-        embeddings.filter { _e -> plot }, datasets, umap_args, umap_engine, plot_color, batch_key, label_key, plot_args
+        embeddings.filter { _e -> plot }, datasets, sizes, umap_args, umap_engine, plot_color, batch_key, label_key,
+        plot_args
     )
-    ev = EVALUATE(embeddings.filter { _e -> scib }, datasets, baselines, scib_args, scib_engine)
+    ev = EVALUATE(embeddings.filter { _e -> scib }, datasets, sizes, baselines, scib_args, scib_engine)
 
     // One object per dataset with every run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>)
     parts = embeddings.filter { _e -> assemble }
         .map { e -> record(dataset: e.dataset, file: e.embedding, name: e.run) }
         .mix(vis.umaps.filter { _u -> assemble }
             .map { u -> record(dataset: u.dataset, file: u.umap, name: "X_umap_${u.run}") })
-    per_dataset = parts.collect().flatMap { all ->
-        all.groupBy { p -> p.dataset }.entrySet().collect { e ->
-            def sorted = e.value.toSorted { p -> p.name }
-            record(dataset: e.key, files: sorted.collect { p -> p.file }.toList(),
+    // Each run gives its embedding, and its UMAP when figures are on
+    per_dataset = parts.join(sizes, by: 'dataset')
+        .map { p -> tuple(groupKey(p.dataset, p.n_runs * (plot ? 2 : 1)), p) }
+        .groupBy()
+        .map { group ->
+            def sorted = group[1].toSorted { p -> p.name }
+            record(dataset: "${group[0]}", files: sorted.collect { p -> p.file }.toList(),
                    names: sorted.collect { p -> p.name }.toList())
-        }.toList()
-    }
+        }
     assembled = ANNDATA_ASSEMBLE(
         per_dataset.join(datasets.map { d -> record(dataset: d.id, adata: d.adata) }, by: 'dataset')
             .map { p -> record(id: p.dataset, meta: null, adata: p.adata, embeddings: p.files, names: p.names,

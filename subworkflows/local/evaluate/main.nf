@@ -2,7 +2,7 @@ nextflow.enable.types = true
 
 include { SCIBMETRICS_BENCHMARK } from '../../../modules/cellgeni/scibmetrics/benchmark'
 include { SCIBMETRICS_COLLECT } from '../../../modules/cellgeni/scibmetrics/collect'
-include { Dataset; Embedding; Scores; ScoreTable } from '../../../workflows/types'
+include { Dataset; Embedding; RunCount; Scores; ScoreTable } from '../../../workflows/types'
 
 /*
  * scib-metrics for datasets with two or more batches: every run is scored against the dataset's batch and label
@@ -14,6 +14,7 @@ workflow EVALUATE {
     take:
     embeddings: Channel<Embedding>
     datasets: Channel<Dataset>
+    sizes: Channel<RunCount>
     baselines: Map<String, String>
     benchmark_args: String
     scib_engine: String
@@ -32,13 +33,15 @@ workflow EVALUATE {
         .join(scored, by: 'id')
         .map { s -> record(id: s.id, run: s.run, dataset: s.dataset, scores: s.scores, summary: s.summary) }
 
-    per_dataset = run_scores.collect().flatMap { all ->
-        all.groupBy { s -> s.dataset }.entrySet().collect { e ->
-            def sorted = e.value.toSorted { s -> s.id }
-            record(id: e.key, scores: sorted.collect { s -> s.scores }.toList(),
+    // One table per dataset, as soon as all of its runs are scored
+    per_dataset = run_scores.join(sizes, by: 'dataset')
+        .map { s -> tuple(groupKey(s.dataset, s.n_runs), s) }
+        .groupBy()
+        .map { group ->
+            def sorted = group[1].toSorted { s -> s.id }
+            record(id: "${group[0]}", scores: sorted.collect { s -> s.scores }.toList(),
                    summaries: sorted.collect { s -> s.summary }.toList())
-        }.toList()
-    }
+        }
     tables = SCIBMETRICS_COLLECT(
         per_dataset.map { p -> record(id: p.id, meta: null, scores: p.scores, summaries: p.summaries,
                                       scibmetrics_collect_args: null, output_prefix: p.id) }
