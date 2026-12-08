@@ -27,7 +27,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color`, scanpy's
   `color`), per run and side by side.
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), on a stratified subsample
-  (`--scib_fraction`), against an unintegrated baseline. Outputs are a table and scib-metrics' results figure.
+  (`--scib_fraction`), against an unintegrated baseline. Outputs are a table and scib-metrics' results figure,
+  both unscaled.
 - **Outputs:** slim embedding objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's
   embedding and counts object, for nf-metacells). With `--assemble`, one object per dataset with every embedding.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.

@@ -4,8 +4,12 @@
 Checks that every run was scored on the same cells (the summaries' cell digests), then writes <prefix>.scib.csv: one
 row per run, one column per metric, and the aggregates scib-metrics reports (Bio conservation and Batch correction
 are the means of their metrics, Total = 0.6 x Bio + 0.4 x Batch), all unscaled so that numbers compare across
-datasets; and <prefix>.scib.svg, scib-metrics' results table (min-max scaled within the dataset, as scib-metrics
-draws it), or a plain table if that cannot be drawn.
+datasets; and <prefix>.scib.svg, scib-metrics' results table of the same unscaled values, or a plain table for a
+single run or when scib-metrics cannot draw it.
+
+The figure is not min-max scaled: with the few runs a dataset usually has, scaling turns every metric into 0 or 1
+(two runs) or blanks it (one run), and its totals then disagree with the CSV. scib-metrics colours each metric
+relative to the other runs, which needs at least two.
 """
 
 import argparse
@@ -29,20 +33,24 @@ def draw_scib_table(wide, types, path):
     bm._results = results
     bm._embedding_obsm_keys = list(wide.index)
     bm._benchmarked = True
-    table = bm.plot_results_table(min_max_scale=True, show=False)
+    table = bm.plot_results_table(min_max_scale=False, show=False)
     table.figure.savefig(path, bbox_inches="tight")
 
 
-def draw_plain_table(table, path):
+def draw_plain_table(table, types, path):
+    """One row per metric (then the aggregates) and one column per run."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(1.4 * (table.shape[1] + 1), 0.45 * (table.shape[0] + 2)))
+    shown = table.T
+    cells = [[types.get(metric, "Aggregate score"), *(f"{value:.2f}" for value in row)]
+             for metric, row in zip(shown.index, shown.values)]
+    fig, ax = plt.subplots(figsize=(4 + 1.2 * shown.shape[1], 0.3 * (shown.shape[0] + 1)))
     ax.axis("off")
-    shown = table.round(3)
-    ax.table(cellText=shown.values, rowLabels=shown.index, colLabels=shown.columns, loc="center")
+    grid = ax.table(cellText=cells, rowLabels=list(shown.index), colLabels=["", *shown.columns], loc="center")
+    grid.auto_set_column_width(list(range(shown.shape[1] + 1)))
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
@@ -79,11 +87,14 @@ def main(argv=None):
     table.index.name = "run"
     table.to_csv(f"{args.prefix}.scib.csv")
 
-    try:
-        draw_scib_table(wide.loc[table.index], types, f"{args.prefix}.scib.svg")
-    except Exception as error:  # the private fields may move between scib-metrics releases
-        log.warning("scib-metrics could not draw the table (%s): drawing a plain one", error)
-        draw_plain_table(table, f"{args.prefix}.scib.svg")
+    if table.shape[0] < 2:
+        draw_plain_table(table, types, f"{args.prefix}.scib.svg")
+    else:
+        try:
+            draw_scib_table(wide.loc[table.index], types, f"{args.prefix}.scib.svg")
+        except Exception as error:  # the private fields may move between scib-metrics releases
+            log.warning("scib-metrics could not draw the table (%s): drawing a plain one", error)
+            draw_plain_table(table, types, f"{args.prefix}.scib.svg")
     log.info("%d runs, %d metrics", table.shape[0], len(metrics))
     return 0
 

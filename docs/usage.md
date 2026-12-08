@@ -109,12 +109,14 @@ How it is run:
 - **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
 - **Baseline:** each dataset's plain `rna:pca` (or `atac:lsi`) run is its unintegrated baseline for PCR
   comparison. One with default parameters, named `pca_baseline` (`lsi_baseline`), is added when the runs have none.
+  The baseline itself scores 0 on PCR comparison, as scib-metrics' "Unintegrated" row does.
 - **Subsample:** `--scib_fraction` scores a stratified, seeded subsample, the same cells for every run.
   tic-4101 used 0.2 for 1.3M cells.
 - **Engine:** scib defaults to the GPU (`auto`). A GPU task whose jax falls back to the CPU fails rather than run
   silently on the CPU.
 - **Outputs:** the table holds the raw metrics and the unscaled aggregates (Total = 0.6 × Bio + 0.4 × Batch). The
-  figure is scib-metrics' results table, min-max scaled within the dataset.
+  figure is scib-metrics' results table of the same unscaled values (a plain table when the dataset has one run).
+  It is not min-max scaled: with a few runs, scaling shows every metric as 0 or 1.
 
 ## Tool arguments
 
