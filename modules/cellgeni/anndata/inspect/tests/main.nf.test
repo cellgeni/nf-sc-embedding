@@ -1,0 +1,60 @@
+nextflow_process {
+
+    name "Test Process ANNDATA_INSPECT"
+    script "../main.nf"
+    process "ANNDATA_INSPECT"
+
+    tag "modules"
+    tag "anndata/inspect"
+
+    test("cells, batches and labels") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  anndata_inspect_args: '--batch-key batch --label-key celltype', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert out.n_obs.trim() == '400' },
+                { assert out.n_batches.trim() == '2' },
+                { assert snapshot(summary.subMap(['n_obs', 'n_vars', 'n_batches', 'batch', 'label'])).match() }
+            )
+        }
+    }
+
+    test("no batch column counts as one batch") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  anndata_inspect_args: '--batch-key sample', output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0].n_batches.trim() == '1'
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  anndata_inspect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

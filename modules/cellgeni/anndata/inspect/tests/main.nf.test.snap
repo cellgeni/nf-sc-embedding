@@ -1,0 +1,37 @@
+{
+    "cells, batches and labels": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars": 1000,
+                "n_batches": 2,
+                "batch": {
+                    "key": "batch",
+                    "present": true,
+                    "n_values": 2,
+                    "counts": {
+                        "b2": 201,
+                        "b1": 199
+                    }
+                },
+                "label": {
+                    "key": "celltype",
+                    "present": true,
+                    "n_values": 5,
+                    "counts": {
+                        "NK": 99,
+                        "T": 87,
+                        "DC": 80,
+                        "B": 71,
+                        "Mono": 63
+                    }
+                }
+            }
+        ],
+        "timestamp": "2026-12-08T19:03:14.707235893",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

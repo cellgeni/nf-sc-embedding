@@ -1,0 +1,46 @@
+nextflow.enable.types = true
+
+/*
+ * Summarise an AnnData store without loading its matrices: cells, features, and the value counts of a batch and a
+ * label column. Fails on duplicate cell names. Options in anndata_inspect_args (per item) or ext.args (users):
+ * --batch-key, --label-key.
+ */
+process ANNDATA_INSPECT {
+    tag id
+    label 'process_single'
+    container 'community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90'
+
+    ext [
+        prefix: { output_prefix ?: id },
+        args: { anndata_inspect_args ?: '' },
+    ]
+
+    input:
+    record(id: String, meta: Record?, adata: Path, anndata_inspect_args: String?, output_prefix: String?)
+
+    output:
+    record(
+        id: id,
+        meta: meta,
+        summary: file("${task.ext.prefix}.inspect.json"),
+        n_obs: eval('cat n_obs.txt'),
+        n_batches: eval('cat n_batches.txt')
+    )
+
+    topic:
+    record(process: task.process, tool: 'anndata',
+           version: eval("python3 -c \"import importlib.metadata as m; print(m.version('anndata'))\"")) >> 'versions'
+
+    script:
+    """
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    anndata_inspect.py --adata ${adata} --prefix ${task.ext.prefix} ${task.ext.args}
+    """
+
+    stub:
+    """
+    echo '{"n_obs": 100, "n_batches": 2}' > ${task.ext.prefix}.inspect.json
+    echo 100 > n_obs.txt
+    echo 2 > n_batches.txt
+    """
+}

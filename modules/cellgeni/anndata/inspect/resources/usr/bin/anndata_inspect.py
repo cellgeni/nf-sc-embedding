@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Summarise a dataset object without loading its matrices: cells, features, batches and labels.
+
+Writes <prefix>.inspect.json (n_obs, n_vars, the batch and label columns and their value counts), and n_obs.txt and
+n_batches.txt for the workflow. Fails on duplicate cell names, which would make every later alignment by name
+ambiguous. A missing batch column counts as one batch; a missing label column is reported, not an error.
+"""
+
+import argparse
+import json
+import os
+import sys
+
+
+def open_store(path):
+    if str(path).rstrip("/").endswith(".zarr") or os.path.isdir(path):
+        import zarr
+
+        return zarr.open(str(path), mode="r")
+    import h5py
+
+    return h5py.File(path, "r")
+
+
+def column_summary(obs, key, limit=1000):
+    if not key:
+        return {"key": None, "present": False}
+    if key not in obs:
+        return {"key": key, "present": False}
+    counts = obs[key].astype(str).value_counts()
+    return {
+        "key": key,
+        "present": True,
+        "n_values": int(len(counts)),
+        "counts": {str(k): int(v) for k, v in counts.head(limit).items()},
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
+    parser.add_argument("--prefix", required=True, help="output name prefix")
+    parser.add_argument("--batch-key", help="obs column holding the batch")
+    parser.add_argument("--label-key", help="obs column holding the cell labels")
+    args = parser.parse_args(argv)
+
+    import pandas as pd
+    from anndata.io import read_elem
+
+    store = open_store(args.adata)
+    try:
+        obs = read_elem(store["obs"])
+        var_group = store["var"]
+        n_vars = int(var_group[var_group.attrs["_index"]].shape[0])
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    if not pd.Index(obs.index).is_unique:
+        duplicated = pd.Index(obs.index)[pd.Index(obs.index).duplicated()].unique()[:5].tolist()
+        raise SystemExit(
+            f"{len(obs.index) - obs.index.nunique()} duplicate cell names (e.g. {duplicated}): "
+            "make them unique per sample with --barcode_delimiter"
+        )
+    batch = column_summary(obs, args.batch_key)
+    label = column_summary(obs, args.label_key)
+    n_batches = batch["n_values"] if batch["present"] else 1
+    summary = {
+        "n_obs": int(obs.shape[0]),
+        "n_vars": n_vars,
+        "n_batches": int(n_batches),
+        "batch": batch,
+        "label": label,
+        "obs_columns": [str(c) for c in obs.columns],
+    }
+    with open(f"{args.prefix}.inspect.json", "w") as handle:
+        json.dump(summary, handle, indent=2)
+    with open("n_obs.txt", "w") as handle:
+        handle.write(f"{summary['n_obs']}\n")
+    with open("n_batches.txt", "w") as handle:
+        handle.write(f"{summary['n_batches']}\n")
+    if args.batch_key and not batch["present"]:
+        print(f"Warning: no obs column {args.batch_key}: the dataset counts as one batch", file=sys.stderr)
+    if args.label_key and not label["present"]:
+        print(f"Warning: no obs column {args.label_key}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
