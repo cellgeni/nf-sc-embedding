@@ -1,0 +1,47 @@
+nextflow_process {
+
+    name "Test Process ADATA_CONCAT"
+    script "../main.nf"
+    process "ADATA_CONCAT"
+
+    tag "modules"
+    tag "adata/concat"
+
+    test("two samples with shared barcodes, a label column and unique names") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'all.rna', meta: null,
+                                  adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
+                                  keys: ['S1', 'S2'], label: 'sample', adata_concat_args: '--join outer --index-unique _',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            assertAll(
+                { assert process.success },
+                { assert file(out.adata).name == 'all.rna.h5ad' },
+                { assert file(out.adata).size() > 0 }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'all.rna', meta: null,
+                                  adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
+                                  keys: ['S1', 'S2'], label: null, adata_concat_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].adata).name == 'all.rna.h5ad'
+        }
+    }
+}

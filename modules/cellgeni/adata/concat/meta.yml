@@ -1,0 +1,68 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/adata/concat
+version: 1.0.0
+kind: Process
+description: >
+  Concatenates AnnData stores along cells with adata-cli, streaming one input at a time; optionally records each
+  cell's input in an obs column.
+keywords:
+  - anndata
+  - concatenation
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - adata-cli:
+      description: A CLI for operations with AnnData objects in .h5ad and .zarr files, without loading them into memory.
+      homepage: https://cellgeni.github.io/adata-cli/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adatas
+      type: file
+      description: AnnData stores, in order; each is staged in its own directory.
+      pattern: "*.{h5ad,zarr}"
+    - name: keys
+      type: list
+      description: Names of the inputs, in the same order.
+    - name: label
+      type: string
+      description: Optional obs column for the keys; skipped when every input already has it.
+    - name: adata_concat_args
+      type: string
+      description: Optional per-item options (--join (default outer), --index-unique, --merge, --uns-merge); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: "The concatenated store, `<prefix>.h5ad`."
+      pattern: "*.h5ad"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `adata-cli`.
+    - name: version
+      type: string
+      description: versions topic, the adata-cli version.
