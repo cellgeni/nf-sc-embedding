@@ -1,0 +1,69 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/anndata/assemble
+version: 1.0.0
+kind: Process
+description: >
+  Writes a copy of a dataset object with the embeddings of slim objects in obsm, matched by cell name.
+keywords:
+  - anndata
+  - obsm
+  - embedding
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk.
+      homepage: https://anndata.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: Dataset object.
+      pattern: "*.h5ad"
+    - name: embeddings
+      type: file
+      description: "Slim objects; each one's first obsm entry is copied."
+      pattern: "*.h5ad"
+    - name: names
+      type: list
+      description: obsm names, in the order of embeddings (X_ is prefixed when missing).
+    - name: anndata_assemble_args
+      type: string
+      description: Optional per-item options (none yet); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: assembled
+      type: file
+      description: "The assembled object, `<prefix>.h5ad`."
+      pattern: "*.h5ad"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `anndata`.
+    - name: version
+      type: string
+      description: versions topic, the anndata version.

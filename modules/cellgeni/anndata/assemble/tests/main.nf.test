@@ -1,0 +1,63 @@
+nextflow_process {
+
+    name "Test Process ANNDATA_ASSEMBLE"
+    script "../main.nf"
+    process "ANNDATA_ASSEMBLE"
+
+    tag "modules"
+    tag "anndata/assemble"
+
+    test("the dataset object with a PCA in obsm") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../../scanpy/preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding], names: ['pca'],
+                           anndata_assemble_args: null, output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].assembled).name == 'S1.rna.h5ad'
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embeddings: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], anndata_assemble_args: null,
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}
