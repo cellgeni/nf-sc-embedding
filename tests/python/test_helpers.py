@@ -1,0 +1,88 @@
+"""Unit tests of the module scripts' pure helpers. Run inside the scanpy image (pytest installed on the fly):
+
+    python -m pytest tests/python -q
+"""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import pytest
+import scipy.sparse as sp
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load(module_path, name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / module_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+lsi = load("modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py", "atac_lsi")
+label = load("modules/cellgeni/adata/concat/resources/usr/bin/adata_concat_label.py", "adata_concat_label")
+plots = load("modules/cellgeni/scanpy/plotembedding/resources/usr/bin/scanpy_plotembedding.py", "plotembedding")
+
+
+def test_tfidf_matches_muon_formula():
+    counts = sp.csr_matrix(np.array([[1, 0, 3], [0, 0, 0], [2, 2, 0]], dtype=np.float32))
+    result = lsi.tfidf(counts, scale_factor=1e4).toarray()
+    dense = counts.toarray()
+    totals = dense.sum(axis=1, keepdims=True)
+    tf = np.log1p(np.divide(dense, totals, out=np.zeros_like(dense), where=totals > 0) * 1e4)
+    idf = np.log1p(dense.shape[0] / dense.sum(axis=0))
+    assert np.allclose(result, tf * idf, atol=1e-5)
+    assert not result[1].any(), "an empty cell stays zero"
+
+
+def test_tfidf_keeps_empty_peaks_zero():
+    counts = sp.csr_matrix(np.array([[1, 0], [2, 0]], dtype=np.float32))
+    assert not lsi.tfidf(counts, scale_factor=1e4).toarray()[:, 1].any()
+
+
+def write(path, obs):
+    ad.AnnData(obs=obs).write_h5ad(path)
+
+
+def test_concat_label_added_when_no_input_has_it(tmp_path, capsys):
+    a, b = tmp_path / "a.h5ad", tmp_path / "b.h5ad"
+    write(a, pd.DataFrame(index=["c1", "c2"]))
+    write(b, pd.DataFrame(index=["c3"]))
+    assert label.main(["sample", str(a), str(b)]) == 0
+    assert capsys.readouterr().out.strip() == "--label sample"
+
+
+def test_concat_label_skipped_when_every_input_has_it(tmp_path, capsys):
+    a, b = tmp_path / "a.h5ad", tmp_path / "b.h5ad"
+    write(a, pd.DataFrame({"sample": ["x", "x"]}, index=["c1", "c2"]))
+    write(b, pd.DataFrame({"sample": ["y"]}, index=["c3"]))
+    assert label.main(["sample", str(a), str(b)]) == 0
+    assert capsys.readouterr().out.strip() == ""
+
+
+def test_concat_label_refused_on_a_mix(tmp_path):
+    a, b = tmp_path / "a.h5ad", tmp_path / "b.h5ad"
+    write(a, pd.DataFrame({"sample": ["x"]}, index=["c1"]))
+    write(b, pd.DataFrame(index=["c3"]))
+    with pytest.raises(SystemExit):
+        label.main(["sample", str(a), str(b)])
+
+
+def test_plot_file_names_are_safe():
+    assert plots.safe("CD4+ T/cells") == "CD4+_T_cells"
+    assert plots.safe("pca-01") == "pca-01"
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
+def test_stratified_sample_keeps_every_label():
+    bench = load("modules/cellgeni/scibmetrics/benchmark/resources/usr/bin/scibmetrics_benchmark.py", "bench")
+    labels = pd.Series(["a"] * 90 + ["b"] * 9 + ["c"], dtype="category")
+    keep = bench.stratified(labels, 0.1, seed=0)
+    kept = labels.iloc[keep]
+    assert set(kept) == {"a", "b", "c"}
+    assert (kept == "a").sum() == 9
+    assert np.array_equal(keep, bench.stratified(labels, 0.1, seed=0)), "seeded"
