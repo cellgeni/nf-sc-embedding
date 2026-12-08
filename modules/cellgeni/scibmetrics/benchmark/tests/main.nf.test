@@ -47,7 +47,8 @@ nextflow_process {
             def metrics = file(out.scores).readLines().drop(1).collect { line -> line.split(',')[1] }
             assertAll(
                 { assert process.success },
-                { assert summary.n_cells == 200 },
+                // Half of each label's cells, rounded per label: about 200 of 400
+                { assert Math.abs(summary.n_cells - 200) <= 5 },
                 { assert summary.jax_backend == 'cpu' },
                 { assert 'PCR comparison' in metrics },
                 { assert metrics.size() >= 8 }
