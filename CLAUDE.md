@@ -93,6 +93,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   Use `entrySet()`, `subMap`, `collect`/`collectMany`/`inject`, and `toList()` before `+` on lists.
 - **A typed workflow with one `emit`** returns that channel itself when called (no `.name`); with several, a record
   of them.
+- **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
+  Map items to `tuple(groupKey(dataset, n), item)` and call `groupBy()`, which emits `[key, Bag]` as soon as a
+  dataset's n items arrive. `RunCount` records carry n (`sizes` in `workflows/sc_embedding.nf`).
 - **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. Its "Join fields …
   overwritten" warning is the intended right-wins update.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
