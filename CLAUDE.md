@@ -1,0 +1,115 @@
+# nf-sc-embedding — maintainer notes
+
+Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
+and multiome AnnData, per sample or pooled, with hyperparameter grids, UMAP figures and scib-metrics scores. It took
+over the representation layer of cellgeni/nf-metacells. Design, contracts and roadmap:
+[docs/architecture.md](docs/architecture.md).
+
+## Environment (Sanger farm)
+
+```bash
+module load cellgen/nextflow/26.10.7 cellgen/nf-test
+```
+
+- **Nextflow:** `/software/cellgen/cellgeni/nextflow/26.10.7/nextflow` is the launcher, callable directly when
+  `module load` fails (it does inside Claude's sandbox, where its Java module is missing).
+- **GPU jobs:** LSF queue `gpu` (A100-80GB, H100-80GB, V100); driver 550 = CUDA 12.4. RAPIDS (rapids-singlecell
+  ≥ 0.15) has no sm_70 kernels, so GPU requests ask for `gmem` ≥ 40000 MB, which only A100/H100 satisfy.
+- **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
+- **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
+  see it.
+- **The login node is CPU-throttled:** run anything heavier than a unit test on a compute node or through LSF
+  (`-profile sanger`).
+- **Images too large for the login node's `/tmp`** (the scib-metrics image) fail to pull there with "no space left
+  on device". Pull them on a compute node with `SINGULARITY_TMPDIR=$TMPDIR` and copy them into
+  `/nfs/cellgeni/singularity/images/` under `sg cellgeni` (`.dev/pull_scib.sh` did this).
+
+## Commands
+
+- **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
+  defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
+  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Two warnings are expected: `collectFile` with static typing, and the right-wins join in
+  ingest.
+- **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
+  (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
+- **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
+  `--profile docker` (CI).
+- **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
+  `test_grid`, `test_scib`; add `-stub-run` for a wiring check). Test samplesheets use paths relative to the
+  repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
+- **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
+  real data.
+
+## Conventions
+
+- **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
+- **Modules follow the nf-core typed-records proposal:**
+  - one record in, one record out;
+  - `meta: Record?` passed through;
+  - `<tool>_args: String?` and `output_prefix: String?` fields, resolved in an `ext [prefix:, args:]` block placed
+    before `input:` (after it, the linter reads it as a stage directive);
+  - `ext.args` is left to users and replaces the record's arguments.
+- **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
+  `conf/modules.config` holds only resources.
+- **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
+  a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
+- **Data between steps is standard AnnData:**
+  - a prepared `.h5ad`;
+  - slim objects: cell names plus one obsm entry, and no count matrix;
+  - a JSON summary per step, which nf-tests snapshot.
+
+  Steps align by cell name, never by position.
+- **Runs:** a route is a chain of steps (`routeSteps()`); each step declares the parameters it reads
+  (`stepParams()`). A task's id is its dataset plus the index of its distinct parameter signature, so runs that
+  agree on a step and the steps before it share the task. Adding a route touches:
+  - `routeSteps`, `stepParams`, `stepDefaults`, `runsSheetFields`;
+  - an `*Args` builder;
+  - a branch in `embed_<modality>`;
+  - the params block, `nextflow_schema.json` and `assets/schema_runs.json`.
+
+  The runs schema's property order must match `runsSheetFields()`.
+- **GPU:** modules branch on `task.accelerator` (container and `--gpu`) and never set it. The workflow resolves each
+  task's engine into `meta.engine`, `conf/base.config` turns that into `accelerator`, and `conf/sanger.config` adds
+  the LSF `-gpu` request and the `gpu` queue.
+- **Containers:**
+  - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
+    (pip packages), pinned by tag;
+  - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
+  - never `latest`, and no `docker://` prefix.
+- **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
+  modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`.
+- **Versions** go to `topic:` records; `eval("python3 -c ...importlib.metadata...")` picks the distribution inside
+  one call.
+- **Params** are flat, typed in `main.nf` `params {}`, and documented in `nextflow_schema.json`. Params that only
+  config uses (`outdir`, `publish_mode`, the Sanger GPU settings) live in `nextflow.config`.
+
+## Known gotchas
+
+- **The static type checker accepts only Nextflow's standard library.** Not available:
+  - `toString()` on String, Integer or Path (use `"${x}"`);
+  - `matches` (use `==~`), `padLeft`, `Map.findAll`, `combinations`, `Path.toFile`;
+  - dynamic `params[name]`.
+
+  Use `entrySet()`, `subMap`, `collect`/`collectMany`/`inject`, and `toList()` before `+` on lists.
+- **A typed workflow with one `emit`** returns that channel itself when called (no `.name`); with several, a record
+  of them.
+- **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. Its "Join fields …
+  overwritten" warning is the intended right-wins update.
+- **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
+  when no input has it, keeps theirs when every input has it, and fails on a mix.
+- **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
+- **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. A runs-sheet list
+  value stays a List.
+- **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
+- **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
+- **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
+- **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
+  jax must be checked to be on the GPU (it falls back silently).
+
+## Git and releases
+
+- **Branches:** one branch per phase or feature, merged into `dev`; `main` only moves at releases (fast-forward).
+- **Commits:** atomic (one concern each), with short one-line messages.
+- **Versions:** pipeline releases use calendar versions (`YY-DDD`). Modules use semver and are published from
+  `modules/cellgeni/` to the `cellgeni` registry namespace. Published versions are never changed: bump them.
+- **Changelog:** record every user-visible change in `CHANGELOG.md`.
