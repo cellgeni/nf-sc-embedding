@@ -1,0 +1,26 @@
+{
+    "30 components of a prepared object": {
+        "content": [
+            {
+                "key": "X_pca",
+                "n_obs": 400,
+                "n_dims": 30,
+                "n_vars": 300,
+                "params": {
+                    "n_comps": 30,
+                    "zero_center": true,
+                    "svd_solver": null,
+                    "scale": false,
+                    "scale_max_value": null,
+                    "seed": 0
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-08T19:04:44.236259154",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

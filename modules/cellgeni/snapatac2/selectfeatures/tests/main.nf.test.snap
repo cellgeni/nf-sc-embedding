@@ -1,0 +1,23 @@
+{
+    "the 1000 most accessible peaks": {
+        "content": [
+            {
+                "n_vars": 3000,
+                "n_selected": 1000,
+                "params": {
+                    "n_features": 1000,
+                    "filter_lower_quantile": 0.005,
+                    "filter_upper_quantile": 0.005,
+                    "whitelist": null,
+                    "blacklist": null,
+                    "counts_key": "X"
+                }
+            }
+        ],
+        "timestamp": "2026-12-08T19:09:38.030992565",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
