@@ -74,14 +74,16 @@ override it, and so does a runs-sheet entry.
 
 - **Queue wait:** on the Sanger farm a GPU job waits 12 minutes to over 2 hours in the `gpu` queue, and longer when
   it holds thousands of jobs. For small data, `--engine cpu` is often faster end to end.
-- **GPU queues:** use `gpu` (the default) or `cub22-inference`. `cub22-inference` forwards GPU tasks to the cub22
-  cluster's L40S cards and needs cost code `s4690`:
+- **GPU queues:** use `gpu` (the default), `tiger22-inference` or `cub22-inference`. The last two forward GPU tasks
+  to the tiger22 and cub22 GPU clusters and need cost code `s4690`:
 
   ```bash
-  nextflow run cellgeni/nf-sc-embedding -profile sanger --gpu_queue cub22-inference --costcode s4690 ...
+  nextflow run cellgeni/nf-sc-embedding -profile sanger --gpu_queue tiger22-inference --costcode s4690 ...
   ```
 
-  CPU tasks stay on the farm's own queues.
+  CPU tasks stay on the farm's own queues. Check the queues before choosing (`bqueues gpu tiger22-inference
+  cub22-inference`): on 2026-12-08 `gpu` held about 3,600 pending jobs, `tiger22-inference` was running 272 job
+  slots, and `cub22-inference` was running one job and started none of ours in 1.5 h (tic-4101 saw it idle too).
 - **GPU requests:** `-profile sanger` asks for `gmem=--gpu_gmem` (default 40000 MB, which keeps RAPIDS jobs off the
   V100s), 8000 MB more on each retry.
 - **GPU paths refuse matrices** with 2^31 or more non-zeros: cuSPARSE indexes with int32.

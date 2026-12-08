@@ -15,10 +15,12 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   `module load` fails (it does inside Claude's sandbox, where its Java module is missing).
 - **GPU jobs:** LSF queue `gpu` (A100-80GB, H100-80GB, V100); driver 550 = CUDA 12.4. RAPIDS (rapids-singlecell
   ≥ 0.15) has no sm_70 kernels, so GPU requests ask for `gmem` ≥ 40000 MB, which only A100/H100 satisfy.
-  - GPU work goes to `gpu` or to `cub22-inference` only (the user's rule; never `gpu-basement`).
-    `cub22-inference` forwards to cub22's L40S cards and needs cost code `s4690`:
-    `--gpu_queue cub22-inference --costcode s4690`. It is far emptier when `gpu` is jammed (December 2026: about
-    3,600 jobs pending on `gpu`).
+  - GPU work goes to `gpu`, `tiger22-inference` or `cub22-inference` only (the user's rule; never
+    `gpu-basement`). The two forwarding queues send tasks to the tiger22/cub22 GPU clusters and need cost code
+    `s4690`: `--gpu_queue tiger22-inference --costcode s4690`.
+  - Check `bqueues gpu tiger22-inference cub22-inference` first. On 2026-12-08 `gpu` had about 3,600 jobs pending,
+    `tiger22-inference` ran 272 slots, and `cub22-inference` ran one job and started none of ours in 1.5 h
+    (pending reason "Affinity resource requirement cannot be met"; tic-4101 found it idle too).
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it.
