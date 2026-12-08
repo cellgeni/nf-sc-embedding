@@ -1,0 +1,17 @@
+# scib-metrics 0.6.x (scibmetrics/benchmark, scibmetrics/collect) on CPU and GPU, built by Seqera Containers (Wave):
+# see docker/README.md. jax[cuda12] brings the CUDA 12 libraries as pip wheels, so the image needs only the host
+# driver (Singularity --nv, Docker --gpus all); jax 0.7.1 is the version tic-4101 ran on the farm's GPUs. 0.6.x
+# rather than 0.5.7: docs/architecture.md, "Why scib-metrics 0.6.x". Keep anndata, scanpy and pandas in step with
+# docker/scanpy/environment.yml.
+channels:
+  - conda-forge
+dependencies:
+  - conda-forge::python=3.12
+  - conda-forge::pip
+  - pip:
+      - scib-metrics==0.6.3
+      - jax[cuda12]==0.7.1
+      - anndata==0.13.4
+      - scanpy==1.12.6
+      # anndata >= 0.12 with pandas 3 writes string indices older readers cannot open
+      - pandas==2.3.3
