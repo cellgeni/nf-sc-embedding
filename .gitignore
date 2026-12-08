@@ -47,3 +47,6 @@ __pycache__/
 .gitmodules
 .mcp.json
 .ripgreprc
+
+# nf-test scratch scripts
+.nf-test-*.nf
