@@ -1,0 +1,446 @@
+# nf-sc-embedding architecture
+
+Status: design approved on 2026-12-08. Nothing is implemented yet. This page is the design that new code follows,
+and the roadmap at the end tracks progress.
+
+## Why this pipeline exists
+
+nf-metacells computed its own representations: nine step modules, a custom on-disk I/O format and 15 copies of a
+shared Python helper. That layer was the main source of nf-metacells' complexity. nf-sc-embedding takes it over and
+widens it:
+
+- **Embeddings** for gex (rna), atac and multiome data, for single samples or for pooled datasets, with
+  hyperparameter grids.
+- **Plots**, optional, with scanpy.
+- **Scores**, optional: scib-metrics for pooled datasets.
+
+nf-metacells then only builds metacells from embeddings it is given.
+
+### Decisions
+
+- **Modules** follow the nf-core typed-records proposal (nf-co.re blog, 18 Nov 2026). Named pipeline record types
+  live in `workflows/types.nf`: few of them, ordered along the pipeline.
+- **First release:** the routes nf-metacells has today (rna PCA, atac LSI, atac spectral) plus all the
+  infrastructure. Harmony, regress_out, NMF, scVI and ResolVI follow in later phases.
+- **Data between steps:** a *prepared* `.h5ad` and a *slim embedding* `.h5ad`, both standard AnnData. There is no
+  custom format and no shared I/O library.
+- **Hyperparameter grids** are supported, as in tic-4101 (36 scVI configurations) and tic-3970 (96 ResolVI runs).
+- **No scopes.** A samplesheet `dataset` column groups samples. Per-sample processing is a dataset of one sample;
+  pooled processing is a dataset of many. A sample may belong to several datasets.
+- **A pooled dataset's embedding is one `.h5ad`.** It is assumed to be integrated, and is never split per sample.
+- **scib runs only on datasets with at least two batches.** Per-sample datasets get plots, for QC, but no scib.
+- **Engine:** a global `--engine` plus per-tool overrides.
+
+## Lessons from earlier pipelines
+
+| Seen in | Lesson | Design consequence |
+|---|---|---|
+| tic-4101 | Embeddings were subset by row position against a different object; graph_connectivity was 0.19 instead of about 0.80, with no error | Every embedding file carries obs_names. Steps align by name and fail on any mismatch |
+| tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs. One assembled object per dataset, on request |
+| tic-3970 | ResolVI reads `obsm['X_spatial']`. One spatial graph spanned slides with separate coordinate frames | `--spatial_key` and `--slice_key`; ResolVI fails early when coordinates are missing |
+| tic-3970 | X was log-normalised a second time | Recipes read an explicit counts key and check for integer counts. X is never assumed to hold counts |
+| tic-4101 | scvi-tools 1.1.2 → 1.3.2 reordered the scib ranking; scib-metrics 0.5.7 replaced `silhouette_batch` with `bras` | Tool versions are pinned per image and recorded in every run's JSON and in `scib.csv` |
+| tic-4101 | scib on GPU is 14–20× faster. PCA scib never finished on CPU at 1.3M cells. Silhouette metrics take 85% of the time; k-means memory grows with the number of labels; pcr_comparison fails on fragmented GPU memory | scib runs on a stratified subsample (`--scib_fraction`) and defaults to GPU. pcr_comparison is its own pass. Very many labels trigger a warning. Results are written per metric as they finish |
+| tic-4101 | jax fell back to CPU without any error. LSF `gmem` reserves GPU memory but does not limit it | Modules check the device when asked for a GPU and fail otherwise. The jax memory fraction is set from the reserved gmem |
+| tic-4101, tic-3970 | scVI and ResolVI use 1–2 GB of GPU memory. DataLoader workers gave no speed-up and inflated host memory. Runs took 1–20 h each | GPU memory is requested per tool: small for scvi-tools, ≥ 40000 MB for RAPIDS. Workers default to 0. Batch size is a param |
+| tic-4101 | Retrying exit codes 130–145 with more memory also retried run-time-limit kills. Pinning a GPU model by name left jobs pending for about 16 h. Float params renamed output folders (`1.0E-4`) | A time-limit kill (LSF exit 140) moves to a longer queue instead of getting more memory. GPU models are never pinned. Run ids never contain formatted values |
+| tic-3970, tic-4101 | UMAP, Leiden and scib take hours on CPU at 2–4M cells (Leiden hit 48 h) and minutes on GPU | `--engine auto` sends neighbors/UMAP and scib to the GPU |
+| nf-cluster | GPU choice hard-wired per process; nested param maps; publish name collisions; processes included but never called; TODO nf-tests | Engine params, flat typed params, unique ids, the `output {}` block, strict lint, snapshot tests |
+| nf-cluster | Moving X onto the GPU overflows cuSPARSE when nnz ≥ 2^31 | UMAP and plots read only the slim embedding. GPU paths that do use X refuse nnz ≥ 2^31 |
+| nf-metacells | A custom I/O contract, join-back wiring, Sanger farm settings as the defaults, resources set per process name | Standard AnnData, `meta` passed through modules, a `sanger` profile, resource labels |
+
+## Inputs, datasets and batches
+
+The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, split_by`:
+
+- **`id`** names a sample, and each row is one input object. `rna` and `atac` take `.h5ad`, `.zarr`, a 10x `.h5`
+  or an mtx folder.
+- **`dataset`** is optional and defaults to `id`. All rows with the same `dataset` value are processed together as
+  one *dataset*.
+- **`split_by`** is optional and names an obs column. The row's object is cut into one dataset per value of that
+  column, named `<dataset>.<value>`, with `adata split`. This is how one large multi-sample `.h5ad` is processed per
+  sample.
+- **A bare `.h5ad`** given as `--input` counts as a one-row samplesheet.
+
+| Goal | Samplesheet |
+|---|---|
+| Per input file (nf-metacells without integration, per-sample QC) | Rows with no `dataset`: each sample is its own dataset |
+| Pooled and integrated (nf-metacells with integration, clustering, visualisation) | Every row has `dataset=atlas`: one dataset of all cells |
+| Both in one run | Each sample listed twice: once with `dataset` empty and once with `dataset=atlas` |
+| One whole-dataset `.h5ad` | One row as it is, or with `split_by=sample` for per-sample datasets |
+
+- **Ingest** runs once per sample `id`, with the typed `adata/convert` and `adata/attachobs` modules ported from
+  nf-metacells. Rows that repeat an `id` must name the same files. Barcodes are made unique once
+  (`--barcode_delimiter`), so every dataset refers to the same cell names.
+- **Datasets of several rows** are concatenated with `adata concat --label sample`. Above a size threshold the
+  registry module `cellgeni/anndata/concatondisk` is used instead. A single-row dataset is used as it is.
+- **Batch:** `--batch_key` defaults to `sample`, the column that concat adds. Set it for objects that carry their own
+  batch column.
+  - A dataset with fewer than two batch values runs no integration routes (with a warning) and no scib.
+  - Joint multiome routes combine modalities, not batches, so they run on any dataset.
+- **Other keys:** `--label_key` (for scib, and a default plot colour), `--rna_counts_key`, `--atac_counts_key`,
+  and `--spatial_key` and `--slice_key` for ResolVI.
+
+## Routes and runs
+
+A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<reduction>` → `[+<integration>]`. A
+**run** is one route with one set of resolved hyperparameters.
+
+| Route | Steps | CPU | GPU | Phase |
+|---|---|---|---|---|
+| `rna:pca` | Normalise → log1p → HVG → PCA | scanpy | rapids-singlecell | 1 |
+| `atac:lsi` | TF-IDF → SVD (muon's formula, ported) | scipy | CuPy | 1 |
+| `atac:spectral` | select_features → spectral (ported) | snapATAC2 | CuPy port | 1 |
+| `rna:pca_regress` | Normalise → log1p → HVG → `regress_out(--regress_keys)` → scale → PCA | scanpy | rapids-singlecell (regress_out gains most) | 3 |
+| `*:<reduction>+harmony` | A reduction → Harmony on the batch key | harmonypy | `rsc.pp.harmony_integrate` | 3 |
+| `rna:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
+| `rna:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
+| `rna:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
+
+### Choosing runs
+
+- **Simple case:** `--rna_routes pca --atac_routes lsi`, with the flat tool params (`--pca_n_comps 50`, …).
+- **Grids:** `--runs runs.yml`, validated against `assets/schema_runs.json`:
+
+  ```yaml
+  - route: rna:pca
+    hvg_n_top_genes: [2000, 5000]     # a list is a grid axis
+    pca_n_comps: 50                   # a scalar is fixed
+  - route: rna:scvi                   # phase 4
+    name: scvi_grid
+    datasets: [atlas]                 # only these datasets (glob patterns)
+    scvi_n_latent: [26, 28, 30]
+    scvi_n_hidden: [512, 1024]
+    scvi_gene_likelihood: [zinb, nb]
+    scvi_engine: gpu
+  - route: atac:lsi
+    lsi_n_comps: [30, 50]
+  ```
+
+  - Keys are the flat param names, so the command line and the sheet share one vocabulary and one schema.
+  - Each entry expands to the cartesian product of its lists. Missing keys fall back to the flat params.
+  - `datasets` limits an entry to some datasets, so a 96-run grid on a pooled dataset does not also run once per
+    sample. Routes given through params apply to every dataset.
+  - The log prints the number of tasks per stage before any work starts.
+- **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `runs.csv` maps every run id to its route and
+  every resolved value. Parameter values never appear in names.
+
+### Shared steps run once
+
+Routes are paths through one step tree; no route owns its steps.
+
+- **Task keys:** each task's key is its dataset, the params its step reads, and the key of the step before it.
+- **Deduplication:** runs are reduced to unique keys before a module is called. The output then fans back out to
+  every run with that key.
+- **Ingest** is keyed by sample, so it is shared by every dataset that includes the sample.
+
+```
+ingested sample ─ dataset counts object
+ └─ PREPARE  normalise → log1p → HVG; HVG counts kept in layers['counts']   key: normalize_*, hvg_*
+     ├─ PCA                                    +pca_*        → rna:pca
+     │   └─ HARMONY                            +harmony_*    → rna:pca+harmony
+     ├─ REGRESS  regress_out + scale           +regress_*    (its own step: costly, and the GPU gains most)
+     │   └─ PCA (→ HARMONY)                                  → rna:pca_regress(+harmony)
+     ├─ NMF  on the log-normalised X           +nmf_*        → rna:nmf(+harmony)
+     ├─ SCVI  on layers['counts']              +scvi_*       → rna:scvi
+     └─ RESOLVI  on layers['counts'] + spatial +resolvi_*    → rna:resolvi
+ATAC: dataset ─ LSI (TF-IDF → SVD) ─ HARMONY  |  SPECTRAL (select → spectral)  |  later SELECT shared with PEAKVI
+```
+
+- **Example:** `--rna_routes pca,pca+harmony,nmf,scvi` runs one PREPARE, one PCA (used by both PCA routes), one
+  HARMONY, one NMF and one SCVI per dataset.
+- **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs two PREPARE, two PCA and four HARMONY
+  tasks.
+- **Reuse needs equal values.** All routes share one default HVG setting. A route that asks for its own (say
+  `seurat_v3` for scVI) gets its own PREPARE.
+
+### Adding a route
+
+- A module, if the tool is new.
+- A branch in `embed_<modality>`.
+- A param group in the schema.
+- A declaration of the params that the new step's key reads.
+
+Plots, scib, assembly and publishing need no change.
+
+## Pipeline flow
+
+```
+samplesheet ─ INGEST     ADATA_CONVERT (10x → h5ad) → ADATA_ATTACHOBS (metadata, unique barcodes)
+            ─ DATASETS   group rows by `dataset`: adata concat (several rows) | adata split (split_by)
+            ─ RUNS       --rna_routes/--atac_routes or --runs → Run records (grids expanded, step keys)
+            ─ PREPARE    one task per (dataset, prepare key): prepared .h5ad (log-normalised X, HVG counts layer)
+            ─ REGRESS    optional, one task per regress key: regressed and scaled .h5ad              [phase 3]
+            ─ EMBED      one task per reduction key: PCA | LSI | SPECTRAL | NMF | SCVI | RESOLVI → slim .h5ad + JSON
+            ─ INTEGRATE  one task per integration key: HARMONY → slim .h5ad + JSON                    [phase 3]
+            ─ VISUALISE  per run: neighbors → UMAP → PNGs coloured by --plot_color; per dataset: one
+                         comparison figure per colour, with a panel per run                              [phase 2]
+            ─ EVALUATE   datasets with ≥ 2 batches: one stratified subsample, then scib-metrics per run, then a
+                         collect step → scores.csv + results table (CPU, small memory); adds a PCA baseline [phase 2]
+            ─ ASSEMBLE   optional, per dataset: one object holding every run's obsm (embeddings, UMAPs)
+            └ PUBLISH    output {} block and index CSVs
+```
+
+- `workflows/sc_embedding.nf` wires the stages.
+- Subworkflows: `subworkflows/local/{ingest,datasets,runs,embed_rna,embed_atac,visualise,evaluate}`.
+- Joint multiome routes come later, as `embed_joint`.
+
+## Records
+
+`workflows/types.nf`, in pipeline order:
+
+```groovy
+record Sample    { id; dataset; rna?; atac?; metadata?; split_by? }   // samplesheet row; dataset defaults to id
+record Dataset   { id; name; samples; modality; adata; n_batches }   // id = <name>.<modality>; samples is a List<String>
+record Run       { id; dataset; modality; route; params }            // id = <dataset>.<name>[-NN]; params resolved
+record Embedding { id; dataset; modality; route; key; embedding; summary }   // key = obsm/X_<route>
+record Plots     { id; dataset; plots }                              // per run, or per dataset for comparisons
+record Scores    { id; dataset; scores; table }
+record Assembled { id; dataset; assembled }
+```
+
+| Item | id |
+|---|---|
+| Sample | `<sample>` |
+| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` |
+| Run, Embedding | `<dataset>.<modality>.<name>[-NN]` |
+| Scores, Assembled | `<dataset>.<modality>` |
+
+Modules receive `meta` (the Run or Dataset) and return it, so the workflow never joins outputs back by `id`.
+
+## Module contract
+
+Modules follow the nf-core typed-records proposal:
+
+```groovy
+process SCANPY_PCA {
+    tag id
+    label 'process_medium'
+    label 'process_gpu'
+    container task.accelerator ? RSC_IMAGE : SCANPY_IMAGE
+
+    input:
+    record(id: String, meta: Record?, adata: Path, scanpy_pca_args: String?, output_prefix: String?)
+
+    ext [ prefix: { output_prefix ?: id }, args: { scanpy_pca_args ?: '' } ]
+
+    output:
+    record(id: id, meta: meta, embedding: file("${task.ext.prefix}.pca.h5ad"),
+           summary: file("${task.ext.prefix}.pca.json"))
+
+    topic:
+    record(process: task.process, tool: …, version: eval(…)) >> 'versions'
+    …
+}
+```
+
+- **Summary JSON:** each step writes `<prefix>.<step>.json` with n_obs, dimensions, parameters, device, versions
+  and runtime. nf-tests snapshot it without the runtime, because h5ad bytes are not stable.
+- **Arguments:** the workflow builds each `<tool>_args` string from the run's params. `ext.args` is left for users,
+  and `conf/modules.config` holds only resources.
+- **Ported and reshaped from nf-metacells** (none of these was published):
+  - `scanpy/normalizetotal`, `log1p` and `hvg` become `scanpy/preprocess`; `scanpy/pca` stays.
+  - `atac/tfidf` and `lsi` become one `atac/lsi`.
+  - `snapatac2/selectfeatures` and `spectral` become one `snapatac2/spectral`.
+  - `scanpy/neighbors` moves into VISUALISE.
+  - Scripts read and write AnnData directly, without scio.py.
+
+## Engine and GPU resources
+
+- **`--engine cpu|gpu|auto`** (default `auto`), with per-tool `--<tool>_engine` overrides. A runs-sheet entry may
+  set them too, for example to compare CPU and GPU.
+- **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, scib, lsi, spectral, harmony, scvi,
+  resolvi. CPU: preprocess, pca, nmf, until measured otherwise.
+- **The workflow resolves each task's engine** into `meta.engine`, and `conf/base.config` (`withLabel:
+  process_gpu`) turns it into `accelerator`. If config closures cannot read `meta` (a phase-0 spike), the engine is
+  resolved per process name instead, as nf-metacells does.
+- **Modules only branch on `task.accelerator`** (container and `--gpu`). A tool with no GPU path warns and runs on
+  CPU.
+- **The `sanger` profile:**
+  - LSF `-gpu "mode=shared:j_exclusive=yes:gmem=<tool gmem>:num=1"`, the `gpu` queue and `--nv`.
+  - gmem grows on retry. Per-tool gmem: RAPIDS ≥ 40000 MB (keeps jobs off the V100s); scvi-tools about 10000 MB;
+    scib 16000–20000 MB, with a matching `XLA_PYTHON_CLIENT_MEM_FRACTION`.
+  - Profiles for the GPU-only clusters (cub22, tiger22, where every job needs `-gpu` and `-G <costcode>`) come
+    later.
+
+## Plots
+
+Plots colour cells with scanpy's `color` argument (`sc.pl.embedding(basis='umap', color=…)`), so any obs column
+or gene can be used.
+
+- **`--plot_color`** is a comma-separated list. It can name:
+  - obs columns, from the input objects or from the metadata CSV attached at ingest (for example `sample`,
+    `celltype`, `total_counts`, `pct_counts_mt`, doublet scores);
+  - genes, for rna only. These are plotted as log-normalised expression, computed for just those genes from the
+    counts object with PREPARE's normalisation.
+- **Default:** the batch key (when the dataset has two or more batches) and `--label_key` (when set). A given
+  `--plot_color` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
+  then always plotted.
+- **Per run:** `plot_color` is a flat param, so a runs-sheet entry can set its own list.
+- **Missing keys:** a key a dataset lacks is skipped with a warning, so one list serves datasets with different
+  columns.
+- **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
+  `ext.args`.
+- **Files:**
+  - `<dataset>/plots/<run>.<colour>.png`: one UMAP per run and colour.
+  - `<dataset>/plots/compare.<colour>[.<page>].png`: per colour, one panel per run of the dataset, to compare routes
+    and grid points side by side. Large grids are split across pages.
+  - All are rasterised PNGs at `--plot_dpi` (default 150).
+- **Memory:** a plot task reads the slim embedding, the requested obs columns and the requested genes, never the
+  whole object. nf-cluster's plot loaded the full h5ad into memory.
+
+## Outputs and the nf-metacells handoff
+
+```
+results/
+  datasets.csv     id, name, samples, modality, n_batches, adata (the counts object the dataset's runs used)
+  runs.csv         run id, dataset, route, every resolved parameter
+  embeddings.csv   run id, dataset, samples, modality, route, key, n_dims, embedding, adata
+  scib.csv         every score, long format, with tool versions                                 [phase 2]
+  <dataset>/embeddings/<run>.h5ad, <run>.json
+  <dataset>/plots/<run>.<colour>.png, compare.<colour>[.<page>].png                             [phase 2]
+  <dataset>/scib/{scores.csv,results_table.svg}                                                 [phase 2]
+  <dataset>/<dataset>.h5ad   assembled (optional)
+  pipeline_info/
+```
+
+- **One row of `embeddings.csv` is what nf-metacells needs for one run:** a counts object (`adata`) and an
+  embedding of the same cells (`embedding`, `key`).
+  - A single-sample dataset gives a per-sample row: the case without integration.
+  - A pooled dataset gives one row: one `.h5ad` and an integrated embedding, not split per sample.
+- **nf-metacells follow-up** (its own plan, a new calendar release):
+  - It drops REPRESENT_RNA/ATAC, its nine representation modules and the raw I/O mode.
+  - Its samplesheet gains the same `dataset` column plus `embedding` and `embedding_key`.
+  - It can read `embeddings.csv`, filtered to one run, directly.
+
+## Repository layout
+
+nf-core template shape, typed:
+
+```
+main.nf                   params {}, entry workflow, output {} block
+workflows/sc_embedding.nf; workflows/types.nf
+subworkflows/local/…      ingest, datasets, runs, embed_rna, embed_atac, visualise, evaluate
+modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
+conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
+conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
+assets/schema_input.json, assets/schema_runs.json, nextflow_schema.json (flat params, one group per tool)
+docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
+docs/{usage,output,architecture}.md, CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
+tests/                    pipeline nf-tests, test-data generator, gpu/ smoke and parity scripts; .github/workflows/ci.yml
+```
+
+## Containers
+
+Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs driver 550.
+
+| Image | Used by | Status |
+|---|---|---|
+| scanpy (+ harmonypy, scikit-learn, scikit-misc, matplotlib) | CPU preprocess, pca, nmf, harmony, umap, plots | Wave, extended from nf-metacells' spec |
+| rapids-singlecell 0.18.1 | GPU preprocess, pca, harmony, neighbors/umap; CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
+| snapatac2 2.10.0 | spectral on CPU | Wave, exists |
+| adata-cli (newest 0.17.x, pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
+| scvi-tools | scvi, resolvi (later scanvi, peakvi, multivi) | `quay.io/cellgeni/scvi:1.3.2` exists; rebuilding on 1.5.x is still to be decided |
+| scib-metrics ≥ 0.6.3 (jax 0.7.1, CUDA 12) | evaluate | New `quay.io/cellgeni/scib-metrics:0.6.3`, built with a lock file on the shared stack. The existing 0.5.7 stays for tic-4101 only |
+
+### Why scib-metrics 0.6.x and not the existing 0.5.7 image
+
+Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
+
+- **Two default metrics now match their reference definitions:**
+  - iLISI and cLISI (0.6.0, #266): the kNN neighbour count matches harmonypy, because the cell itself is removed
+    from a precomputed kNN.
+  - Graph connectivity (0.6.3, #312): components are found on the symmetric UMAP connectivities, as in the
+    original scib, instead of the directed kNN graph. Scores may rise.
+
+  0.5.7 deviates on both, and a new pipeline should not build that in.
+- **Silent wrong results now fail** (0.6.1, #287): kBET on single-batch input used to return 0, and now raises.
+  silhouette_batch, BRAS and PCR also raise on degenerate input. Datasets with one batch never reach scib here, so
+  these errors only catch bugs.
+- **Other gains:**
+  - Seeded Leiden (0.5.8, #240).
+  - kBET reworked for newer numpy (0.5.9).
+  - pandas 3 and anndata 0.13 fixes (0.5.10, 0.6.2), and umap-learn 0.6 support (0.6.3, #310).
+  - `plot_results_table(ax=…)` (0.6.3, #319), so the results table can be a panel of a larger figure.
+  - The new sBEE metric (0.6.0).
+- **Unchanged:** nothing in the changelog touches JAX, GPU, memory, speed or nearest-neighbour backends. The
+  tic-4101 GPU findings still hold, including running pcr_comparison as a separate pass.
+- **Cost:** low. The 0.5.7 image already runs Python 3.13 and numba 0.61, which meets 0.6.x's floors (Python ≥
+  3.12, numba ≥ 0.59).
+- **The new image:**
+  - Keeps jax and jaxlib 0.7.1 with the CUDA 12 plugin, which ran scib on the farm22 `gpu` queue in tic-4101.
+  - Moves to the shared stack: Python 3.12, anndata 0.13.4, scanpy 1.12.6, pandas < 3 (0.5.7 has anndata 0.12.2
+    and scanpy 1.11.4).
+  - Is pushed as `0.6.3`; `latest` is never used.
+- **Comparability:** scores from 0.5.7 and 0.6.x must not be mixed, because LISI and graph connectivity moved.
+  tic-4101 should pin `0.5.7` explicitly: its config points at `latest` (`conf/sanger.config:20-21`).
+
+## Code to reuse
+
+- **nf-metacells** (`/lustre/scratch124/cellgen/cellgeni/aljes/nf-metacells`):
+  - The typed `adata/convert` and `adata/attachobs` modules.
+  - The step scripts in `modules/cellgeni/{scanpy,atac,snapatac2}/*/resources/usr/bin/`, for their logic only.
+  - The GPU block in `conf/base.config`, and `docker/`.
+  - `tests/data/make_test_data.py`, and the GPU smoke and parity scripts in `tests/gpu/`.
+- **nf-cluster** (`/lustre/scratch124/cellgen/cellgeni/aljes/nf-cluster`; the checkout's commit matches GitHub
+  `main` at 227ced9):
+  - The rapids-singlecell neighbors and umap scripts, with their slim-AnnData trick.
+  - `embeddingplot.py`.
+  - The matrix-free CuPy spectral port.
+  - The untracked out-of-core GPU spectral (`scripts/spectral.py`): check with its author before relying on it.
+  - The cluster-informed feature selection, for a later iterative-spectral route.
+- **tic-4101** (`/lustre/scratch127/cellgen/cellgeni/tickets/tic-4101/integration_aug26/integration/052_hvg_scvi_scib_pipeline`):
+  - Batch-aware HVG ranking.
+  - scVI training (`bin/integrate.py`).
+  - Stratified downsampling (`preprocess_downsample.py`).
+  - GPU scib with a separate pcr pass (`bin/benchmark.py`), and the results table (`bin/plot_scib.py`).
+  - LSF GPU options per cluster (`conf/sanger.config`).
+  - The write-ups `run/experiments/SCIB-GPU.md` and `EXPERIMENTS.md`.
+- **tic-3970** (`/lustre/scratch127/cellgen/cellgeni/tickets/tic-3970/nf-resolvi/bin`):
+  - `integrate_resolvi.py`.
+  - `visualize.py` (rapids-singlecell UMAP and plots).
+  - The grid fan-out pattern.
+- **Registry:** `cellgeni/anndata/concat` and `cellgeni/anndata/concatondisk`.
+
+## Testing
+
+- **Synthetic test data:** rna, atac, paired multiome, a multi-sample object (for `split_by`), and spatial
+  coordinates over two slices.
+- **Test samplesheets:** per-sample rows only, pooled, and each sample listed in both.
+- **Module nf-tests** snapshot the summary JSON.
+- **CI:** one pipeline nf-test per test profile (CPU, Docker) with snapshots, plus stub runs of every route and of a
+  2 × 2 grid.
+- **GPU checks:** a smoke and parity script per GPU tool, run on A100 and H100 through LSF. They compare outcomes
+  (variance ratios, kNN overlap, scib deltas), not exact values.
+- **scib image check:** before phase 2 relies on the new image, one known dataset is scored with both 0.5.7 and
+  0.6.x. The record shows how far iLISI, cLISI and graph connectivity move, so the results can be related to
+  tic-4101's.
+- **Phase 1 parity:** on nf-metacells' test data, `rna:pca`, `atac:lsi` and `atac:spectral` must match the
+  embeddings nf-metacells computes itself.
+
+## Roadmap
+
+| Phase | Scope | Done when | State |
+|---|---|---|---|
+| 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | – |
+| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `rna:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | – |
+| 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | – |
+| 3 Baselines and classic integration | `pca_regress`, `+harmony` (rna and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
+| 4 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
+| 5 Publish | Modules published to the `cellgeni` registry namespace; docs; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
+
+## Extensions after phase 5
+
+- **RNA:** scANVI, scPoli, Scanorama, LIGER/iNMF, cNMF, foundation-model embeddings (scGPT, Geneformer, UCE),
+  FastMNN or Seurat RPCA (R images).
+- **ATAC:** PeakVI, PoissonVI, pycisTopic, iterative LSI or spectral (nf-cluster's cluster-informed selection).
+- **Multiome:** WNN (muon on CPU, `rsc.pp.wnn` on GPU), MultiVI, MOFA+, snapATAC2 `multi_spectral`, and `.h5mu`
+  output.
+- **CITE-seq:** totalVI, with a `protein` modality.
+- **Evaluation:**
+  - Label-free scores (iLISI, kBET and pcr_comparison need only batch).
+  - Runtime and memory per run, from the trace.
+  - One HTML report across runs.
+- **Compute:** `auto` engine by data size (cells × features, read from the h5ad header); profiles for the GPU-only
+  clusters.
+- **Downstream:** Leiden on a chosen run (as nf-cluster does), and cellxgene-ready assembled objects.
