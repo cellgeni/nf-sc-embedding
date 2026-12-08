@@ -1,0 +1,73 @@
+nextflow_process {
+
+    name "Test Process SCIBMETRICS_BENCHMARK"
+    script "../main.nf"
+    process "SCIBMETRICS_BENCHMARK"
+
+    tag "modules"
+    tag "scibmetrics/benchmark"
+
+    test("scores of a PCA against itself as the baseline, on CPU") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../../scanpy/preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: p.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding, embedding_key: 'X_pca',
+                           baseline: p.embedding, baseline_key: 'X_pca', name: 'pca',
+                           scibmetrics_benchmark_args: '--batch-key batch --label-key celltype --fraction 0.5',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def metrics = file(out.scores).readLines().drop(1).collect { line -> line.split(',')[1] }
+            assertAll(
+                { assert process.success },
+                { assert summary.n_cells == 200 },
+                { assert summary.jax_backend == 'cpu' },
+                { assert 'PCR comparison' in metrics },
+                { assert metrics.size() >= 8 }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.pca', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding: file("${projectDir}/tests/data/rna.h5ad"), embedding_key: null, baseline: null, baseline_key: null,
+                                  name: 'pca', scibmetrics_benchmark_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

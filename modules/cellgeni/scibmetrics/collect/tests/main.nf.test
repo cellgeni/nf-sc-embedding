@@ -1,0 +1,83 @@
+nextflow_process {
+
+    name "Test Process SCIBMETRICS_COLLECT"
+    script "../main.nf"
+    process "SCIBMETRICS_COLLECT"
+
+    tag "modules"
+    tag "scibmetrics/collect"
+
+    test("one table from two runs") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../../scanpy/preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCIBMETRICS_BENCHMARK") {
+                script "../../benchmark/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.flatMap { p ->
+                        ['run_a', 'run_b'].collect { name ->
+                            record(id: "\${p.id}.\${name}", meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding,
+                                   embedding_key: 'X_pca', baseline: p.embedding, baseline_key: 'X_pca', name: name,
+                                   scibmetrics_benchmark_args: '--batch-key batch --label-key celltype', output_prefix: null)
+                        }
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCIBMETRICS_BENCHMARK.out.collect().map { all ->
+                    record(id: 'S1.rna', meta: null, scores: all.collect { s -> s.scores }, summaries: all.collect { s -> s.summary },
+                           scibmetrics_collect_args: null, output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def header = file(out.table).readLines()[0].split(',')
+            assertAll(
+                { assert process.success },
+                { assert file(out.table).readLines().size() == 3 },
+                { assert header[0] == 'run' },
+                { assert 'Total' in header },
+                { assert file(out.figure).size() > 0 }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, scores: [file("${projectDir}/tests/data/metadata.csv")], summaries: [],
+                                  scibmetrics_collect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

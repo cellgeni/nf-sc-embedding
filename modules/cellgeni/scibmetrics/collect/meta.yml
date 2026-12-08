@@ -1,0 +1,71 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scibmetrics/collect
+version: 1.0.0
+kind: Process
+description: >
+  The scib-metrics table of one dataset from its runs' scores (every metric and the unscaled aggregates) and
+  scib-metrics' results-table figure; fails when runs were scored on different cells.
+keywords:
+  - scib
+  - integration
+  - benchmark
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scib-metrics:
+      description: Accelerated, Python-only single-cell integration benchmarking metrics.
+      homepage: https://scib-metrics.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: scores
+      type: file
+      description: Per-run scores from scibmetrics/benchmark.
+      pattern: "*.scib.csv"
+    - name: summaries
+      type: file
+      description: Per-run summaries from scibmetrics/benchmark.
+      pattern: "*.scib.json"
+    - name: scibmetrics_collect_args
+      type: string
+      description: Optional per-item options (none yet); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: table
+      type: file
+      description: The table.
+      pattern: "*.scib.csv"
+    - name: figure
+      type: file
+      description: The results-table figure.
+      pattern: "*.scib.svg"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scib-metrics`.
+    - name: version
+      type: string
+      description: versions topic, the scib-metrics version.

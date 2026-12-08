@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""The scib-metrics table of one dataset, from the per-run scores of scibmetrics/benchmark.
+
+Checks that every run was scored on the same cells (the summaries' cell digests), then writes <prefix>.scib.csv: one
+row per run, one column per metric, and the aggregates scib-metrics reports (Bio conservation and Batch correction
+are the means of their metrics, Total = 0.6 x Bio + 0.4 x Batch), all unscaled so that numbers compare across
+datasets; and <prefix>.scib.svg, scib-metrics' results table (min-max scaled within the dataset, as scib-metrics
+draws it), or a plain table if that cannot be drawn.
+"""
+
+import argparse
+import json
+import logging
+import sys
+
+log = logging.getLogger("collect")
+TYPES = ("Bio conservation", "Batch correction")
+
+
+def draw_scib_table(wide, types, path):
+    """scib-metrics' own figure, fed the collected results (its private fields, as tic-4101's plot_scib.py did)."""
+    import pandas as pd
+    from scib_metrics.benchmark import BatchCorrection, Benchmarker, BioConservation
+
+    results = wide.T.copy()
+    results["Metric Type"] = pd.Series(types)
+    bm = Benchmarker(None, None, None, [None], bio_conservation_metrics=BioConservation(),
+                     batch_correction_metrics=BatchCorrection())
+    bm._results = results
+    bm._embedding_obsm_keys = list(wide.index)
+    bm._benchmarked = True
+    table = bm.plot_results_table(min_max_scale=True, show=False)
+    table.figure.savefig(path, bbox_inches="tight")
+
+
+def draw_plain_table(table, path):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(1.4 * (table.shape[1] + 1), 0.45 * (table.shape[0] + 2)))
+    ax.axis("off")
+    shown = table.round(3)
+    ax.table(cellText=shown.values, rowLabels=shown.index, colLabels=shown.columns, loc="center")
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--scores", required=True, nargs="+", help="per-run scores (CSV)")
+    parser.add_argument("--summaries", nargs="*", default=[], help="per-run summaries (JSON), to check the cells")
+    parser.add_argument("--prefix", required=True, help="output name prefix")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    import pandas as pd
+
+    digests = {}
+    for path in args.summaries:
+        with open(path) as handle:
+            summary = json.load(handle)
+        digests[summary["run"]] = summary["cells_sha256"]
+    if len(set(digests.values())) > 1:
+        raise SystemExit(f"runs were scored on different cells: {digests}")
+
+    long = pd.concat([pd.read_csv(p) for p in args.scores], ignore_index=True)
+    types = long.drop_duplicates("metric").set_index("metric")["type"].to_dict()
+    wide = long.pivot(index="run", columns="metric", values="value")
+    metrics = [m for t in TYPES for m in wide.columns if types[m] == t]
+    wide = wide[metrics]
+    table = wide.copy()
+    for kind in TYPES:
+        columns = [m for m in metrics if types[m] == kind]
+        table[kind] = wide[columns].mean(axis=1) if columns else float("nan")
+    table["Total"] = 0.6 * table["Bio conservation"] + 0.4 * table["Batch correction"]
+    table = table.sort_values("Total", ascending=False)
+    table.index.name = "run"
+    table.to_csv(f"{args.prefix}.scib.csv")
+
+    try:
+        draw_scib_table(wide.loc[table.index], types, f"{args.prefix}.scib.svg")
+    except Exception as error:  # the private fields may move between scib-metrics releases
+        log.warning("scib-metrics could not draw the table (%s): drawing a plain one", error)
+        draw_plain_table(table, f"{args.prefix}.scib.svg")
+    log.info("%d runs, %d metrics", table.shape[0], len(metrics))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
