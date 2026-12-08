@@ -47,8 +47,13 @@ jobs:
         run: python -m pytest tests/python -q
 
   nf-test:
-    name: module nf-tests (docker)
+    # One job per tool group: a runner's disk does not hold every image at once (the scib-metrics one is 3.7 GB)
+    name: nf-test ${{ matrix.modules }} (docker)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        modules: [adata, anndata, scanpy, atac, snapatac2, scibmetrics]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -61,8 +66,8 @@ jobs:
       - uses: nf-core/setup-nf-test@v2
         with:
           version: "0.9.5"
-      - name: Test the modules on CPU
-        run: nf-test test modules/cellgeni --profile docker --ci
+      - name: Test the ${{ matrix.modules }} modules on CPU
+        run: nf-test test modules/cellgeni/${{ matrix.modules }} --profile docker --ci
 
   pipeline:
     name: ${{ matrix.profile }}${{ matrix.stub && ' (stub)' || '' }}
