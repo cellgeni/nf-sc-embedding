@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cellgeni/nf-sc-embedding/main/assets/schema_runs.json",
+  "title": "cellgeni/nf-sc-embedding runs sheet",
+  "description": "One entry per route and grid (YAML or JSON list). A list value is a grid axis, a scalar is fixed, a missing key takes the pipeline parameter of the same name. workflows/routes.nf runsSheetFields() lists these properties in this order.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["route"],
+    "properties": {
+      "route": { "type": "string", "enum": ["rna:pca", "atac:lsi", "atac:spectral"] },
+      "name": { "type": "string", "pattern": "^[A-Za-z0-9_]+$", "errorMessage": "name must be letters, digits or '_'" },
+      "datasets": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_.*?-]+$" } },
+      "rna_counts_key": { "type": ["string", "array"], "items": { "type": "string" } },
+      "normalize_target_sum": { "type": ["number", "array"], "items": { "type": "number" } },
+      "hvg_flavor": { "type": ["string", "array"], "items": { "type": "string", "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"] } },
+      "hvg_n_top_genes": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 2 } },
+      "hvg_batch_key": { "type": ["string", "array"], "items": { "type": "string" } },
+      "preprocess_engine": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cpu", "gpu", "auto"] } },
+      "pca_n_comps": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 } },
+      "pca_scale": { "type": ["boolean", "array"], "items": { "type": "boolean" } },
+      "pca_engine": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cpu", "gpu", "auto"] } },
+      "atac_counts_key": { "type": ["string", "array"], "items": { "type": "string" } },
+      "tfidf_scale_factor": { "type": ["number", "array"], "items": { "type": "number" } },
+      "lsi_n_comps": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 } },
+      "lsi_drop_first": { "type": ["boolean", "array"], "items": { "type": "boolean" } },
+      "lsi_engine": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cpu", "gpu", "auto"] } },
+      "select_n_features": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 2 } },
+      "select_filter_lower_quantile": { "type": ["number", "array"], "items": { "type": "number" } },
+      "select_filter_upper_quantile": { "type": ["number", "array"], "items": { "type": "number" } },
+      "spectral_n_comps": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 } },
+      "spectral_distance_metric": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cosine", "jaccard"] } },
+      "spectral_sample_size": { "type": ["number", "array"], "items": { "type": "number" } },
+      "spectral_weighted_by_sd": { "type": ["boolean", "array"], "items": { "type": "boolean" } },
+      "spectral_engine": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cpu", "gpu", "auto"] } },
+      "seed": { "type": ["integer", "array"], "items": { "type": "integer" } }
+    }
+  }
+}

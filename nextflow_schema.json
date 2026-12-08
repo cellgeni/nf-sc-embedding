@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cellgeni/nf-sc-embedding/main/nextflow_schema.json",
+  "title": "cellgeni/nf-sc-embedding pipeline parameters",
+  "description": "Cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, with UMAP figures and scib-metrics scores",
+  "type": "object",
+  "$defs": {
+    "input_output_options": {
+      "title": "Input/output options",
+      "type": "object",
+      "fa_icon": "fas fa-terminal",
+      "required": ["input"],
+      "properties": {
+        "input": {
+          "type": "string",
+          "format": "path",
+          "exists": true,
+          "pattern": "^\\S+\\.(csv|tsv|ya?ml|json|h5ad|zarr)/?$",
+          "description": "Samplesheet (id, dataset, rna, atac, metadata, split_by), or one .h5ad/.zarr object.",
+          "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. rna and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column. A bare .h5ad or .zarr is a one-row samplesheet whose modality is --input_modality.",
+          "fa_icon": "fas fa-file-csv"
+        },
+        "input_modality": {
+          "type": "string",
+          "default": "rna",
+          "enum": ["rna", "atac"],
+          "description": "Modality of a bare .h5ad/.zarr given as --input."
+        },
+        "outdir": {
+          "type": "string",
+          "format": "directory-path",
+          "default": "results",
+          "description": "Output directory.",
+          "fa_icon": "fas fa-folder-open"
+        },
+        "publish_mode": {
+          "type": "string",
+          "default": "copy",
+          "enum": ["copy", "copyNoFollow", "link", "move", "rellink", "symlink"],
+          "description": "How outputs are published to the output directory."
+        },
+        "cell_metadata": {
+          "type": "string",
+          "format": "file-path",
+          "exists": true,
+          "pattern": "^\\S+\\.csv$",
+          "description": "Cell metadata CSV for all samples: barcode and sample_id columns plus annotations.",
+          "help_text": "Rows of each sample are joined to its obs; cells without metadata are dropped. A sample's own metadata file (samplesheet metadata column) is used instead when given."
+        },
+        "barcode_column": {
+          "type": "string",
+          "default": "obs_names",
+          "description": "obs column matched to the metadata barcodes (obs_names: the obs index)."
+        },
+        "barcode_delimiter": {
+          "type": "string",
+          "description": "Rename barcodes to <barcode><delimiter><sample id> at ingest, and add the batch column.",
+          "help_text": "Makes barcodes unique across samples, so samples that share barcodes can be pooled. Barcodes change once, at ingest, so every dataset refers to the same cell names."
+        },
+        "allow_dtype_change": {
+          "type": "boolean",
+          "description": "Accept a categorical obs column losing its type when metadata is attached."
+        },
+        "concat_join": {
+          "type": "string",
+          "default": "outer",
+          "enum": ["outer", "inner"],
+          "description": "Features of a pooled dataset: the union of its samples' (outer) or the shared ones (inner)."
+        },
+        "rna_counts_key": {
+          "type": "string",
+          "default": "X",
+          "pattern": "^(X|raw/X|layers/[^/]+)$",
+          "description": "Where the RNA counts are: X, layers/<name> or raw/X. They must be whole numbers."
+        },
+        "atac_counts_key": {
+          "type": "string",
+          "default": "X",
+          "pattern": "^(X|raw/X|layers/[^/]+)$",
+          "description": "Where the ATAC counts are: X, layers/<name> or raw/X."
+        },
+        "batch_key": {
+          "type": "string",
+          "default": "sample",
+          "description": "obs column holding the batch: integration, batch-aware scores and the default plot colour.",
+          "help_text": "Pooling adds it with the samplesheet ids, unless every pooled object already has it. A dataset with one batch value gets no scib scores."
+        },
+        "label_key": {
+          "type": "string",
+          "description": "obs column holding cell labels: scib bio-conservation metrics and the default plot colour."
+        }
+      }
+    },
+    "run_options": {
+      "title": "Runs",
+      "type": "object",
+      "fa_icon": "fas fa-route",
+      "properties": {
+        "rna_routes": {
+          "type": "string",
+          "default": "pca",
+          "pattern": "^(pca)(,(pca))*$",
+          "description": "RNA routes to run on every RNA dataset, comma-separated: pca."
+        },
+        "atac_routes": {
+          "type": "string",
+          "default": "lsi",
+          "pattern": "^(lsi|spectral)(,(lsi|spectral))*$",
+          "description": "ATAC routes to run on every ATAC dataset, comma-separated: lsi, spectral."
+        },
+        "runs": {
+          "type": "string",
+          "format": "file-path",
+          "exists": true,
+          "pattern": "^\\S+\\.(ya?ml|json)$",
+          "description": "Runs sheet (YAML/JSON): routes with hyperparameter grids; replaces --rna_routes and --atac_routes.",
+          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See assets/schema_runs.json and docs/usage.md."
+        }
+      }
+    },
+    "engine_options": {
+      "title": "Compute engine",
+      "type": "object",
+      "fa_icon": "fas fa-microchip",
+      "properties": {
+        "engine": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["cpu", "gpu", "auto"],
+          "description": "Where GPU-capable steps run: cpu, gpu, or auto (per tool, the measured winner).",
+          "help_text": "auto puts lsi, spectral, umap and scib on the GPU, preprocess and pca on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
+        },
+        "preprocess_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of RNA normalisation and HVG selection." },
+        "pca_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PCA." },
+        "lsi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ATAC LSI." },
+        "spectral_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the ATAC spectral embedding." },
+        "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
+        "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
+      }
+    },
+    "rna_options": {
+      "title": "RNA: normalisation, highly variable genes, PCA",
+      "type": "object",
+      "fa_icon": "fas fa-dna",
+      "properties": {
+        "normalize_target_sum": { "type": "number", "default": 10000.0, "description": "Total counts per cell after normalisation." },
+        "hvg_flavor": {
+          "type": "string",
+          "default": "seurat",
+          "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"],
+          "description": "Highly variable gene flavour (seurat_v3 flavours rank genes on counts)."
+        },
+        "hvg_n_top_genes": { "type": "integer", "default": 2000, "minimum": 2, "description": "Number of highly variable genes." },
+        "hvg_batch_key": { "type": "string", "description": "obs column: select genes within each batch, then merge." },
+        "pca_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Principal components (capped by the data)." },
+        "pca_scale": { "type": "boolean", "description": "Scale genes to unit variance (clipped at 10) before PCA." }
+      }
+    },
+    "atac_options": {
+      "title": "ATAC: LSI, feature selection, spectral embedding",
+      "type": "object",
+      "fa_icon": "fas fa-dna",
+      "properties": {
+        "tfidf_scale_factor": { "type": "number", "default": 10000.0, "description": "TF scale factor before the log (muon's formula)." },
+        "lsi_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "LSI components." },
+        "lsi_drop_first": { "type": "boolean", "description": "Drop the first LSI component, which mostly tracks depth." },
+        "select_n_features": { "type": "integer", "default": 500000, "minimum": 2, "description": "Features snapATAC2 selects for the spectral embedding." },
+        "select_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible features left out." },
+        "select_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible features left out." },
+        "spectral_n_comps": { "type": "integer", "default": 30, "minimum": 1, "description": "Spectral components." },
+        "spectral_distance_metric": { "type": "string", "default": "cosine", "enum": ["cosine", "jaccard"], "description": "Similarity of the spectral embedding (the GPU path computes cosine only)." },
+        "spectral_sample_size": { "type": "number", "description": "Nystrom landmark cells: a count, or a fraction <= 1 (CPU only)." },
+        "spectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots." },
+        "seed": { "type": "integer", "default": 0, "description": "Random seed of PCA, spectral, UMAP and the scib subsample." }
+      }
+    },
+    "figure_options": {
+      "title": "Figures",
+      "type": "object",
+      "fa_icon": "fas fa-chart-area",
+      "properties": {
+        "plot": { "type": "boolean", "default": true, "description": "Draw a UMAP of every run." },
+        "plot_color": {
+          "type": "string",
+          "description": "Comma-separated obs columns and genes to colour cells by (scanpy's color).",
+          "help_text": "Replaces the default colours (the batch column when a dataset has two or more batches, and --label_key). Genes are drawn as log-normalised expression. A key a dataset lacks is skipped with a warning."
+        },
+        "plot_dpi": { "type": "integer", "default": 150, "minimum": 50, "description": "Resolution of the PNG figures." },
+        "umap_n_neighbors": { "type": "integer", "default": 15, "minimum": 2, "description": "Neighbours of the kNN graph behind each UMAP." },
+        "umap_min_dist": { "type": "number", "default": 0.5, "description": "UMAP min_dist." }
+      }
+    },
+    "scib_options": {
+      "title": "scib-metrics",
+      "type": "object",
+      "fa_icon": "fas fa-ruler",
+      "properties": {
+        "scib": {
+          "type": "boolean",
+          "description": "Score every run of datasets with two or more batches with scib-metrics (needs --label_key).",
+          "help_text": "Each dataset's plain rna:pca (or atac:lsi) run is its unintegrated baseline for pcr_comparison; one with default parameters is added when the runs have none."
+        },
+        "scib_fraction": {
+          "type": "number",
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Fraction of cells to score, stratified by label and seeded (every run of a dataset gets the same cells)."
+        }
+      }
+    },
+    "output_options": {
+      "title": "Outputs",
+      "type": "object",
+      "fa_icon": "fas fa-box",
+      "properties": {
+        "assemble": {
+          "type": "boolean",
+          "description": "Write one object per dataset: its counts object with every run's embedding and UMAP in obsm."
+        }
+      }
+    },
+    "sanger_options": {
+      "title": "Sanger farm (-profile sanger)",
+      "type": "object",
+      "fa_icon": "fas fa-server",
+      "properties": {
+        "gpu_queue": { "type": "string", "default": "gpu", "description": "LSF queue of GPU tasks." },
+        "gpu_gmem": { "type": "integer", "default": 40000, "description": "GPU memory (MB) requested per GPU task; 8000 more on each retry. >= 40000 keeps RAPIDS jobs off V100s." },
+        "costcode": { "type": "string", "description": "LSF cost code (-G) for queues that need one." }
+      }
+    },
+    "generic_options": {
+      "title": "Generic options",
+      "type": "object",
+      "fa_icon": "fas fa-file-import",
+      "properties": {
+        "help": { "type": "string", "description": "Show help (with a parameter name: that parameter's help).", "hidden": true },
+        "helpFull": { "type": "boolean", "description": "Show the help of every parameter.", "hidden": true }
+      }
+    }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/input_output_options" },
+    { "$ref": "#/$defs/run_options" },
+    { "$ref": "#/$defs/engine_options" },
+    { "$ref": "#/$defs/rna_options" },
+    { "$ref": "#/$defs/atac_options" },
+    { "$ref": "#/$defs/figure_options" },
+    { "$ref": "#/$defs/scib_options" },
+    { "$ref": "#/$defs/output_options" },
+    { "$ref": "#/$defs/sanger_options" },
+    { "$ref": "#/$defs/generic_options" }
+  ]
+}
