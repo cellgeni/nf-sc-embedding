@@ -1,7 +1,8 @@
 # nf-sc-embedding architecture
 
-Status: design approved on 2026-12-08. Nothing is implemented yet. This page is the design that new code follows,
-and the roadmap at the end tracks progress.
+Status: design approved on 2026-12-08; phases 0–2 implemented on `dev` (the routes nf-metacells had, datasets, runs
+with grids, engines, figures, scib-metrics). This page is the design that new code follows, and the roadmap at the
+end tracks progress.
 
 ## Why this pipeline exists
 
@@ -191,11 +192,14 @@ samplesheet ─ INGEST     ADATA_CONVERT (10x → h5ad) → ADATA_ATTACHOBS (met
 
 ```groovy
 record Sample    { id; dataset; rna?; atac?; metadata?; split_by? }   // samplesheet row; dataset defaults to id
-record Dataset   { id; name; samples; modality; adata; n_batches }   // id = <name>.<modality>; samples is a List<String>
-record Run       { id; dataset; modality; route; params }            // id = <dataset>.<name>[-NN]; params resolved
-record Embedding { id; dataset; modality; route; key; embedding; summary }   // key = obsm/X_<route>
-record Plots     { id; dataset; plots }                              // per run, or per dataset for comparisons
-record Scores    { id; dataset; scores; table }
+record Assay     { id; sample; modality; adata; produced }          // one sample's ingested object
+record Dataset   { id; name; modality; samples; adata; produced; n_obs; n_batches; summary }   // id = <name>.<modality>
+record Run       { id; run; dataset; modality; route; steps; tasks; params }   // tasks: step -> task id
+record Embedding { id; run; dataset; modality; route; task; key; embedding; summary }   // key = X_<step>
+record Umap      { id; run; dataset; umap }                          // one run's UMAP
+record Plots     { id; dataset; plots }                              // a dataset's figures
+record Scores    { id; run; dataset; scores }                        // one run's scib scores
+record ScoreTable { id; dataset; table; figure }                     // a dataset's scib table
 record Assembled { id; dataset; assembled }
 ```
 
@@ -341,7 +345,7 @@ Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs drive
 | snapatac2 2.10.0 | spectral on CPU | Wave, exists |
 | adata-cli (newest 0.17.x, pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
 | scvi-tools | scvi, resolvi (later scanvi, peakvi, multivi) | `quay.io/cellgeni/scvi:1.3.2` exists; rebuilding on 1.5.x is still to be decided |
-| scib-metrics ≥ 0.6.3 (jax 0.7.1, CUDA 12) | evaluate | New `quay.io/cellgeni/scib-metrics:0.6.3`, built with a lock file on the shared stack. The existing 0.5.7 stays for tic-4101 only |
+| scib-metrics 0.6.3 (jax 0.7.1, CUDA 12) | evaluate | `community.wave.seqera.io/library/python_pip_scib-metrics_jaxcuda12_pruned:76f04a4c8c409e92`, a Wave build of `docker/scib-metrics/environment.yml` (the CUDA libraries come with the `jax[cuda12]` wheels). The existing 0.5.7 stays for tic-4101 only |
 
 ### Why scib-metrics 0.6.x and not the existing 0.5.7 image
 
@@ -371,7 +375,8 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
   - Keeps jax and jaxlib 0.7.1 with the CUDA 12 plugin, which ran scib on the farm22 `gpu` queue in tic-4101.
   - Moves to the shared stack: Python 3.12, anndata 0.13.4, scanpy 1.12.6, pandas < 3 (0.5.7 has anndata 0.12.2
     and scanpy 1.11.4).
-  - Is pushed as `0.6.3`; `latest` is never used.
+  - Is a Seqera Containers (Wave) build pinned by tag: the `jax[cuda12]` pip wheels carry the CUDA libraries, so it
+    needs no CUDA base image, Dockerfile or quay robot. `latest` is never used.
 - **Comparability:** scores from 0.5.7 and 0.6.x must not be mixed, because LISI and graph connectivity moved.
   tic-4101 should pin `0.5.7` explicitly: its config points at `latest` (`conf/sanger.config:20-21`).
 
@@ -408,8 +413,9 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
   coordinates over two slices.
 - **Test samplesheets:** per-sample rows only, pooled, and each sample listed in both.
 - **Module nf-tests** snapshot the summary JSON.
-- **CI:** one pipeline nf-test per test profile (CPU, Docker) with snapshots, plus stub runs of every route and of a
-  2 × 2 grid.
+- **CI:** every test profile runs on CPU with Docker (the grid as a stub run), and a check confirms that every
+  dataset got its embeddings. The test samplesheets hold paths relative to the repository root, which nf-test's
+  per-test launch directories cannot resolve, so pipeline runs are plain `nextflow run` steps rather than nf-tests.
 - **GPU checks:** a smoke and parity script per GPU tool, run on A100 and H100 through LSF. They compare outcomes
   (variance ratios, kNN overlap, scib deltas), not exact values.
 - **scib image check:** before phase 2 relies on the new image, one known dataset is scored with both 0.5.7 and
