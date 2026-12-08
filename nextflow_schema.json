@@ -225,9 +225,9 @@
       "type": "object",
       "fa_icon": "fas fa-server",
       "properties": {
-        "gpu_queue": { "type": "string", "default": "gpu", "description": "LSF queue of GPU tasks." },
+        "gpu_queue": { "type": "string", "default": "gpu", "description": "LSF queue of GPU tasks: gpu, or cub22-inference (with --costcode s4690)." },
         "gpu_gmem": { "type": "integer", "default": 40000, "description": "GPU memory (MB) requested per GPU task; 8000 more on each retry. >= 40000 keeps RAPIDS jobs off V100s." },
-        "costcode": { "type": "string", "description": "LSF cost code (-G) for queues that need one." }
+        "costcode": { "type": "string", "description": "LSF cost code (-G) for GPU queues that need one: s4690 for cub22-inference." }
       }
     },
     "generic_options": {
