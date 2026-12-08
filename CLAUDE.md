@@ -15,6 +15,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   `module load` fails (it does inside Claude's sandbox, where its Java module is missing).
 - **GPU jobs:** LSF queue `gpu` (A100-80GB, H100-80GB, V100); driver 550 = CUDA 12.4. RAPIDS (rapids-singlecell
   ≥ 0.15) has no sm_70 kernels, so GPU requests ask for `gmem` ≥ 40000 MB, which only A100/H100 satisfy.
+  - When `gpu` is jammed (December 2026: about 3,600 pending), `gpu-basement` has higher priority and far fewer
+    jobs; two of its hosts are A100s. Use `--gpu_queue gpu-basement`, or move pending jobs with
+    `bswitch gpu-basement <job>`.
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it.

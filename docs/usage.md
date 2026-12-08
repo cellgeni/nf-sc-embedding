@@ -72,8 +72,10 @@ override it, and so does a runs-sheet entry.
 | scib | GPU | jax |
 | selectfeatures, plots | CPU only | — |
 
-- **Queue wait:** on the Sanger farm a GPU job waits 12 minutes to over 2 hours in the `gpu` queue. For small data,
-  `--engine cpu` is often faster end to end.
+- **Queue wait:** on the Sanger farm a GPU job waits 12 minutes to over 2 hours in the `gpu` queue, and longer when
+  it holds thousands of jobs. For small data, `--engine cpu` is often faster end to end. `--gpu_queue gpu-basement`
+  uses the farm's other GPU queue: higher priority and usually far fewer jobs, but only two of its hosts are
+  A100s, the only cards that meet the default `--gpu_gmem`.
 - **GPU requests:** `-profile sanger` asks for `gmem=--gpu_gmem` (default 40000 MB, which keeps RAPIDS jobs off the
   V100s), 8000 MB more on each retry.
 - **GPU paths refuse matrices** with 2^31 or more non-zeros: cuSPARSE indexes with int32.
