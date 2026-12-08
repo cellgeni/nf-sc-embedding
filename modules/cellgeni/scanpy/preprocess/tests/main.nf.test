@@ -1,0 +1,77 @@
+nextflow_process {
+
+    name "Test Process SCANPY_PREPROCESS"
+    script "../main.nf"
+    process "SCANPY_PREPROCESS"
+
+    tag "modules"
+    tag "scanpy/preprocess"
+
+    test("normalise, log1p and 300 seurat genes") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.prepared).name == 'S1.rna.preprocess.h5ad' },
+                { assert snapshot(summary.subMap(['n_obs', 'n_vars_in', 'n_vars', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("seurat_v3 within batches, counts from a layer") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                                  scanpy_preprocess_args: '--counts-key layers/counts --flavor seurat_v3 --n-top-genes 300 --batch-key batch',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_vars == 300
+        }
+    }
+
+    test("log-normalised X as counts is refused") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                                  scanpy_preprocess_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains('not whole numbers') } || process.stderr.any { line -> line.contains('not whole numbers') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  scanpy_preprocess_args: null, output_prefix: 'S1')
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].prepared).name == 'S1.preprocess.h5ad'
+        }
+    }
+}
