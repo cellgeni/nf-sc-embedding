@@ -1,0 +1,33 @@
+# Changelog
+
+Pipeline versions are calendar versions (`YY-DDD`); modules have their own semver.
+
+## Unreleased
+
+First version: the routes nf-metacells computed itself, and the infrastructure every later route builds on
+(docs/architecture.md, phases 0–2).
+
+### Added
+- **Datasets:** samplesheet with `id, dataset, rna, atac, metadata, split_by`.
+  - Rows that share `dataset` are pooled (adata-cli concat), and a sample may be in several datasets.
+  - `split_by` cuts one object into one dataset per value of an obs column.
+  - A bare `.h5ad`/`.zarr` is accepted as `--input`.
+- **Ingest:** once per sample. 10x `.h5`/mtx inputs are converted, cell metadata attached and barcodes made unique
+  (`--barcode_delimiter`).
+- **Routes:**
+  - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell;
+  - `atac:lsi`: TF-IDF → SVD, with SciPy or CuPy;
+  - `atac:spectral`: snapATAC2 feature selection → spectral, with snapATAC2 or a CuPy port.
+- **Runs:**
+  - `--rna_routes`/`--atac_routes`, or a runs sheet (`--runs`, YAML/JSON) with hyperparameter grids and dataset
+    filters;
+  - steps shared between runs run once;
+  - `runs.csv` maps run names to parameters.
+- **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.
+- **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color`, scanpy's
+  `color`), per run and side by side.
+- **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), on a stratified subsample
+  (`--scib_fraction`), against an unintegrated baseline. Outputs are a table and scib-metrics' results figure.
+- **Outputs:** slim embedding objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's
+  embedding and counts object, for nf-metacells). With `--assemble`, one object per dataset with every embedding.
+- **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
