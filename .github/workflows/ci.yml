@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NXF_ANSI_LOG: false
+
+jobs:
+  lint:
+    name: nextflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: "26.10.7"
+      - name: Lint pipeline, modules and configs
+        run: nextflow lint -o concise .
+      - name: Module specs are valid
+        run: |
+          status=0
+          for meta in $(find modules/cellgeni -name meta.yml | sort); do
+            nextflow module validate "$(dirname "$meta")" || status=1
+          done
+          exit $status
+
+  python:
+    name: python tests
+    runs-on: ubuntu-latest
+    container: community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pytest in the scanpy image
+        run: pip install --no-cache-dir pytest==9.2.0
+      - name: Test the module scripts' helpers
+        run: python -m pytest tests/python -q
+
+  nf-test:
+    name: module nf-tests (docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: "26.10.7"
+      - uses: nf-core/setup-nf-test@v2
+        with:
+          version: "0.9.5"
+      - name: Test the modules on CPU
+        run: nf-test test modules/cellgeni --profile docker --ci
+
+  pipeline:
+    name: ${{ matrix.profile }}${{ matrix.stub && ' (stub)' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: test }
+          - { profile: test_atac }
+          - { profile: test_paired }
+          - { profile: test_10x }
+          - { profile: test_split }
+          - { profile: test_grid, stub: true }
+          - { profile: test_scib }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: "26.10.7"
+      - name: Run ${{ matrix.profile }}
+        run: nextflow run . -profile ${{ matrix.profile }},docker --outdir results ${{ matrix.stub && '-stub-run' || '' }}
+      - name: Every dataset has its embeddings
+        run: |
+          test -s results/datasets.csv
+          test -s results/embeddings.csv
+          test -s results/runs.csv
+          python3 - <<'PY'
+          import csv
+          datasets = {r["id"] for r in csv.DictReader(open("results/datasets.csv"))}
+          embedded = {r["dataset"] for r in csv.DictReader(open("results/embeddings.csv"))}
+          missing = datasets - embedded
+          assert datasets and not missing, f"datasets without embeddings: {missing}"
+          print(f"{len(datasets)} datasets, all embedded")
+          PY
