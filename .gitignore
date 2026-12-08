@@ -1,0 +1,49 @@
+# Nextflow runtime
+.nextflow*
+work/
+nf-work/
+reports/
+pipeline_info/
+
+# nf-test
+.nf-test/
+.nf-test.log
+
+# Outputs of local runs
+results*/
+*_results/
+
+# Logs and personal launch scripts
+*.log
+*.log.[0-9]*
+*.bsub
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Local development scratch (spikes, GPU smoke jobs); never committed
+.dev/
+
+# Credentials (quay.io robot, registry tokens)
+.env
+
+# Local notes, patches and editor/tool state
+.notes/
+*.patch
+.idea
+.vscode
+.claude/
+
+# Shell and tool dotfiles created in the working directory; never project files
+.bash_profile
+.bashrc
+.profile
+.zprofile
+.zshrc
+.gitconfig
+.gitmodules
+.mcp.json
+.ripgreprc
