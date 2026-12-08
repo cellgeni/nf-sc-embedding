@@ -1,0 +1,46 @@
+nextflow.enable.types = true
+
+/*
+ * UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's `color` argument: one PNG per
+ * run and colour, and one comparison per colour with a panel per run. `umaps` and `names` are in the same order.
+ * Options in scanpy_plotembedding_args (per item) or ext.args (users): --color (comma-separated), --counts-key
+ * (gene colours), --dpi (default 150), --point-size, --ncols, --max-panels.
+ */
+process SCANPY_PLOTEMBEDDING {
+    tag id
+    label 'process_low'
+    container 'community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90'
+
+    ext [
+        prefix: { output_prefix ?: id },
+        args: { scanpy_plotembedding_args ?: '' },
+    ]
+
+    input:
+    record(id: String, meta: Record?, adata: Path, umaps: List<Path>, names: List<String>,
+           scanpy_plotembedding_args: String?, output_prefix: String?)
+
+    stage:
+    stageAs adata, 'input/*'
+    // Every run's UMAP is named <dataset>.<step>.umap.h5ad by its task, so each gets its own directory
+    stageAs umaps, 'umap*/*'
+
+    output:
+    record(id: id, meta: meta, plots: files('plots/*.png'))
+
+    topic:
+    record(process: task.process, tool: 'scanpy',
+           version: eval("python3 -c \"import importlib.metadata as m; print(m.version('scanpy'))\"")) >> 'versions'
+
+    script:
+    """
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    scanpy_plotembedding.py --adata ${adata} --umaps ${umaps.join(' ')} --names ${names.join(' ')} ${task.ext.args}
+    """
+
+    stub:
+    """
+    mkdir plots
+    ${names.collect { n -> "touch plots/${n}.umap.png" }.join('\n')}
+    """
+}

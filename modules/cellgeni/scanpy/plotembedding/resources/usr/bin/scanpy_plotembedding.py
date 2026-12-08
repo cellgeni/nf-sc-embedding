@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""UMAP figures of one dataset's runs, coloured with scanpy's `color` argument.
+
+Inputs: the dataset object (for obs columns and genes), one slim UMAP object per run (--umaps) and the runs' names
+(--names, same order). --color is a comma-separated list of obs columns and/or genes (var names); genes are plotted
+as log-normalised expression, computed for just those genes from --counts-key. A key the dataset lacks is skipped
+with a warning. Without any colour, one uncoloured figure per run is drawn.
+
+Writes plots/<run>.<colour>.png for every run and colour, and, with more than one run,
+plots/compare.<colour>[.<page>].png: one panel per run, --max-panels per page. Only the requested obs columns and
+genes are read from the dataset object.
+"""
+
+import argparse
+import logging
+import math
+import os
+import re
+import sys
+
+log = logging.getLogger("plotembedding")
+
+
+def open_store(path):
+    if str(path).rstrip("/").endswith(".zarr") or os.path.isdir(path):
+        import zarr
+
+        return zarr.open(str(path), mode="r")
+    import h5py
+
+    return h5py.File(path, "r")
+
+
+def safe(name):
+    return re.sub(r"[^A-Za-z0-9_.+-]", "_", str(name))
+
+
+def load_colours(path, keys, counts_key, target_sum):
+    """The requested obs columns and genes as one DataFrame indexed by cell name."""
+    import numpy as np
+    import pandas as pd
+    from anndata.io import read_elem
+
+    store = open_store(path)
+    try:
+        obs = read_elem(store["obs"])
+        var_group = store["var"]
+        var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
+        columns = [k for k in keys if k in obs.columns]
+        genes = [k for k in keys if k not in obs.columns and k in var_names]
+        missing = [k for k in keys if k not in columns and k not in genes]
+        frame = obs[columns].copy()
+        if genes:
+            if counts_key not in store:
+                raise SystemExit(f"genes were asked for but there is no {counts_key} to read them from")
+            counts = read_elem(store[counts_key]).tocsr()
+            totals = np.asarray(counts.sum(axis=1)).ravel()
+            scale = np.divide(target_sum, totals, out=np.zeros_like(totals, dtype=float), where=totals > 0)
+            for gene in genes:
+                column = np.asarray(counts[:, var_names.get_loc(gene)].todense()).ravel()
+                frame[gene] = np.log1p(column * scale)
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    for key in missing:
+        log.warning("%s is neither an obs column nor a gene of this dataset: skipped", key)
+    return frame, [k for k in keys if k not in missing]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
+    parser.add_argument("--umaps", required=True, nargs="+", help="slim UMAP objects, one per run")
+    parser.add_argument("--names", required=True, nargs="+", help="run names, in the order of --umaps")
+    parser.add_argument("--color", default="", help="comma-separated obs columns and genes")
+    parser.add_argument("--counts-key", default="X", help="counts for gene colours: X, layers/<name> or raw/X")
+    parser.add_argument("--target-sum", type=float, default=1e4, help="normalisation total for gene colours")
+    parser.add_argument("--dpi", type=int, default=150)
+    parser.add_argument("--point-size", type=float, help="marker size (default: scanpy's, from the cell count)")
+    parser.add_argument("--ncols", type=int, default=3, help="panels per row in the comparison figures")
+    parser.add_argument("--max-panels", type=int, default=12, help="panels per comparison page")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if len(args.umaps) != len(args.names):
+        raise SystemExit(f"{len(args.umaps)} UMAPs but {len(args.names)} names")
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import anndata as ad
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    import scanpy as sc
+
+    keys = [k.strip() for k in args.color.split(",") if k.strip()]
+    keys = list(dict.fromkeys(keys))
+    frame, keys = load_colours(args.adata, keys, args.counts_key, args.target_sum)
+    os.makedirs("plots", exist_ok=True)
+
+    runs = []
+    for path, name in zip(args.umaps, args.names):
+        umap = ad.read_h5ad(path)
+        missing = umap.obs_names.difference(frame.index)
+        if len(missing):
+            raise SystemExit(f"{len(missing)} cells of run {name} are not in the dataset (e.g. {missing[0]})")
+        view = ad.AnnData(obs=frame.loc[umap.obs_names].copy(), obsm={"X_umap": umap.obsm["X_umap"]})
+        runs.append((name, view))
+
+    colours = keys or [None]
+    for name, view in runs:
+        for key in colours:
+            fig = sc.pl.embedding(view, basis="umap", color=key, show=False, return_fig=True, frameon=False,
+                                  size=args.point_size, title=f"{name}" + (f" — {key}" if key else ""))
+            fig.savefig(f"plots/{safe(name)}.{safe(key or 'umap')}.png", dpi=args.dpi, bbox_inches="tight")
+            plt.close(fig)
+
+    if len(runs) > 1:
+        pages = [runs[i:i + args.max_panels] for i in range(0, len(runs), args.max_panels)]
+        for key in colours:
+            for number, page in enumerate(pages, start=1):
+                ncols = min(args.ncols, len(page))
+                nrows = math.ceil(len(page) / ncols)
+                fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4.5 * nrows), squeeze=False)
+                for index, (name, view) in enumerate(page):
+                    last = index == len(page) - 1
+                    sc.pl.embedding(view, basis="umap", color=key, ax=axes.flat[index], show=False, frameon=False,
+                                    size=args.point_size, title=name,
+                                    legend_loc="right margin" if last else "none", colorbar_loc="right" if last else None)
+                for ax in list(axes.flat)[len(page):]:
+                    ax.axis("off")
+                suffix = f".{number}" if len(pages) > 1 else ""
+                fig.savefig(f"plots/compare.{safe(key or 'umap')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
+                plt.close(fig)
+    log.info("%d runs, colours: %s", len(runs), ", ".join(keys) or "none")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

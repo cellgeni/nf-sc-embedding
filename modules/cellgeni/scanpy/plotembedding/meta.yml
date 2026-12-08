@@ -1,0 +1,70 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scanpy/plotembedding
+version: 1.0.0
+kind: Process
+description: >
+  UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one PNG per run
+  and colour, and one comparison per colour.
+keywords:
+  - scanpy
+  - umap
+  - plot
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scanpy:
+      description: Single-cell analysis in Python.
+      homepage: https://scanpy.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: Dataset object, for obs columns and genes.
+      pattern: "*.{h5ad,zarr}"
+    - name: umaps
+      type: file
+      description: Slim UMAP objects, one per run.
+      pattern: "*.h5ad"
+    - name: names
+      type: list
+      description: Run names, in the order of umaps.
+    - name: scanpy_plotembedding_args
+      type: string
+      description: Optional per-item options (--color, --counts-key, --dpi, --point-size, --ncols, --max-panels); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: plots
+      type: file
+      description: The figures.
+      pattern: "*.png"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scanpy`.
+    - name: version
+      type: string
+      description: versions topic, the scanpy version.

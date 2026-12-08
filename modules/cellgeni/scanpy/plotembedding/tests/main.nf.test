@@ -1,0 +1,79 @@
+nextflow_process {
+
+    name "Test Process SCANPY_PLOTEMBEDDING"
+    script "../main.nf"
+    process "SCANPY_PLOTEMBEDDING"
+
+    tag "modules"
+    tag "scanpy/plotembedding"
+
+    test("two runs coloured by an obs column, a gene and a missing key") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_UMAP") {
+                script "../../umap/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.map { p ->
+                        record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                               scanpy_umap_args: null, output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_UMAP.out.map { u ->
+                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                           umaps: [u.umap, u.umap], names: ['run_a', 'run_b'],
+                           scanpy_plotembedding_args: "--color 'celltype,GENE0001,missing_column'", output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def names = process.out[0][0].plots.collect { p -> file(p).name }.toSorted()
+            assertAll(
+                { assert process.success },
+                { assert names == ['compare.GENE0001.png', 'compare.celltype.png', 'run_a.GENE0001.png', 'run_a.celltype.png',
+                                   'run_b.GENE0001.png', 'run_b.celltype.png'] }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  umaps: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], scanpy_plotembedding_args: null,
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}
