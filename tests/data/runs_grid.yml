@@ -1,0 +1,8 @@
+# A 2 x 2 grid of PCA settings on every dataset, and one PCA run on the pooled dataset only
+- route: rna:pca
+  hvg_n_top_genes: [300, 500]
+  pca_n_comps: [10, 30]
+- route: rna:pca
+  name: pca_scaled
+  datasets: [all]
+  pca_scale: true
