@@ -1,0 +1,58 @@
+nextflow_process {
+
+    name "Test Process SNAPATAC2_SPECTRAL"
+    script "../main.nf"
+    process "SNAPATAC2_SPECTRAL"
+
+    tag "modules"
+    tag "snapatac2/spectral"
+
+    test("spectral embedding of the selected peaks") {
+        setup {
+            run("SNAPATAC2_SELECTFEATURES") {
+                script "../../selectfeatures/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SNAPATAC2_SELECTFEATURES.out.map { s ->
+                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
+                           snapatac2_spectral_args: '--n-comps 10 --seed 0', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.atac.spectral.h5ad' },
+                { assert summary.params.n_features == 1000 },
+                { assert summary.n_dims > 0 && summary.n_dims <= 10 }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  selected: null, snapatac2_spectral_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}
