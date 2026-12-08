@@ -1,0 +1,73 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scanpy/pca
+version: 1.0.0
+kind: Process
+description: >
+  PCA of a prepared RNA object into a slim embedding (cell names, obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on
+  CPU, rapids-singlecell when the task has an accelerator.
+keywords:
+  - scanpy
+  - pca
+  - embedding
+  - gpu
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scanpy:
+      description: Single-cell analysis in Python.
+      homepage: https://scanpy.readthedocs.io/
+      license:
+        - BSD-3-Clause
+  - rapids-singlecell:
+      description: GPU-accelerated single-cell analysis with RAPIDS.
+      homepage: https://rapids-singlecell.readthedocs.io/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: Prepared object from scanpy/preprocess.
+      pattern: "*.h5ad"
+    - name: scanpy_pca_args
+      type: string
+      description: Optional per-item options (--n-comps, --scale, --scale-max-value, --no-zero-center, --svd-solver, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: embedding
+      type: file
+      description: The slim embedding.
+      pattern: "*.pca.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.pca.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scanpy`.
+    - name: version
+      type: string
+      description: versions topic, the scanpy version.

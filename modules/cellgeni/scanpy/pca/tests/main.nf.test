@@ -1,0 +1,57 @@
+nextflow_process {
+
+    name "Test Process SCANPY_PCA"
+    script "../main.nf"
+    process "SCANPY_PCA"
+
+    tag "modules"
+    tag "scanpy/pca"
+
+    test("30 components of a prepared object") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PREPROCESS.out.map { p ->
+                    record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 30 --seed 0', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.rna.pca.h5ad' },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_dims', 'n_vars', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  scanpy_pca_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.rna.pca.h5ad'
+        }
+    }
+}
