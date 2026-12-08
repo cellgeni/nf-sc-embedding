@@ -1,0 +1,44 @@
+nextflow_process {
+
+    name "Test Process SNAPATAC2_SELECTFEATURES"
+    script "../main.nf"
+    process "SNAPATAC2_SELECTFEATURES"
+
+    tag "modules"
+    tag "snapatac2/selectfeatures"
+
+    test("the 1000 most accessible peaks") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.selected).name == 'S1.atac.selectfeatures.h5ad' },
+                { assert snapshot(summary.subMap(['n_vars', 'n_selected', 'params'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  snapatac2_selectfeatures_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

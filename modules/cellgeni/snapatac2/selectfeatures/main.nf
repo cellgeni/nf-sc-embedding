@@ -1,0 +1,44 @@
+nextflow.enable.types = true
+
+/*
+ * Select informative ATAC features with snapATAC2 into a feature mask: every feature of the input with
+ * var['selected'], and no cells. CPU only. Options in snapatac2_selectfeatures_args (per item) or ext.args (users):
+ * --counts-key (default X), --n-features (default 500000), --filter-lower-quantile, --filter-upper-quantile (default
+ * 0.005 each), --whitelist, --blacklist (BED).
+ */
+process SNAPATAC2_SELECTFEATURES {
+    tag id
+    label 'process_medium'
+    container 'community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81'
+
+    ext [
+        prefix: { output_prefix ?: id },
+        args: { snapatac2_selectfeatures_args ?: '' },
+    ]
+
+    input:
+    record(id: String, meta: Record?, adata: Path, snapatac2_selectfeatures_args: String?, output_prefix: String?)
+
+    stage:
+    stageAs adata, 'input/*'
+
+    output:
+    record(id: id, meta: meta, selected: file("${task.ext.prefix}.selectfeatures.h5ad"),
+           summary: file("${task.ext.prefix}.selectfeatures.json"))
+
+    topic:
+    record(process: task.process, tool: 'snapatac2',
+           version: eval("python3 -c \"import importlib.metadata as m; print(m.version('snapatac2'))\"")) >> 'versions'
+
+    script:
+    """
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    snapatac2_selectfeatures.py --adata ${adata} --prefix ${task.ext.prefix} --threads ${task.cpus} ${task.ext.args}
+    """
+
+    stub:
+    """
+    touch ${task.ext.prefix}.selectfeatures.h5ad
+    echo '{"step": "selectfeatures"}' > ${task.ext.prefix}.selectfeatures.json
+    """
+}

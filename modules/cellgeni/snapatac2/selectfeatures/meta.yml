@@ -1,0 +1,67 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/snapatac2/selectfeatures
+version: 1.0.0
+kind: Process
+description: >
+  Selects informative ATAC features with snapATAC2 into a feature mask: every feature of the input with
+  var['selected'], and no cells.
+keywords:
+  - atac
+  - feature selection
+  - snapatac2
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - snapatac2:
+      description: Single-cell epigenomics analysis.
+      homepage: https://scverse.org/SnapATAC2/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: ATAC object.
+      pattern: "*.{h5ad,zarr}"
+    - name: snapatac2_selectfeatures_args
+      type: string
+      description: Optional per-item options (--counts-key, --n-features, --filter-lower-quantile, --filter-upper-quantile, --whitelist, --blacklist); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: selected
+      type: file
+      description: The feature mask.
+      pattern: "*.selectfeatures.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.selectfeatures.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `snapatac2`.
+    - name: version
+      type: string
+      description: versions topic, the snapatac2 version.
