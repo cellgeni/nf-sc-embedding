@@ -1,0 +1,132 @@
+# Using nf-sc-embedding
+
+## Datasets: per sample, pooled, or both
+
+A *dataset* is a set of cells the embeddings are computed on. The samplesheet's `dataset` column groups rows.
+
+| Goal | Samplesheet |
+|---|---|
+| Per input file (e.g. nf-metacells without integration, per-sample QC) | rows without `dataset`: each sample is its own dataset |
+| Pooled and integrated (nf-metacells with integration, clustering, visualisation) | every row has `dataset=atlas`: one dataset of all cells |
+| Both in one run | each sample listed twice: once with `dataset` empty, once with `dataset=atlas` |
+| One whole-dataset object | one row; add `split_by=<obs column>` to get one dataset per value instead |
+
+- **Ingest runs once per sample `id`,** whatever the number of datasets it is in, so a sample's rows must name the
+  same files.
+- **10x inputs are converted to AnnData** with adata-cli. `metadata`/`--cell_metadata` are joined to obs.
+- **`--barcode_delimiter _`** renames barcodes to `<barcode>_<id>`, so samples that share barcodes can be pooled.
+  Pooling objects with duplicate cell names fails.
+- **Pooled datasets** are concatenated with adata-cli (`--concat_join outer|inner` for differing features).
+- **The batch column** `--batch_key` (default `sample`) gets the samplesheet ids, unless every pooled object
+  already has that column; then theirs is kept.
+- **A dataset with a single batch value** gets no scib scores.
+
+## Runs
+
+A *route* is a chain of steps; a *run* is a route with one set of parameters on one dataset.
+
+| Route | Steps |
+|---|---|
+| `rna:pca` | normalise total counts → log1p → highly variable genes → PCA |
+| `atac:lsi` | TF-IDF (muon's formula) → truncated SVD |
+| `atac:spectral` | snapATAC2 feature selection → spectral embedding |
+
+**Without a runs sheet,** `--rna_routes` and `--atac_routes` (comma-separated) run on every dataset of their
+modality, with the pipeline parameters (`--pca_n_comps`, `--hvg_n_top_genes`, `--lsi_n_comps`, …).
+
+**With a runs sheet** (`--runs runs.yml`, YAML or JSON), each entry is one route. The schema is
+`assets/schema_runs.json`.
+
+```yaml
+- route: rna:pca                  # required
+  name: pca_hvg                   # optional: the run name (default: the route's step, e.g. pca)
+  datasets: [atlas, 'S*']         # optional: glob patterns of dataset names (default: every dataset)
+  hvg_n_top_genes: [2000, 5000]   # a list is a grid axis
+  pca_n_comps: [30, 50]
+  pca_scale: true                 # a scalar is fixed
+  pca_engine: gpu                 # engines can be set per entry, e.g. to compare CPU and GPU
+```
+
+- **Keys** are the pipeline parameters a route reads. A key the route does not read is an error, so typos are
+  caught.
+- **Missing keys** take the pipeline parameter of the same name.
+- **Grids:** the entry above runs four times (`pca_hvg-01` … `pca_hvg-04`); `runs.csv` maps each name to its values.
+  Names never contain parameter values.
+- **Two entries may not produce the same run name.** Give them a `name`.
+- **Shared steps run once:** a step runs once per dataset for each distinct set of values of its parameters and of
+  the steps before it. Above, the four runs share two preprocessing tasks (one per `hvg_n_top_genes`).
+- **The log lists every run** and its tasks before any work starts.
+
+## Compute engine
+
+`--engine cpu|gpu|auto` (default `auto`) sets where GPU-capable steps run. The per-tool parameters
+`--preprocess_engine`, `--pca_engine`, `--lsi_engine`, `--spectral_engine`, `--umap_engine` and `--scib_engine`
+override it, and so does a runs-sheet entry.
+
+| Step | auto | GPU path |
+|---|---|---|
+| preprocess, pca | CPU | rapids-singlecell |
+| lsi | GPU | CuPy |
+| spectral | GPU | CuPy port of snapATAC2's cosine algorithm (cosine only, no Nystrom sampling) |
+| umap | GPU | rapids-singlecell |
+| scib | GPU | jax |
+| selectfeatures, plots | CPU only | — |
+
+- **Queue wait:** on the Sanger farm a GPU job waits 12 minutes to over 2 hours in the `gpu` queue. For small data,
+  `--engine cpu` is often faster end to end.
+- **GPU requests:** `-profile sanger` asks for `gmem=--gpu_gmem` (default 40000 MB, which keeps RAPIDS jobs off the
+  V100s), 8000 MB more on each retry.
+- **GPU paths refuse matrices** with 2^31 or more non-zeros: cuSPARSE indexes with int32.
+
+## Figures
+
+With `--plot` (default on), every run gets a UMAP (a kNN graph on its embedding, `--umap_n_neighbors`,
+`--umap_min_dist`). Each dataset gets one PNG per run and colour, and, with two or more runs, one comparison per
+colour with a panel per run.
+
+- **`--plot_color`** lists obs columns and genes, comma-separated, as scanpy's `color` argument. Genes are drawn as
+  log-normalised expression.
+- **The default colours** are the batch column (when a dataset has two or more batches) and `--label_key`.
+- **A key a dataset lacks** is skipped with a warning.
+- **Other scanpy options** (`--legend-loc`, `--size`, …) go through the plot module's `ext.args` in a config file;
+  see "Tool arguments" below.
+
+## scib-metrics
+
+`--scib` (with `--label_key`) scores every run of every dataset with two or more batches:
+- bio conservation: isolated labels, k-means NMI and ARI, silhouette label, cLISI;
+- batch correction: BRAS, iLISI, kBET, graph connectivity, PCR comparison.
+
+How it is run:
+- **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
+- **Baseline:** each dataset's plain `rna:pca` (or `atac:lsi`) run is its unintegrated baseline for PCR
+  comparison. One with default parameters, named `pca_baseline` (`lsi_baseline`), is added when the runs have none.
+- **Subsample:** `--scib_fraction` scores a stratified, seeded subsample, the same cells for every run.
+  tic-4101 used 0.2 for 1.3M cells.
+- **Engine:** scib defaults to the GPU (`auto`). A GPU task whose jax falls back to the CPU fails rather than run
+  silently on the CPU.
+- **Outputs:** the table holds the raw metrics and the unscaled aggregates (Total = 0.6 × Bio + 0.4 × Batch). The
+  figure is scib-metrics' results table, min-max scaled within the dataset.
+
+## Tool arguments
+
+The pipeline builds each step's arguments from its parameters. To pass an option the pipeline does not expose, set
+`ext.args` for the process in a config file (`-c my.config`). It replaces the pipeline's arguments for that step,
+so repeat the ones you want to keep:
+
+```groovy
+process {
+    withName: '.*:SCANPY_PLOTEMBEDDING' {
+        ext.args = "--color 'celltype,sample' --dpi 300 --point-size 4"
+    }
+}
+```
+
+`ext.prefix` likewise replaces output names.
+
+## Large data
+
+- **Memory:** steps that load a count matrix ask for a multiple of its size on disk, on top of their label's
+  memory, and get more on each retry.
+- **Pooling:** adata-cli streams one input at a time.
+- **Scoring at scale:** score a fraction of the cells (`--scib_fraction`) and keep scib on the GPU.
