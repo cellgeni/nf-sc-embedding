@@ -1,0 +1,44 @@
+nextflow_process {
+
+    name "Test Process ADATA_SPLIT"
+    script "../main.nf"
+    process "ADATA_SPLIT"
+
+    tag "modules"
+    tag "adata/split"
+
+    test("one object per batch") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  split_by: 'batch', adata_split_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            assertAll(
+                { assert process.success },
+                { assert out.parts.collect { p -> file(p).name }.toSorted() == ['b1.h5ad', 'b2.h5ad'] },
+                { assert file(out.manifest).exists() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  split_by: 'batch', adata_split_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0].parts.size() == 2
+        }
+    }
+}
