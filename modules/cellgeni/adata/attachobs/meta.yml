@@ -1,0 +1,85 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/adata/attachobs
+version: 2.0.0
+kind: Process
+description: >
+  Attaches cell metadata to an AnnData store's obs and/or makes its barcodes unique per sample, with adata-cli and
+  duckdb.
+keywords:
+  - anndata
+  - metadata
+  - obs
+  - barcodes
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - adata-cli:
+      description: A CLI for operations with AnnData objects in .h5ad and .zarr files, without loading them into memory.
+      homepage: https://cellgeni.github.io/adata-cli/
+      license:
+        - MIT
+  - duckdb:
+      description: In-process SQL OLAP database.
+      homepage: https://duckdb.org/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: AnnData store.
+      pattern: "*.{h5ad,zarr}"
+    - name: metadata
+      type: file
+      description: Optional metadata CSV with a barcode column.
+      pattern: "*.csv"
+    - name: sample_id
+      type: string
+      description: Sample id for barcode suffixes and per-sample metadata rows (default id).
+    - name: adata_attachobs_args
+      type: string
+      description: Optional per-item options (--barcode-column, --join, --delimiter, --sample-column, --allow-dtype-change); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: The annotated store.
+      pattern: "*.{h5ad,zarr}"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `adata-cli`.
+    - name: version
+      type: string
+      description: versions topic, the adata-cli version.
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `duckdb`.
+    - name: version
+      type: string
+      description: versions topic, the duckdb version.
