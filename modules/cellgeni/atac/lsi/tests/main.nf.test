@@ -1,0 +1,45 @@
+nextflow_process {
+
+    name "Test Process ATAC_LSI"
+    script "../main.nf"
+    process "ATAC_LSI"
+
+    tag "modules"
+    tag "atac/lsi"
+
+    test("30 LSI components, first dropped") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  atac_lsi_args: '--n-comps 30 --drop-first', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.atac.lsi.h5ad' },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_dims', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  atac_lsi_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.atac.lsi.h5ad'
+        }
+    }
+}

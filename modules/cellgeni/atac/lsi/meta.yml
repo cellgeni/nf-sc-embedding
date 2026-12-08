@@ -1,0 +1,74 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/atac/lsi
+version: 1.0.0
+kind: Process
+description: >
+  LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding (cell names,
+  obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+keywords:
+  - atac
+  - lsi
+  - tf-idf
+  - embedding
+  - gpu
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scipy:
+      description: Fundamental algorithms for scientific computing in Python.
+      homepage: https://scipy.org/
+      license:
+        - BSD-3-Clause
+  - cupy:
+      description: NumPy and SciPy compatible array library for the GPU.
+      homepage: https://cupy.dev/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: adata
+      type: file
+      description: ATAC object.
+      pattern: "*.{h5ad,zarr}"
+    - name: atac_lsi_args
+      type: string
+      description: Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: embedding
+      type: file
+      description: The slim embedding.
+      pattern: "*.lsi.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.lsi.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scipy`.
+    - name: version
+      type: string
+      description: versions topic, the scipy version.

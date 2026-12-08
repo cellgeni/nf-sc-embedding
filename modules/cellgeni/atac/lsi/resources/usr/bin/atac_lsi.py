@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Latent semantic indexing of ATAC counts: TF-IDF with muon's formula, then a truncated SVD.
+
+Writes <prefix>.lsi.h5ad, a slim embedding: the cell names, obsm['X_lsi'] and uns['lsi'] (stdev = singular value /
+sqrt(n_cells - 1)). Also <prefix>.lsi.json, a summary. NumPy/SciPy on CPU, CuPy with --gpu.
+
+TF = counts / total counts of the cell x --scale-factor, then log1p; IDF = number of cells / total counts of the
+peak, then log1p; TF-IDF = TF x IDF. Empty cells and peaks stay zero and no peak is removed. Components are ordered by
+decreasing singular value and signed so that each cell vector's largest entry is positive (sklearn's svd_flip); cell
+embeddings are z-scored per component unless --no-scale-embeddings; --drop-first drops the first component, which
+mostly tracks sequencing depth (muon keeps it). Counts come from --counts-key (X, layers/<name> or raw/X).
+"""
+
+import argparse
+import importlib.metadata
+import json
+import logging
+import os
+import platform
+import sys
+import time
+
+NNZ_LIMIT = 2**31 - 1
+log = logging.getLogger("lsi")
+
+
+def open_store(path):
+    if str(path).rstrip("/").endswith(".zarr") or os.path.isdir(path):
+        import zarr
+
+        return zarr.open(str(path), mode="r")
+    import h5py
+
+    return h5py.File(path, "r")
+
+
+def gpu_init():
+    import cupy
+    import rmm
+    from rmm.allocators.cupy import rmm_cupy_allocator
+
+    if cupy.cuda.runtime.getDeviceCount() < 1:
+        raise SystemExit("--gpu was given but no GPU is visible")
+    rmm.reinitialize(managed_memory=True, pool_allocator=False)
+    cupy.cuda.set_allocator(rmm_cupy_allocator)
+
+
+def to_cpu(x):
+    return x.get() if type(x).__module__.split(".")[0] in ("cupy", "cupyx") else x
+
+
+def versions(*packages):
+    found = {"python": platform.python_version()}
+    for package in packages:
+        try:
+            found[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    return found
+
+
+def tfidf(counts, scale_factor, gpu=False):
+    """CSR float32 TF-IDF of a CSR count matrix (scipy, or cupyx with gpu=True), as muon's tfidf."""
+    if gpu:
+        import cupy as xp
+        import cupyx.scipy.sparse as sparse
+    else:
+        import numpy as xp
+        import scipy.sparse as sparse
+    counts = counts.tocsr().astype(xp.float32)
+    n_cells = counts.shape[0]
+    cell_totals = xp.asarray(counts.sum(axis=1)).ravel()
+    peak_totals = xp.asarray(counts.sum(axis=0)).ravel()
+    inv_cell = xp.where(cell_totals > 0, 1.0 / xp.maximum(cell_totals, 1), 0).astype(xp.float32)
+    tf = (sparse.diags(inv_cell) @ counts).tocsr()
+    if scale_factor not in (None, 0, 1):
+        tf.data *= xp.float32(scale_factor)
+    tf.data = xp.log1p(tf.data)
+    idf = xp.log1p(xp.where(peak_totals > 0, n_cells / xp.maximum(peak_totals, 1), 0)).astype(xp.float32)
+    result = (tf @ sparse.diags(idf)).tocsr()
+    result.eliminate_zeros()
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
+    parser.add_argument("--prefix", required=True, help="output name prefix")
+    parser.add_argument("--counts-key", default="X", help="element with the peak counts: X, layers/<name> or raw/X")
+    parser.add_argument("--scale-factor", type=float, default=1e4, help="multiplies TF before the log")
+    parser.add_argument("--n-comps", type=int, default=50)
+    parser.add_argument("--no-scale-embeddings", action="store_true", help="keep the raw left singular vectors")
+    parser.add_argument("--drop-first", action="store_true", help="drop the first component")
+    parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    start = time.time()
+
+    import anndata as ad
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+    from anndata.io import read_elem
+
+    store = open_store(args.adata)
+    try:
+        if args.counts_key not in store:
+            raise SystemExit(f"no element {args.counts_key} in the input")
+        obs_group = store["obs"]
+        obs_names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
+        counts = read_elem(store[args.counts_key])
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    counts = sp.csr_matrix(counts) if not sp.issparse(counts) or counts.format != "csr" else counts
+    log.info("%d cells x %d peaks, %d non-zeros", counts.shape[0], counts.shape[1], counts.nnz)
+
+    n_extra = int(args.drop_first)
+    n_comps = min(args.n_comps + n_extra, min(counts.shape) - 1)
+    if n_comps < 1 + n_extra:
+        raise SystemExit(f"cannot compute LSI of a {counts.shape[0]} x {counts.shape[1]} matrix")
+    if n_comps < args.n_comps + n_extra:
+        log.warning("%d components requested, %d possible", args.n_comps, n_comps - n_extra)
+
+    if args.gpu:
+        if counts.nnz > NNZ_LIMIT:
+            raise SystemExit(f"{counts.nnz} non-zeros overflow cuSPARSE's int32 indices: run lsi on CPU")
+        gpu_init()
+        import cupy as xp
+        import cupyx.scipy.sparse as cpsp
+        from cupyx.scipy.sparse.linalg import svds
+
+        matrix = tfidf(cpsp.csr_matrix(counts.astype(np.float32)), args.scale_factor, gpu=True)
+        u, s, vt = svds(matrix, k=n_comps)
+    else:
+        import numpy as xp
+        from scipy.sparse.linalg import svds
+
+        matrix = tfidf(counts, args.scale_factor)
+        u, s, vt = svds(matrix.astype(np.float64), k=n_comps)
+    del counts, matrix
+    order = xp.argsort(s)[::-1]
+    u, s, vt = u[:, order], s[order], vt[order]
+    signs = xp.sign(u[xp.argmax(xp.abs(u), axis=0), xp.arange(u.shape[1])])
+    signs[signs == 0] = 1
+    u = u * signs
+    u, s = to_cpu(u), to_cpu(s)
+    if args.drop_first:
+        u, s = u[:, 1:], s[1:]
+    if not args.no_scale_embeddings:
+        u = (u - u.mean(axis=0)) / u.std(axis=0)
+
+    slim = ad.AnnData(
+        obs=pd.DataFrame(index=obs_names),
+        obsm={"X_lsi": np.asarray(u, dtype=np.float32)},
+        uns={"lsi": {"stdev": np.asarray(s / np.sqrt(len(obs_names) - 1), dtype=np.float64)}},
+    )
+    slim.write_h5ad(f"{args.prefix}.lsi.h5ad")
+    params = {"counts_key": args.counts_key, "scale_factor": args.scale_factor, "n_comps": int(u.shape[1]),
+              "scale_embeddings": not args.no_scale_embeddings, "drop_first": args.drop_first}
+    summary = {
+        "step": "lsi",
+        "key": "X_lsi",
+        "n_obs": int(slim.n_obs),
+        "n_dims": int(u.shape[1]),
+        "params": params,
+        "device": "gpu" if args.gpu else "cpu",
+        "versions": versions("anndata", "numpy", "scipy", "cupy-cuda12x"),
+        "runtime_s": round(time.time() - start, 1),
+    }
+    with open(f"{args.prefix}.lsi.json", "w") as handle:
+        json.dump(summary, handle, indent=2)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

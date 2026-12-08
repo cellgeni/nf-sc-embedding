@@ -1,0 +1,40 @@
+# cellgeni/atac/lsi
+
+LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+
+Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
+one record (nf-core typed-records convention); `meta` passes through unchanged.
+
+## Usage
+
+```groovy
+include { ATAC_LSI } from './modules/cellgeni/atac/lsi'
+
+ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, atac_lsi_args: …, output_prefix: …)))
+```
+
+## Input
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Item id; default output name. |
+| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `adata` | file | ATAC object. |
+| `atac_lsi_args` | string | Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first); ext.args, set by users, replaces them. |
+| `output_prefix` | string | Optional output name prefix (default id). |
+
+## Output
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Item id; default output name. |
+| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `embedding` | file | The slim embedding. |
+| `summary` | file | The step summary. |
+
+Versions go to the `versions` topic: `record(process, tool, version)`.
+
+## Arguments
+
+Pipelines pass tool options in the input record's `*_args` field. Users override them with `ext.args` in their
+own configuration, which replaces the record's value; `ext.prefix` likewise replaces `output_prefix`.

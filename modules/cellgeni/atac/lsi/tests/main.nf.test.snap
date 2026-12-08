@@ -1,0 +1,24 @@
+{
+    "30 LSI components, first dropped": {
+        "content": [
+            {
+                "key": "X_lsi",
+                "n_obs": 400,
+                "n_dims": 30,
+                "params": {
+                    "counts_key": "X",
+                    "scale_factor": 10000.0,
+                    "n_comps": 30,
+                    "scale_embeddings": true,
+                    "drop_first": true
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-08T19:03:55.843814109",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
