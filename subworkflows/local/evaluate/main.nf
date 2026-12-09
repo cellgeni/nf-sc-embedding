@@ -33,9 +33,9 @@ workflow EVALUATE {
         .join(scored, by: 'id')
         .map { s -> record(id: s.id, run: s.run, dataset: s.dataset, scores: s.scores, summary: s.summary) }
 
-    // One table per dataset, as soon as all of its runs are scored
+    // One table per dataset, as soon as all of its runs are scored (groupBy takes the group size in the middle)
     per_dataset = run_scores.join(sizes, by: 'dataset')
-        .map { s -> tuple(groupKey(s.dataset, s.n_runs), s) }
+        .map { s -> tuple(s.dataset, s.n_runs, s) }
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { s -> s.id }

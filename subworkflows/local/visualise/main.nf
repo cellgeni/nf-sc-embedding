@@ -35,9 +35,10 @@ workflow VISUALISE {
         .join(umaps.map { u -> record(umap_task: u.id, umap: u.umap) }, by: 'umap_task')
         .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, umap: u.umap) }
 
-    // One figure task per dataset, once all its UMAPs are done; runs in name order
+    // One figure task per dataset, once all its UMAPs are done; runs in name order. groupBy emits a dataset as soon
+    // as it has the number of items given in the tuple's middle (without it, only when the channel ends)
     per_dataset = run_umaps.join(sizes, by: 'dataset')
-        .map { u -> tuple(groupKey(u.dataset, u.n_runs), u) }
+        .map { u -> tuple(u.dataset, u.n_runs, u) }
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { u -> u.run }

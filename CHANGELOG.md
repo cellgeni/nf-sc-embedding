@@ -39,4 +39,6 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   both unscaled.
 - **Outputs:** slim embedding objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's
   embedding and counts object, for nf-metacells). With `--assemble`, one object per dataset with every embedding.
+  A dataset's figures, scores table and assembled object are made as soon as its own runs are done, whatever the
+  other datasets' progress.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.

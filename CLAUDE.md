@@ -105,10 +105,15 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **A typed workflow with one `emit`** returns that channel itself when called (no `.name`); with several, a record
   of them.
 - **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
-  Map items to `tuple(groupKey(dataset, n), item)` and call `groupBy()`, which emits `[key, Bag]` as soon as a
-  dataset's n items arrive. `RunCount` records carry n (`sizes` in `workflows/sc_embedding.nf`).
-- **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. Its "Join fields …
-  overwritten" warning is the intended right-wins update.
+  Map items to `tuple(dataset, n, item)` and call `groupBy()`, which emits `[dataset, Bag]` as soon as n items
+  arrive. `RunCount` records carry n (`sizes` in `workflows/sc_embedding.nf`).
+  - `groupBy()` ignores `groupKey(dataset, n)`: given `tuple(key, item)` it has no size and emits every group only
+    when the channel ends. That made REQ-85978's figures and scib tables wait 2 h for one slow task in another
+    dataset. `.dev/slow_stub.sh` (one task sleeps) shows the difference in a stub run.
+  - A group that gets more than n items fails the run, and so does one that ends with fewer.
+- **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. It streams: each
+  record is emitted as soon as its match on the other side has arrived. Its "Join fields … overwritten" warning is the
+  intended right-wins update.
 - **Module scripts are part of the task hash:** editing a `resources/usr/bin` script reruns its module's tasks, and
   everything downstream, on `-resume`.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only

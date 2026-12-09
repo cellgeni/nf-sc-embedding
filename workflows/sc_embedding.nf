@@ -59,9 +59,9 @@ workflow SC_EMBEDDING {
         .map { e -> record(dataset: e.dataset, file: e.embedding, name: e.run) }
         .mix(vis.umaps.filter { _u -> assemble }
             .map { u -> record(dataset: u.dataset, file: u.umap, name: "X_umap_${u.run}") })
-    // Each run gives its embedding, and its UMAP when figures are on
+    // Each run gives its embedding, and its UMAP when figures are on (groupBy takes the group size in the middle)
     per_dataset = parts.join(sizes, by: 'dataset')
-        .map { p -> tuple(groupKey(p.dataset, p.n_runs * (plot ? 2 : 1)), p) }
+        .map { p -> tuple(p.dataset, p.n_runs * (plot ? 2 : 1), p) }
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { p -> p.name }
