@@ -42,6 +42,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
 - **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
   `--profile docker` (CI).
+- **Python tests:** `python -m pytest tests/python` in the scanpy image and `tests/python/test_snapatac2.py` in the
+  snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
+  no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
   `test_grid`, `test_scib`; add `-stub-run` for a wiring check). Test samplesheets use paths relative to the
   repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.

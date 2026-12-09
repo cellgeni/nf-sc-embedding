@@ -36,15 +36,26 @@ jobs:
           exit $status
 
   python:
-    name: python tests
+    # Each image runs the tests its packages allow; the rest skip
+    name: python tests (${{ matrix.image }})
     runs-on: ubuntu-latest
-    container: community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: scanpy
+            container: community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90
+            tests: tests/python
+          - image: snapatac2
+            container: community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81
+            tests: tests/python/test_snapatac2.py
+    container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@v7
-      - name: Install pytest in the scanpy image
+      - name: Install pytest in the ${{ matrix.image }} image
         run: pip install --no-cache-dir pytest==9.2.0
-      - name: Test the module scripts' helpers
-        run: python -m pytest tests/python -q
+      - name: Test the module scripts
+        run: python -m pytest ${{ matrix.tests }} -q
 
   nf-test:
     # One job per tool group: a runner's disk does not hold every image at once (the scib-metrics one is 3.7 GB)
