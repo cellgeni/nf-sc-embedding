@@ -77,6 +77,9 @@ override it, and so does a runs-sheet entry.
 - **LSI at scale:** on CPU, ARPACK's sparse products use the task's CPUs. 115,503 cells × 2.3M peaks (1.35e9
   non-zeros) took 40–50 minutes on 8 CPUs, depending on the node, and 27 GB of memory. On a GPU (an L40S) the same
   LSI took 76 s and gave the same embedding (every component's correlation with the CPU one is 1.0).
+- **Spectral at scale:** on the same cells and 500,000 selected peaks, snapATAC2 took 11 minutes and 34 GB of memory
+  (it uses one CPU), and the GPU port 51 s on an L40S. The two embeddings are the same (eigenvalues to 1e-8, every
+  component's correlation 1.0), and so are their scib scores.
 - **GPU queues:** use `gpu` (the default), `tiger22-inference` or `cub22-inference`. The last two forward GPU tasks
   to the tiger22 and cub22 GPU clusters and need cost code `s4690`:
 
