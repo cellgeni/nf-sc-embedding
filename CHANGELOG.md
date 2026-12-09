@@ -15,8 +15,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Ingest:** once per sample. 10x `.h5`/mtx inputs are converted, cell metadata attached and barcodes made unique
   (`--barcode_delimiter`).
 - **Routes:**
-  - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell (which refuses
-    genes without expression: on the GPU they are left out of the fit and get zero loadings);
+  - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
+    counts is never selected (rapids-singlecell 0.18's cut-off let them through), and the GPU PCA leaves out any it is
+    given (rapids-singlecell refuses them);
   - `atac:lsi`: TF-IDF → SVD, with SciPy or CuPy. TF-IDF scales the counts in place, with no copy of the matrix
     (muon's diagonal products failed on the GPU at 1.35e9 non-zeros). On CPU, ARPACK's sparse products use every
     thread (same result, 3.5x faster on 8 CPUs); the SVD is seeded by `--seed`;

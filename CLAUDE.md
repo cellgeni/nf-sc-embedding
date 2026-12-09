@@ -114,8 +114,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead
   (the TF-IDF kernel in `atac_lsi.py`).
-- **rapids-singlecell's sparse PCA refuses genes with no stored value** ("There are genes with zero expression"),
-  which scanpy accepts: `scanpy_pca.py` leaves them out with `mask_var` on the GPU.
+- **rapids-singlecell 0.18.1's HVG cut-off lets genes without counts through:** their normalised dispersion is NaN,
+  which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). The preprocess drops
+  them. Its sparse PCA also refuses them ("There are genes with zero expression"): `scanpy_pca.py` masks them out.
 - **Cells without counts in the selected peaks:** snapATAC2 gives each an eigenvalue-1 component of its own (6 of the
   27 kept on REQ-85978's pooled object) and puts it far from every other cell. The GPU port embeds them at the
   origin: clamping their degree to eps, as it first did, made float32 Lanczos return NaN and the embedding empty.

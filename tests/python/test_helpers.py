@@ -165,6 +165,22 @@ def test_gpu_spectral_embeds_empty_cells_at_the_origin():
 
 
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
+def test_gpu_preprocess_selects_no_gene_without_counts(tmp_path):
+    prep = load("modules/cellgeni/scanpy/preprocess/resources/usr/bin/scanpy_preprocess.py", "scanpy_preprocess")
+    rng = np.random.default_rng(6)
+    counts = rng.poisson(rng.gamma(0.5, 2.0, size=300), size=(200, 300)).astype(np.float32)
+    counts[:, :40] = 0
+    data = ad.AnnData(X=sp.csr_matrix(counts))
+    data.write_h5ad(tmp_path / "counts.h5ad")
+    for device in ("cpu", "gpu"):
+        args = ["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / device), "--n-top-genes", "200"]
+        assert prep.main(args + (["--gpu"] if device == "gpu" else [])) == 0
+    cpu, gpu = (set(ad.read_h5ad(tmp_path / f"{device}.preprocess.h5ad").var_names) for device in ("cpu", "gpu"))
+    assert not gpu & set(data.var_names[:40]), "rapids-singlecell's cut-off lets genes without counts through"
+    assert len(gpu ^ cpu) <= 4, "the same genes, up to ties at the cut-off"
+
+
+@pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
 def test_gpu_pca_leaves_out_genes_without_values(tmp_path):
     pca = load("modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py", "scanpy_pca")
     counts = np.random.default_rng(5).poisson(1.0, size=(200, 50)).astype(np.float32)

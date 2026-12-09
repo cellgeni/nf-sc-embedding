@@ -7,7 +7,7 @@ their raw counts, var the selection statistics, obs the cell names (and the batc
 
 Counts are read from --counts-key (X, layers/<name> or raw/X) and must be whole numbers: X is never assumed to hold
 counts. Flavours seurat and cell_ranger select on the log-normalised values, seurat_v3 and seurat_v3_paper on the
-counts; --batch-key selects within each batch and merges.
+counts; --batch-key selects within each batch and merges. A gene without counts is never selected.
 """
 
 import argparse
@@ -144,7 +144,14 @@ def main(argv=None):
         sc.pp.log1p(adata)
         sc.pp.highly_variable_genes(adata, **hvg_options)
 
-    selected = adata.var["highly_variable"].to_numpy(dtype=bool)
+    # A gene without counts is never highly variable. rapids-singlecell 0.18 keeps scanpy's old cut-off, which lets
+    # genes with no normalised dispersion (NaN) through whenever the n-th highest one is <= 0.
+    raw = sp.csr_matrix(adata.layers["counts"])
+    expressed = np.bincount(raw.indices[raw.data != 0], minlength=adata.n_vars) > 0
+    flagged = adata.var["highly_variable"].to_numpy(dtype=bool)
+    if (flagged & ~expressed).any():
+        log.info("%d genes without counts left out of the highly variable genes", int((flagged & ~expressed).sum()))
+    selected = flagged & expressed
     if selected.sum() < 2:
         raise SystemExit(f"only {int(selected.sum())} highly variable genes: raise --n-top-genes")
     prepared = adata[:, selected].copy()
