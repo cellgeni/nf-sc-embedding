@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Summarise a dataset object without loading its matrices: cells, features, batches and labels.
+"""Summarise a dataset object without loading its matrices: cells, features, stored values, batches and labels.
 
-Writes <prefix>.inspect.json (n_obs, n_vars, the batch and label columns and their value counts), and n_obs.txt and
-n_batches.txt for the workflow. Fails on duplicate cell names, which would make every later alignment by name
-ambiguous. A missing batch column counts as one batch; a missing label column is reported, not an error.
+Writes <prefix>.inspect.json (n_obs, n_vars, the stored values of each matrix, the batch and label columns and their
+value counts), and n_obs.txt, n_batches.txt and nnz.txt for the workflow. nnz is the largest matrix's number of stored
+values (every value of a dense one), which steps that load a matrix size their memory by. Fails on duplicate cell
+names, which would make every later alignment by name ambiguous. A missing batch column counts as one batch; a missing
+label column is reported, not an error.
 """
 
 import argparse
@@ -20,6 +22,22 @@ def open_store(path):
     import h5py
 
     return h5py.File(path, "r")
+
+
+def stored_values(store):
+    """Stored values of each matrix (X, raw/X, layers/<name>), read from the array shapes alone."""
+    found = {}
+    names = ["X", "raw/X"] + [f"layers/{name}" for name in (store["layers"].keys() if "layers" in store else [])]
+    for name in names:
+        if name not in store:
+            continue
+        element = store[name]
+        if hasattr(element, "keys"):  # a sparse matrix group: data, indices, indptr
+            if "data" in element:
+                found[name] = int(element["data"].shape[0])
+        elif len(element.shape) == 2:
+            found[name] = int(element.shape[0]) * int(element.shape[1])
+    return found
 
 
 def column_summary(obs, key, limit=1000):
@@ -52,6 +70,7 @@ def main(argv=None):
         obs = read_elem(store["obs"])
         var_group = store["var"]
         n_vars = int(var_group[var_group.attrs["_index"]].shape[0])
+        nnz = stored_values(store)
     finally:
         if hasattr(store, "close"):
             store.close()
@@ -67,6 +86,8 @@ def main(argv=None):
     summary = {
         "n_obs": int(obs.shape[0]),
         "n_vars": n_vars,
+        "nnz": max(nnz.values(), default=0),
+        "stored_values": nnz,
         "n_batches": int(n_batches),
         "batch": batch,
         "label": label,
@@ -78,6 +99,8 @@ def main(argv=None):
         handle.write(f"{summary['n_obs']}\n")
     with open("n_batches.txt", "w") as handle:
         handle.write(f"{summary['n_batches']}\n")
+    with open("nnz.txt", "w") as handle:
+        handle.write(f"{summary['nnz']}\n")
     if args.batch_key and not batch["present"]:
         print(f"Warning: no obs column {args.batch_key}: the dataset counts as one batch", file=sys.stderr)
     if args.label_key and not label["present"]:

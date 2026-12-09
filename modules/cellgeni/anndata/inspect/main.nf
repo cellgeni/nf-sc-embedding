@@ -1,9 +1,9 @@
 nextflow.enable.types = true
 
 /*
- * Summarise an AnnData store without loading its matrices: cells, features, and the value counts of a batch and a
- * label column. Fails on duplicate cell names. Options in anndata_inspect_args (per item) or ext.args (users):
- * --batch-key, --label-key.
+ * Summarise an AnnData store without loading its matrices: cells, features, the stored values of its largest matrix
+ * (nnz, which memory requests can be sized by), and the value counts of a batch and a label column. Fails on
+ * duplicate cell names. Options in anndata_inspect_args (per item) or ext.args (users): --batch-key, --label-key.
  */
 process ANNDATA_INSPECT {
     tag id
@@ -24,7 +24,8 @@ process ANNDATA_INSPECT {
         meta: meta,
         summary: file("${task.ext.prefix}.inspect.json"),
         n_obs: eval('cat n_obs.txt'),
-        n_batches: eval('cat n_batches.txt')
+        n_batches: eval('cat n_batches.txt'),
+        nnz: eval('cat nnz.txt')
     )
 
     topic:
@@ -39,8 +40,9 @@ process ANNDATA_INSPECT {
 
     stub:
     """
-    echo '{"n_obs": 100, "n_batches": 2}' > ${task.ext.prefix}.inspect.json
+    echo '{"n_obs": 100, "n_batches": 2, "nnz": 1000}' > ${task.ext.prefix}.inspect.json
     echo 100 > n_obs.txt
     echo 2 > n_batches.txt
+    echo 1000 > nnz.txt
     """
 }

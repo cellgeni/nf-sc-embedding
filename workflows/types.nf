@@ -36,6 +36,7 @@ record Dataset {
     produced: Boolean
     n_obs: Integer
     n_batches: Integer
+    nnz: Long
     summary: Path
 }
 

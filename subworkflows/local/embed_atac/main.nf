@@ -17,7 +17,8 @@ workflow EMBED_ATAC {
     datasets: Channel<Dataset>
 
     main:
-    objects = datasets.map { d -> record(dataset: d.id, adata: d.adata) }
+    // nnz, the matrix's stored values, sizes the memory of the steps that load it (conf/modules.config)
+    objects = datasets.map { d -> record(dataset: d.id, adata: d.adata, nnz: d.nnz) }
 
     lsi_tasks = runs.filter { r -> 'lsi' in r.steps }
         .map { r -> record(id: taskId(r, 'lsi'), dataset: r.dataset, args: lsiArgs(r.params),
@@ -25,8 +26,8 @@ workflow EMBED_ATAC {
         .unique()
     lsi = ATAC_LSI(
         lsi_tasks.join(objects, by: 'dataset')
-            .map { t -> record(id: t.id, meta: record(engine: t.engine), adata: t.adata, atac_lsi_args: t.args,
-                               output_prefix: t.id) }
+            .map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
+                               atac_lsi_args: t.args, output_prefix: t.id) }
     )
 
     select_tasks = runs.filter { r -> 'selectfeatures' in r.steps }
@@ -34,8 +35,8 @@ workflow EMBED_ATAC {
         .unique()
     selected = SNAPATAC2_SELECTFEATURES(
         select_tasks.join(objects, by: 'dataset')
-            .map { t -> record(id: t.id, meta: null, adata: t.adata, snapatac2_selectfeatures_args: t.args,
-                               output_prefix: t.id) }
+            .map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata,
+                               snapatac2_selectfeatures_args: t.args, output_prefix: t.id) }
     )
     spectral_tasks = runs.filter { r -> 'spectral' in r.steps }
         .map { r -> record(id: taskId(r, 'spectral'), dataset: r.dataset, upstream: taskId(r, 'selectfeatures'),
@@ -44,8 +45,8 @@ workflow EMBED_ATAC {
     spectral = SNAPATAC2_SPECTRAL(
         spectral_tasks.join(objects, by: 'dataset')
             .join(selected.map { s -> record(upstream: s.id, selected: s.selected) }, by: 'upstream')
-            .map { t -> record(id: t.id, meta: record(engine: t.engine), adata: t.adata, selected: t.selected,
-                               snapatac2_spectral_args: t.args, output_prefix: t.id) }
+            .map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
+                               selected: t.selected, snapatac2_spectral_args: t.args, output_prefix: t.id) }
     )
 
     outputs = lsi.map { o -> record(task: o.id, key: 'X_lsi', embedding: o.embedding, summary: o.summary) }

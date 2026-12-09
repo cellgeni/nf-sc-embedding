@@ -1,6 +1,6 @@
 # cellgeni/anndata/inspect
 
-Summarises an AnnData store without loading its matrices: cells, features, and the value counts of a batch and a label column. Fails on duplicate cell names.
+Summarises an AnnData store without loading its matrices: cells, features, the stored values of its largest matrix (nnz, which memory requests can be sized by), and the value counts of a batch and a label column. Fails on duplicate cell names.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
@@ -32,6 +32,7 @@ ANNDATA_INSPECT(channel.of(record(id: …, meta: …, adata: …, anndata_inspec
 | `summary` | file | The summary, `<prefix>.inspect.json`. |
 | `n_obs` | string | Number of cells. |
 | `n_batches` | string | Number of batch values (1 without the column). |
+| `nnz` | string | Stored values of the largest matrix (X, raw/X or a layer); every value of a dense one. |
 
 Versions go to the `versions` topic: `record(process, tool, version)`.
 

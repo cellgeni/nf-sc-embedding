@@ -46,12 +46,12 @@ workflow VISUALISE {
                    names: sorted.collect { u -> u.run }.toList())
         }
     plot_inputs = per_dataset.join(
-        datasets.map { d -> record(dataset: d.id, adata: d.adata, n_batches: d.n_batches) }, by: 'dataset'
+        datasets.map { d -> record(dataset: d.id, adata: d.adata, n_batches: d.n_batches, nnz: d.nnz) }, by: 'dataset'
     )
     plotted = SCANPY_PLOTEMBEDDING(
         plot_inputs.map { p ->
             def colours = plot_color ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')
-            record(id: p.dataset, meta: null, adata: p.adata, umaps: p.umaps, names: p.names,
+            record(id: p.dataset, meta: record(nnz: p.nnz), adata: p.adata, umaps: p.umaps, names: p.names,
                    scanpy_plotembedding_args: (colours ? "--color '${colours}' " : '') + plot_args,
                    output_prefix: p.dataset)
         }

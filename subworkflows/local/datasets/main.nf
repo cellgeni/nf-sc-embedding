@@ -79,7 +79,7 @@ workflow DATASETS {
     datasets = candidates.join(inspected, by: 'id')
         .map { d -> record(id: d.id, name: d.name, modality: d.modality, samples: d.samples, adata: d.adata,
                            produced: d.produced, n_obs: d.n_obs.trim().toInteger(),
-                           n_batches: d.n_batches.trim().toInteger(), summary: d.summary) }
+                           n_batches: d.n_batches.trim().toInteger(), nnz: d.nnz.trim().toLong(), summary: d.summary) }
 
     emit:
     datasets: Channel<Dataset> = datasets

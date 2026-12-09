@@ -89,6 +89,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
   modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`.
+- **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (`meta.nnz`, counted by
+  ANNDATA_INSPECT) in `conf/modules.config`. When a step's memory use changes, re-measure the factors with
+  `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run).
 - **Versions** go to `topic:` records; `eval("python3 -c ...importlib.metadata...")` picks the distribution inside
   one call.
 - **Params** are flat, typed in `main.nf` `params {}`, and documented in `nextflow_schema.json`. Params that only

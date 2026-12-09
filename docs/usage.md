@@ -148,7 +148,8 @@ process {
 
 ## Large data
 
-- **Memory:** steps that load a count matrix ask for a multiple of its size on disk, on top of their label's
-  memory, and get more on each retry.
+- **Memory:** steps that load a count matrix ask for 8 GB plus a number of bytes per value it stores, and more on each
+  retry. The values are counted without loading the matrix (`nnz` in each dataset's summary). LSI of 115,503 cells ×
+  2.3M peaks (1.35e9 values) asks for 58 GB and peaked at 37 GB; a request by file size asked for 178 GB.
 - **Pooling:** adata-cli streams one input at a time.
 - **Scoring at scale:** score a fraction of the cells (`--scib_fraction`) and keep scib on the GPU.

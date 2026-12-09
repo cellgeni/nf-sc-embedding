@@ -17,7 +17,8 @@ workflow EMBED_RNA {
     datasets: Channel<Dataset>
 
     main:
-    objects = datasets.map { d -> record(dataset: d.id, adata: d.adata) }
+    // nnz, the matrix's stored values, sizes the memory of the steps that load it (conf/modules.config)
+    objects = datasets.map { d -> record(dataset: d.id, adata: d.adata, nnz: d.nnz) }
 
     prepare_tasks = runs.filter { r -> 'preprocess' in r.steps }
         .map { r -> record(id: taskId(r, 'preprocess'), dataset: r.dataset, args: preprocessArgs(r.params),
@@ -25,8 +26,8 @@ workflow EMBED_RNA {
         .unique()
     prepared = SCANPY_PREPROCESS(
         prepare_tasks.join(objects, by: 'dataset')
-            .map { t -> record(id: t.id, meta: record(engine: t.engine), adata: t.adata, scanpy_preprocess_args: t.args,
-                               output_prefix: t.id) }
+            .map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
+                               scanpy_preprocess_args: t.args, output_prefix: t.id) }
     )
 
     pca_tasks = runs.filter { r -> 'pca' in r.steps }

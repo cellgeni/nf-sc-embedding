@@ -23,7 +23,8 @@ nextflow_process {
                 { assert process.success },
                 { assert out.n_obs.trim() == '400' },
                 { assert out.n_batches.trim() == '2' },
-                { assert snapshot(summary.subMap(['n_obs', 'n_vars', 'n_batches', 'batch', 'label'])).match() }
+                { assert out.nnz.trim() == "${summary.nnz}" && summary.nnz == summary.stored_values.X },
+                { assert snapshot(summary.subMap(['n_obs', 'n_vars', 'nnz', 'n_batches', 'batch', 'label'])).match() }
             )
         }
     }
