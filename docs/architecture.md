@@ -428,9 +428,9 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 
 | Phase | Scope | Done when | State |
 |---|---|---|---|
-| 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | – |
-| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `rna:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | – |
-| 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | – |
+| 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | done (2026-12-08) |
+| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `rna:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | done on `dev`, with CPU and GPU giving the same embeddings on REQ-85978; the release is outstanding |
+| 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
 | 3 Baselines and classic integration | `pca_regress`, `+harmony` (rna and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
 | 4 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
 | 5 Publish | Modules published to the `cellgeni` registry namespace; docs; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
