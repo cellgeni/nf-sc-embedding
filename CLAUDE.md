@@ -123,7 +123,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   27 kept on REQ-85978's pooled object) and puts it far from every other cell. The GPU port embeds them at the
   origin: clamping their degree to eps, as it first did, made float32 Lanczos return NaN and the embedding empty.
 - **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
-  about 650 iterations. That took 2 h with SciPy's single-threaded products and 36 min with the numba ones (8 CPUs).
+  about 650 iterations. That took 2 h with SciPy's single-threaded products and 36–49 min with the numba ones (8 CPUs,
+  depending on the node); cupyx's svds on an L40S took 76 s for the same embedding.
   - A randomized SVD (Halko) did the SVD in 5 min, but the trailing components didn't converge, because the spectrum
     decays slowly. Only 16–27% of 15-NN graphs matched ARPACK's, and scib bio conservation fell from 0.58 to 0.49.
     It is not a drop-in replacement.
