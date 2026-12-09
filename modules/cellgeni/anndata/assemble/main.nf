@@ -32,7 +32,8 @@ process ANNDATA_ASSEMBLE {
 
     script:
     """
-    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     anndata_assemble.py --adata ${adata} --embeddings ${embeddings.join(' ')} --names ${names.join(' ')} \\
         --prefix ${task.ext.prefix} ${task.ext.args}
     """

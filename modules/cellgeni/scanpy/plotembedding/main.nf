@@ -34,7 +34,8 @@ process SCANPY_PLOTEMBEDDING {
 
     script:
     """
-    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     scanpy_plotembedding.py --adata ${adata} --umaps ${umaps.join(' ')} --names ${names.join(' ')} ${task.ext.args}
     """
 

@@ -32,7 +32,8 @@ process SCIBMETRICS_COLLECT {
 
     script:
     """
-    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     export JAX_PLATFORMS=cpu
     scibmetrics_collect.py --scores ${scores.join(' ')} --summaries ${summaries.join(' ')} \\
         --prefix ${task.ext.prefix} ${task.ext.args}

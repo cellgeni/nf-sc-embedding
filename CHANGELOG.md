@@ -43,5 +43,5 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   other datasets' progress.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
   (`nnz` in each dataset's summary): 58 GB for LSI of 1.35e9 values, which peaked at 37 GB, where a request by file
-  size asked for 178 GB.
+  size asked for 178 GB. Module caches go to a per-user `/tmp` directory when the job has no `TMPDIR`.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.

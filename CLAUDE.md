@@ -88,7 +88,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
-  modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`.
+  modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`, or
+  `/tmp/nxf-<uid>`: LSF jobs have no `TMPDIR`, and a shared `/tmp/numba` belongs to whoever made it first.
 - **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (`meta.nnz`, counted by
   ANNDATA_INSPECT) in `conf/modules.config`. When a step's memory use changes, re-measure the factors with
   `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run).

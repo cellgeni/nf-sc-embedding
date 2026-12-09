@@ -39,7 +39,8 @@ process SCANPY_UMAP {
     script:
     """
     export OMP_NUM_THREADS=${task.cpus} OPENBLAS_NUM_THREADS=${task.cpus} NUMBA_NUM_THREADS=${task.cpus}
-    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\${TMPDIR:-/tmp}/numba MPLCONFIGDIR=\${TMPDIR:-/tmp}/matplotlib
+    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     scanpy_umap.py --embedding ${embedding} --prefix ${task.ext.prefix} \\
         ${embedding_key ? "--key ${embedding_key}" : ''} ${task.accelerator ? '--gpu' : ''} ${task.ext.args}
     """
