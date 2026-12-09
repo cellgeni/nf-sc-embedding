@@ -104,6 +104,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   dataset's n items arrive. `RunCount` records carry n (`sizes` in `workflows/sc_embedding.nf`).
 - **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. Its "Join fields …
   overwritten" warning is the intended right-wins update.
+- **Module scripts are part of the task hash:** editing a `resources/usr/bin` script reruns its module's tasks, and
+  everything downstream, on `-resume`.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
   when no input has it, keeps theirs when every input has it, and fails on a mix.
 - **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
