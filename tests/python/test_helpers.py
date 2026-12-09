@@ -137,6 +137,21 @@ def test_plot_file_names_are_safe():
     assert plots.safe("pca-01") == "pca-01"
 
 
+@pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
+def test_gpu_pca_leaves_out_genes_without_values(tmp_path):
+    pca = load("modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py", "scanpy_pca")
+    counts = np.random.default_rng(5).poisson(1.0, size=(200, 50)).astype(np.float32)
+    counts[:, 7] = 0
+    ad.AnnData(X=sp.csr_matrix(np.log1p(counts))).write_h5ad(tmp_path / "prepared.h5ad")
+    for device in ("cpu", "gpu"):
+        args = ["--adata", str(tmp_path / "prepared.h5ad"), "--prefix", str(tmp_path / device), "--n-comps", "10"]
+        assert pca.main(args + (["--gpu"] if device == "gpu" else [])) == 0
+    cpu, gpu = (ad.read_h5ad(tmp_path / f"{device}.pca.h5ad") for device in ("cpu", "gpu"))
+    assert gpu.obsm["X_pca"].shape == (200, 10)
+    assert not gpu.varm["PCs"][7].any()
+    assert np.allclose(gpu.uns["pca"]["variance_ratio"], cpu.uns["pca"]["variance_ratio"], rtol=1e-3)
+
+
 @pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
 def test_stratified_sample_keeps_every_label():
     bench = load("modules/cellgeni/scibmetrics/benchmark/resources/usr/bin/scibmetrics_benchmark.py", "bench")

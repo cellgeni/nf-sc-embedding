@@ -4,6 +4,7 @@
 Writes <prefix>.pca.h5ad, a slim embedding: the cell names, obsm['X_pca'], the genes with varm['PCs'] and
 uns['pca'] (variance, variance ratio). Also <prefix>.pca.json, a summary. scanpy on CPU, rapids-singlecell with
 --gpu. --scale scales each gene to unit variance in memory first (as sc.pp.scale, clipped at --scale-max-value).
+On the GPU, genes with no stored value are left out (rapids-singlecell refuses them) and get zero loadings.
 """
 
 import argparse
@@ -73,11 +74,19 @@ def main(argv=None):
     if args.gpu:
         gpu_init()
         import rapids_singlecell as rsc
+        import scipy.sparse as sp
 
+        # rapids-singlecell's sparse PCA refuses genes with no stored value. They add nothing to the components:
+        # leave them out, and rapids-singlecell gives them zero loadings.
+        expressed = np.ones(adata.n_vars, dtype=bool)
+        if sp.issparse(adata.X):
+            expressed = np.bincount(adata.X.tocsr().indices, minlength=adata.n_vars) > 0
+        if not expressed.all():
+            log.info("%d genes without a stored value left out of the GPU PCA", int((~expressed).sum()))
         rsc.get.anndata_to_GPU(adata)
         if args.scale:
             rsc.pp.scale(adata, zero_center=True, max_value=args.scale_max_value)
-        rsc.pp.pca(adata, mask_var=None, rng=args.seed, **options)
+        rsc.pp.pca(adata, mask_var=None if expressed.all() else expressed, rng=args.seed, **options)
     else:
         import scanpy as sc
 
