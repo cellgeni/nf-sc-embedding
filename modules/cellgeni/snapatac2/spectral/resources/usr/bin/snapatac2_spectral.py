@@ -71,10 +71,12 @@ def versions(*packages):
 def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
     """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral).
 
-    A cell without counts in the features, or similar to no other cell, has degree 0: it is an isolated node, whose
-    row and D^-1 term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree
-    to eps instead gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The
-    Lanczos vectors are float64; the sparse products stay float32.
+    A cell's degree is the sum of its similarities to the other cells, computed as sum_f x_if (colsum_f - x_if): that
+    is exactly 0 for a cell similar to no other cell (most have no counts in the features), where snapATAC2's
+    x (x^T 1) - 1 leaves float32 rounding noise that can pass eps. Such a cell is an isolated node, whose row and D^-1
+    term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree to eps instead
+    gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The Lanczos vectors are
+    float64; the sparse products stay float32.
     """
     import cupy as cp
     import cupyx.scipy.sparse as cpsp
@@ -94,7 +96,11 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
     x.data *= cp.log(cp.float32(n_cells) / cp.maximum(df, 1))[x.indices]
     row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
     scale_rows(x, 1.0 / row_norm)
-    degree = cp.asarray(x @ (x.T @ cp.ones(n_cells, dtype=cp.float32))).ravel() - 1.0
+    others = (x.T @ cp.ones(n_cells, dtype=cp.float32))[x.indices]
+    others -= x.data
+    others *= x.data
+    degree = cp.asarray(cpsp.csr_matrix((others, x.indices, x.indptr), shape=x.shape).sum(axis=1)).ravel()
+    del others
     connected = degree > eps
     if not bool(connected.all()):
         log.warning("%d cells are similar to no other cell (most have no counts in the features): they are "

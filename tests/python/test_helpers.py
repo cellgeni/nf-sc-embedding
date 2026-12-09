@@ -138,15 +138,15 @@ def test_plot_file_names_are_safe():
 
 
 @pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
-def test_gpu_spectral_embeds_empty_cells_at_the_origin():
+def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
     spectral = load("modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py", "spectral")
-    counts = sp.random(150, 400, density=0.05, format="csr", dtype=np.float32, random_state=np.random.default_rng(7))
-    empty = [3, 50, 99]
-    keep = np.ones(150, dtype=np.float32)
-    keep[empty] = 0
-    counts = (sp.diags(keep) @ counts).tocsr()
-    counts.eliminate_zeros()
-    counts.data[:] = 1
+    dense = sp.random(150, 400, density=0.05, dtype=np.float32, random_state=np.random.default_rng(7)).toarray()
+    dense[dense > 0] = 1
+    isolated = [3, 50, 99, 120]
+    dense[isolated] = 0
+    dense[:, :3] = 0
+    dense[120, :3] = 1  # counts, but only in features no other cell has
+    counts = sp.csr_matrix(dense)
     evals, evecs = spectral.spectral_gpu(counts, n_comps=10)
     # The operator, dense: cosine similarity of IDF-weighted counts without self-loops, degree-normalised. The IDF is
     # snapATAC2's for cosine spectral, log(n / df) (its idf() helper's log(n / (1 + df)) is for the other paths)
@@ -162,7 +162,7 @@ def test_gpu_spectral_embeds_empty_cells_at_the_origin():
     reference = np.sort(reference[np.argsort(-np.abs(reference))][:10])[::-1]
     assert np.isclose(evals[0], 1, atol=1e-5)
     assert np.allclose(evals[:5], reference[:5], rtol=1e-4, atol=1e-6)
-    assert np.isfinite(evecs).all() and not evecs[empty].any()
+    assert np.isfinite(evecs).all() and not evecs[isolated].any()
 
 
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
