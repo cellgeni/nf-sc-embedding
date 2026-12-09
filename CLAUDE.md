@@ -21,6 +21,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   - Check `bqueues gpu tiger22-inference cub22-inference` first. On 2026-12-08 `gpu` had about 3,600 jobs pending,
     `tiger22-inference` ran 272 slots, and `cub22-inference` ran one job and started none of ours in 1.5 h
     (pending reason "Affinity resource requirement cannot be met"; tic-4101 found it idle too).
+  - `tiger22-inference` runs on NVIDIA L40S (46 GB, sm_89) nodes `farm-gpu04xx`; on the night of 2026-12-09 it
+    started jobs within a minute. Every GPU check on real data so far ran there.
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it.

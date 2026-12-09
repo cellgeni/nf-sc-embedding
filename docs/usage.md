@@ -87,6 +87,8 @@ override it, and so does a runs-sheet entry.
   CPU tasks stay on the farm's own queues. Check the queues before choosing (`bqueues gpu tiger22-inference
   cub22-inference`): on 2026-12-08 `gpu` held about 3,600 pending jobs, `tiger22-inference` was running 272 job
   slots, and `cub22-inference` was running one job and started none of ours in 1.5 h (tic-4101 saw it idle too).
+  `tiger22-inference` runs on NVIDIA L40S GPUs (46 GB); on the night of 2026-12-09 it started our jobs within a
+  minute.
 - **GPU requests:** `-profile sanger` asks for `gmem=--gpu_gmem` (default 40000 MB, which keeps RAPIDS jobs off the
   V100s), 8000 MB more on each retry.
 - **GPU paths refuse matrices** with 2^31 or more non-zeros: cuSPARSE indexes with int32.
