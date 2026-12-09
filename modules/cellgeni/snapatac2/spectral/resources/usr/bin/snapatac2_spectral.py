@@ -9,7 +9,9 @@ CPU: snapATAC2 spectral (matrix-free cosine similarity of IDF-weighted counts; N
 with --distance-metric jaccard). GPU (--gpu): a CuPy port of snapATAC2's matrix-free cosine algorithm (IDF
 log(n / (1 + df)), row L2 normalisation, degree normalisation, eigsh on X~ X~^T - D^-1), cosine without sampling
 only. With weighted_by_sd (default) only positive eigenvalues are kept and the vectors are scaled by their square
-roots, so the embedding may have fewer than --n-comps columns.
+roots, so the embedding may have fewer than --n-comps columns; one with none left fails. A cell without counts in the
+features gets an eigenvalue-1 component of its own from snapATAC2, far from every other cell; the GPU path embeds it
+at the origin.
 """
 
 import argparse
@@ -67,7 +69,13 @@ def versions(*packages):
 
 
 def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
-    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral)."""
+    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral).
+
+    A cell without counts in the features, or similar to no other cell, has degree 0: it is an isolated node, whose
+    row and D^-1 term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree
+    to eps instead gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The
+    Lanczos vectors are float64; the sparse products stay float32.
+    """
     import cupy as cp
     import cupyx.scipy.sparse as cpsp
     from cupyx.scipy.sparse.linalg import LinearOperator, eigsh
@@ -86,20 +94,26 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
     x.data *= cp.log(cp.float32(n_cells) / (1.0 + df))[x.indices]
     row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
     scale_rows(x, 1.0 / row_norm)
-    degree = cp.maximum(cp.asarray(x @ (x.T @ cp.ones(n_cells, dtype=cp.float32))).ravel() - 1.0, eps)
-    scale_rows(x, 1.0 / cp.sqrt(degree))
-    inv_degree = (1.0 / degree).astype(cp.float32)
+    degree = cp.asarray(x @ (x.T @ cp.ones(n_cells, dtype=cp.float32))).ravel() - 1.0
+    connected = degree > eps
+    if not bool(connected.all()):
+        log.warning("%d cells are similar to no other cell (most have no counts in the features): they are "
+                    "embedded at the origin", int((~connected).sum()))
+    degree = cp.where(connected, degree, 1.0)
+    scale_rows(x, cp.where(connected, 1.0 / cp.sqrt(degree), 0.0))
+    inv_degree = cp.where(connected, 1.0 / degree, 0.0).astype(cp.float64)
     xt = x.T.tocsr()
 
     def matvec(v):
-        v = cp.asarray(v, dtype=cp.float32).ravel()
-        return x @ (xt @ v) - inv_degree * v
+        v = cp.asarray(v, dtype=cp.float64).ravel()
+        return (x @ (xt @ v.astype(cp.float32))).astype(cp.float64) - inv_degree * v
 
-    operator = LinearOperator((n_cells, n_cells), matvec=matvec, dtype=cp.float32)
-    v0 = cp.random.RandomState(random_state).standard_normal(n_cells).astype(cp.float32)
-    evals, evecs = eigsh(operator, k=n_comps, which="LM", v0=v0 / (cp.linalg.norm(v0) + eps))
+    operator = LinearOperator((n_cells, n_cells), matvec=matvec, dtype=cp.float64)
+    v0 = cp.random.RandomState(random_state).standard_normal(n_cells)
+    evals, evecs = eigsh(operator, k=n_comps, which="LM", v0=v0 / cp.linalg.norm(v0))
     order = cp.argsort(evals)[::-1]
     evals, evecs = evals[order], evecs[:, order]
+    evecs[~connected] = 0  # exactly: Lanczos leaves rounding noise in directions of eigenvalue 0
     if weighted_by_sd:
         keep = evals > 0
         evals = evals[keep]
@@ -168,6 +182,10 @@ def main(argv=None):
     else:
         import snapatac2 as snap
 
+        empty = int((np.diff(counts.indptr) == 0).sum())
+        if empty:
+            log.warning("%d cells have no counts in the features: snapATAC2 gives each an eigenvalue-1 component of "
+                        "its own and embeds it far from the others", empty)
         sample_size = None if args.sample_size is None else (
             args.sample_size if args.sample_size <= 1 else int(args.sample_size))
         adata = ad.AnnData(X=counts.astype(np.float64))
@@ -177,6 +195,8 @@ def main(argv=None):
         )
         # The Nystrom path orthogonalises in complex arithmetic; the imaginary parts are zero
         evals, evecs = np.real(evals), np.real(evecs)
+    if evecs.shape[1] == 0:
+        raise SystemExit(f"no positive eigenvalue among the {n_comps} computed: the spectral embedding is empty")
     if evecs.shape[1] < n_comps:
         log.warning("%d of %d components kept (non-positive eigenvalues dropped)", evecs.shape[1], n_comps)
 

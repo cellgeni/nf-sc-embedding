@@ -116,6 +116,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   (the TF-IDF kernel in `atac_lsi.py`).
 - **rapids-singlecell's sparse PCA refuses genes with no stored value** ("There are genes with zero expression"),
   which scanpy accepts: `scanpy_pca.py` leaves them out with `mask_var` on the GPU.
+- **Cells without counts in the selected peaks:** snapATAC2 gives each an eigenvalue-1 component of its own (6 of the
+  27 kept on REQ-85978's pooled object) and puts it far from every other cell. The GPU port embeds them at the
+  origin: clamping their degree to eps, as it first did, made float32 Lanczos return NaN and the embedding empty.
 - **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
   about 650 iterations. That took 2 h with SciPy's single-threaded products and 36 min with the numba ones (8 CPUs).
   - A randomized SVD (Halko) did the SVD in 5 min, but the trailing components didn't converge, because the spectrum

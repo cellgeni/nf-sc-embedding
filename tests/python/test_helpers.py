@@ -137,6 +137,33 @@ def test_plot_file_names_are_safe():
     assert plots.safe("pca-01") == "pca-01"
 
 
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
+def test_gpu_spectral_embeds_empty_cells_at_the_origin():
+    spectral = load("modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py", "spectral")
+    counts = sp.random(150, 400, density=0.05, format="csr", dtype=np.float32, random_state=np.random.default_rng(7))
+    empty = [3, 50, 99]
+    keep = np.ones(150, dtype=np.float32)
+    keep[empty] = 0
+    counts = (sp.diags(keep) @ counts).tocsr()
+    counts.eliminate_zeros()
+    counts.data[:] = 1
+    evals, evecs = spectral.spectral_gpu(counts, n_comps=10)
+    # The operator, dense: cosine similarity of IDF-weighted counts without self-loops, degree-normalised
+    x = counts.toarray().astype(np.float64)
+    x *= np.log(150 / (1 + (x > 0).sum(axis=0)))
+    norms = np.linalg.norm(x, axis=1)
+    x[norms > 0] /= norms[norms > 0, None]
+    a = x @ x.T
+    np.fill_diagonal(a, 0)
+    degree = a.sum(axis=1)
+    scale = np.where(degree > 1e-8, 1 / np.sqrt(np.maximum(degree, 1e-8)), 0)
+    reference = np.linalg.eigvalsh(scale[:, None] * a * scale[None, :])
+    reference = np.sort(reference[np.argsort(-np.abs(reference))][:10])[::-1]
+    assert np.isclose(evals[0], 1, atol=1e-5)
+    assert np.allclose(evals[:5], reference[:5], rtol=1e-4, atol=1e-6)
+    assert np.isfinite(evecs).all() and not evecs[empty].any()
+
+
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
 def test_gpu_pca_leaves_out_genes_without_values(tmp_path):
     pca = load("modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py", "scanpy_pca")
