@@ -121,6 +121,8 @@ How it is run:
   tic-4101 used 0.2 for 1.3M cells.
 - **Engine:** scib defaults to the GPU (`auto`). A GPU task whose jax falls back to the CPU fails rather than run
   silently on the CPU.
+- **Noise:** kBET is not reproducible: two runs on the same embedding gave 0.462 and 0.489. The other metrics agree
+  to within 1e-4 between runs, and between CPU and GPU.
 - **Outputs:** the table holds the raw metrics and the unscaled aggregates (Total = 0.6 × Bio + 0.4 × Batch). The
   figure is scib-metrics' results table of the same unscaled values (a plain table when the dataset has one run).
   It is not min-max scaled: with a few runs, scaling shows every metric as 0 or 1.

@@ -135,7 +135,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
     It is not a drop-in replacement.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
-  jax must be checked to be on the GPU (it falls back silently).
+  jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
+  gave 0.462 and 0.489. The other metrics agree to within 1e-4 between runs and between CPU and GPU.
 
 ## Git and releases
 
