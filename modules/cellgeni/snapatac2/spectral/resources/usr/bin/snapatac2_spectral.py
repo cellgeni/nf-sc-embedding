@@ -7,11 +7,11 @@ snapatac2/selectfeatures, matched to the input by name) or every feature.
 
 CPU: snapATAC2 spectral (matrix-free cosine similarity of IDF-weighted counts; Nystrom with --sample-size; jaccard
 with --distance-metric jaccard). GPU (--gpu): a CuPy port of snapATAC2's matrix-free cosine algorithm (IDF
-log(n / (1 + df)), row L2 normalisation, degree normalisation, eigsh on X~ X~^T - D^-1), cosine without sampling
-only. With weighted_by_sd (default) only positive eigenvalues are kept and the vectors are scaled by their square
-roots, so the embedding may have fewer than --n-comps columns; one with none left fails. A cell without counts in the
-features gets an eigenvalue-1 component of its own from snapATAC2, far from every other cell; the GPU path embeds it
-at the origin.
+log(n / df), row L2 normalisation, degree normalisation, eigsh on X~ X~^T - D^-1), cosine without sampling only.
+With weighted_by_sd (default) only positive eigenvalues are kept and the vectors are scaled by their square roots, so
+the embedding may have fewer than --n-comps columns; one with none left fails. A cell without counts in the features
+gets an eigenvalue-1 component of its own from snapATAC2, far from every other cell; the GPU path embeds it at the
+origin.
 """
 
 import argparse
@@ -91,7 +91,7 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
     x.eliminate_zeros()
     n_cells, n_features = x.shape
     df = cp.bincount(x.indices, minlength=n_features).astype(cp.float32)
-    x.data *= cp.log(cp.float32(n_cells) / (1.0 + df))[x.indices]
+    x.data *= cp.log(cp.float32(n_cells) / cp.maximum(df, 1))[x.indices]
     row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
     scale_rows(x, 1.0 / row_norm)
     degree = cp.asarray(x @ (x.T @ cp.ones(n_cells, dtype=cp.float32))).ravel() - 1.0

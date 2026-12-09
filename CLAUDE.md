@@ -114,6 +114,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. A runs-sheet list
   value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
+- **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`
+  (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4.
 - **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
 - **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead

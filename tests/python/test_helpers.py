@@ -148,9 +148,10 @@ def test_gpu_spectral_embeds_empty_cells_at_the_origin():
     counts.eliminate_zeros()
     counts.data[:] = 1
     evals, evecs = spectral.spectral_gpu(counts, n_comps=10)
-    # The operator, dense: cosine similarity of IDF-weighted counts without self-loops, degree-normalised
+    # The operator, dense: cosine similarity of IDF-weighted counts without self-loops, degree-normalised. The IDF is
+    # snapATAC2's for cosine spectral, log(n / df) (its idf() helper's log(n / (1 + df)) is for the other paths)
     x = counts.toarray().astype(np.float64)
-    x *= np.log(150 / (1 + (x > 0).sum(axis=0)))
+    x *= np.log(150 / np.maximum((x > 0).sum(axis=0), 1))
     norms = np.linalg.norm(x, axis=1)
     x[norms > 0] /= norms[norms > 0, None]
     a = x @ x.T
