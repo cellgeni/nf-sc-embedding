@@ -1,6 +1,6 @@
 # cellgeni/snapatac2/spectral
 
-Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']). snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an accelerator.
+Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']). snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an accelerator. Cells similar to no other cell (most have no counts in the features) are embedded at the origin.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.

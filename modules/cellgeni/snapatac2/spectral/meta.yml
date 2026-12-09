@@ -5,7 +5,7 @@ kind: Process
 description: >
   Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'],
   uns['spectral_eigenvalue']). snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an
-  accelerator.
+  accelerator. Cells similar to no other cell (most have no counts in the features) are embedded at the origin.
 keywords:
   - atac
   - spectral

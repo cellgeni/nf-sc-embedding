@@ -3,9 +3,10 @@ nextflow.enable.types = true
 /*
  * Spectral embedding of ATAC counts into a slim embedding: cell names, obsm['X_spectral'] and
  * uns['spectral_eigenvalue']. snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an accelerator.
- * `selected` is an optional feature mask from snapatac2/selectfeatures. Options in snapatac2_spectral_args (per
- * item) or ext.args (users): --counts-key (default X), --n-comps (default 30), --distance-metric cosine|jaccard,
- * --no-weighted-by-sd, --sample-size (CPU only), --seed.
+ * Cells similar to no other cell (most have no counts in the features) are embedded at the origin. `selected` is an
+ * optional feature mask from snapatac2/selectfeatures. Options in snapatac2_spectral_args (per item) or ext.args
+ * (users): --counts-key (default X), --n-comps (default 30), --distance-metric cosine|jaccard, --no-weighted-by-sd,
+ * --sample-size (CPU only), --seed.
  */
 process SNAPATAC2_SPECTRAL {
     tag id

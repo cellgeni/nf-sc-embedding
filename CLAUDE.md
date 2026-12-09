@@ -123,12 +123,16 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **rapids-singlecell 0.18.1's HVG cut-off lets genes without counts through:** their normalised dispersion is NaN,
   which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). The preprocess drops
   them. Its sparse PCA also refuses them ("There are genes with zero expression"): `scanpy_pca.py` masks them out.
-- **Cells without counts in the selected peaks:** snapATAC2 gives each an eigenvalue-1 component of its own (6 of the
-  27 kept on REQ-85978's pooled object) and puts it far from every other cell. The GPU port embeds them at the
-  origin: clamping their degree to eps, as it first did, made float32 Lanczos return NaN and the embedding empty.
-  Those 6 components held 92% of snapATAC2's embedding's variance and none of its batch signal, so scib's PCR
-  comparison, which weights by variance, gave it 0.57 against LSI; without them it scores 0, as the GPU port does.
-  Every other component agrees between the two (same eigenvalue, same batch R²).
+- **Cells similar to no other cell** (most have no counts in the selected peaks) are embedded at the origin by both
+  engines. snapATAC2 alone gives each cell without counts an eigenvalue-1 component of its own (6 of the 27 kept on
+  REQ-85978's pooled object), mixed with the trivial one, and fails (ARPACK error -9999) on a cell whose peaks no
+  other cell has or that stores only zeros. Those 6 components held 92% of the embedding's variance and none of its
+  batch signal, so scib's PCR comparison, which weights by variance, gave it 0.57 against LSI instead of 0.
+  - CPU: snapATAC2 runs on the other cells with the feature weights it computes from every cell, which gives exactly
+    its embedding of them without those components (`tests/python/test_snapatac2.py`).
+  - GPU: their rows and D^-1 terms are zero. Clamping their degree to eps, as the port first did, made float32
+    Lanczos return NaN and the embedding empty. The degree is sum_f x_if (colsum_f − x_if), exactly 0 for them;
+    snapATAC2's x (xᵀ1) − 1 leaves float32 rounding noise.
 - **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
   about 650 iterations. That took 2 h with SciPy's single-threaded products and 36–49 min with the numba ones (8 CPUs,
   depending on the node); cupyx's svds on an L40S took 76 s for the same embedding.

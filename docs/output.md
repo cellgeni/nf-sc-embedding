@@ -30,7 +30,8 @@ results/
 
 An embedding file is an AnnData object with the cell names and one `obsm` entry, `X_pca`, `X_lsi` or
 `X_spectral` (`key` in `embeddings.csv`), and no count matrix. PCA files also hold the genes it used and
-`varm['PCs']`. Read the embedding with:
+`varm['PCs']`. A spectral embedding puts cells similar to no other cell (most have no counts in the selected peaks)
+at the origin; its summary counts them (`n_isolated`). Read the embedding with:
 
 ```python
 import anndata as ad

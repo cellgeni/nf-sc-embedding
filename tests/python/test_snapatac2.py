@@ -1,0 +1,137 @@
+"""Tests of the spectral script's CPU path against snapATAC2 itself. Run inside the snapatac2 image (pytest installed
+on the fly):
+
+    python -m pytest tests/python/test_snapatac2.py -q
+"""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+
+snap = pytest.importorskip("snapatac2", reason="needs the snapatac2 image")
+import anndata as ad  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "spectral", ROOT / "modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py")
+spectral = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(spectral)
+
+
+def clustered(empty=(), lonely=None):
+    """Binary counts of 240 cells in 4 groups of different sizes, each accessible in its own block of features, so the
+    group components are well apart. Cells in empty have no counts; lonely has counts only in features no other cell
+    has."""
+    rng = np.random.default_rng(3)
+    sizes, rates = [100, 70, 45, 25], [0.25, 0.2, 0.15, 0.1]
+    group = np.repeat(np.arange(4), sizes)
+    p = np.full((4, 600), 0.02)
+    for g in range(4):
+        p[g, g * 150:(g + 1) * 150] = rates[g]
+    dense = (rng.random((240, 600)) < p[group]).astype(np.float32)
+    dense[list(empty)] = 0
+    if lonely is not None:
+        dense[:, :2] = 0
+        dense[lonely] = 0
+        dense[lonely, :2] = 1
+    return sp.csr_matrix(dense)
+
+
+def snapatac2(counts, n_comps, weighted_by_sd=False, **kwargs):
+    return snap.tl.spectral(ad.AnnData(X=counts.astype(np.float64)), n_comps=n_comps, features=None, random_state=0,
+                            weighted_by_sd=weighted_by_sd, inplace=False, **kwargs)
+
+
+def same_span(a, b):
+    """Orthonormal columns spanning the same space (eigenvectors are unique up to sign and to rotations within an
+    eigenvalue's space)."""
+    return np.allclose(np.linalg.svd(a.T @ b, compute_uv=False), 1, atol=1e-6)
+
+
+def test_degrees_are_exactly_zero_for_isolated_cells_in_any_blocks():
+    counts = clustered(empty=[5], lonely=200)
+    weights = spectral.idf(counts)
+    degree = spectral.degrees(counts, weights)
+    assert np.allclose(spectral.degrees(counts, weights, block_nnz=500), degree, rtol=1e-12, atol=0)
+    assert degree[5] == 0 and degree[200] == 0 and (np.delete(degree, [5, 200]) > 0.01).all()
+
+
+def test_idf_is_snapatac2s_own_weighting():
+    """spectral_cpu gives snapATAC2 idf() when it leaves cells out: that must be the weighting snapATAC2 applies by
+    itself. 2.10 uses log(n / df); log(n / (1 + df)), its idf() helper's, moves the eigenvalues by about 1e-4."""
+    counts = clustered()
+    evals, evecs = snapatac2(counts, 10)
+    weighted_evals, weighted_evecs = snapatac2(counts, 10, feature_weights=spectral.idf(counts))
+    assert np.allclose(evals, weighted_evals, rtol=0, atol=1e-10)
+    assert same_span(evecs[:, :4], weighted_evecs[:, :4])
+
+
+def test_cpu_spectral_is_snapatac2s_when_every_cell_is_connected():
+    counts = clustered()
+    evals, evecs = spectral.spectral_cpu(counts, 10, weighted_by_sd=False)
+    ref_evals, ref_evecs = snapatac2(counts, 10)
+    assert np.allclose(evals, ref_evals, rtol=0, atol=1e-10)
+    assert same_span(evecs[:, :4], ref_evecs[:, :4])
+    weighted_evals, _ = spectral.spectral_cpu(counts, 10)
+    assert np.allclose(weighted_evals, snapatac2(counts, 10, weighted_by_sd=True)[0], rtol=0, atol=1e-10)
+
+
+def test_cpu_spectral_drops_only_the_empty_cells_components():
+    """snapATAC2 gives each cell without counts an eigenvalue-1 component, mixed with the trivial one; without them,
+    its embedding of the other cells is the CPU path's."""
+    empty = [5, 77, 150]
+    counts = clustered(empty=empty)
+    connected = np.ones(240, dtype=bool)
+    connected[empty] = False
+    full_evals, full_evecs = snapatac2(counts, 12)
+    evals, evecs = spectral.spectral_cpu(counts, 12, weighted_by_sd=False)
+    assert np.allclose(full_evals[:4], 1) and full_evals[4] < 0.99, "snapATAC2: the trivial and 3 empty cells'"
+    assert np.isclose(evals[0], 1) and evals[1] < 0.99, "the trivial component only"
+    assert not evecs[empty].any()
+    # eigsh keeps the eigenvalues of largest magnitude: snapATAC2's 8 others are the CPU path's 8 largest of 11
+    others = evals[1:][np.argsort(-np.abs(evals[1:]))][:8]
+    assert np.allclose(np.sort(others)[::-1], full_evals[4:], rtol=0, atol=1e-8)
+    assert same_span(evecs[connected, 1:4], full_evecs[connected, 4:7]), "the group components"
+
+
+def test_cpu_spectral_embeds_isolated_cells_at_the_origin():
+    """Cells without counts, or with counts only in features no other cell has (snapATAC2 fails on those), are at the
+    origin; the others get the eigenvalues of snapATAC2's operator on them, with weights from every cell."""
+    isolated = [5, 77, 150, 200]
+    counts = clustered(empty=isolated[:3], lonely=200)
+    evals, evecs = spectral.spectral_cpu(counts, 10, weighted_by_sd=False)
+    assert np.isfinite(evecs).all() and not evecs[isolated].any()
+    x = counts.toarray().astype(np.float64) * spectral.idf(counts)
+    x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)
+    a = x @ x.T
+    np.fill_diagonal(a, 0)
+    degree = a.sum(axis=1)
+    keep = degree > 1e-8
+    assert keep.sum() == 236
+    reference = np.linalg.eigvalsh(a[keep][:, keep] / np.sqrt(np.outer(degree[keep], degree[keep])))
+    reference = np.sort(reference[np.argsort(-np.abs(reference))][:10])[::-1]
+    assert np.allclose(evals, reference, rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize("metric, sample_size", [("jaccard", None), ("jaccard", 120), ("cosine", 120)])
+def test_jaccard_and_nystrom_embed_isolated_cells_at_the_origin(metric, sample_size):
+    counts = clustered(empty=[5, 77], lonely=200)
+    _, evecs = spectral.spectral_cpu(counts, 6, distance_metric=metric, sample_size=sample_size)
+    assert np.isfinite(evecs).all() and not evecs[[5, 77, 200]].any() and evecs.any(axis=1).sum() == 237
+
+
+def test_main_treats_stored_zeros_as_no_counts(tmp_path):
+    """A row of stored zeros has no length to scale to: snapATAC2 fails on it (ARPACK error -9999)."""
+    counts = clustered(empty=[5])
+    counts.data[counts.indptr[9]:counts.indptr[10]] = 0
+    ad.AnnData(X=counts).write_h5ad(tmp_path / "atac.h5ad")
+    assert spectral.main(["--adata", str(tmp_path / "atac.h5ad"), "--prefix", str(tmp_path / "out"),
+                          "--n-comps", "6"]) == 0
+    embedding = ad.read_h5ad(tmp_path / "out.spectral.h5ad").obsm["X_spectral"]
+    summary = json.loads((tmp_path / "out.spectral.json").read_text())
+    assert summary["n_isolated"] == 2
+    assert np.isfinite(embedding).all() and not embedding[[5, 9]].any() and embedding[[0, 1]].any(axis=1).all()

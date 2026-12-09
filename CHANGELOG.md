@@ -21,9 +21,11 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - `atac:lsi`: TF-IDF → SVD, with SciPy or CuPy. TF-IDF scales the counts in place, with no copy of the matrix
     (muon's diagonal products failed on the GPU at 1.35e9 non-zeros). On CPU, ARPACK's sparse products use every
     thread (same result, 2.5–3.5x faster on 8 CPUs); the SVD is seeded by `--seed`;
-  - `atac:spectral`: snapATAC2 feature selection → spectral, with snapATAC2 or a CuPy port. The GPU port embeds a
-    cell without counts in the selected features at the origin (snapATAC2 gives it an eigenvalue-1 component of its
-    own); a run that keeps no component fails.
+  - `atac:spectral`: snapATAC2 feature selection → spectral, with snapATAC2 or a CuPy port of its cosine algorithm
+    (with its feature weights, log(n / df)). Both engines embed cells similar to no other cell at the origin, and the
+    step summary counts them (`n_isolated`). snapATAC2 alone gives each cell without counts in the selected features
+    an eigenvalue-1 component of its own (6 of 27 components on a 115,503-cell object, which inflated scib's PCR
+    comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails.
 - **Runs:**
   - `--rna_routes`/`--atac_routes`, or a runs sheet (`--runs`, YAML/JSON) with hyperparameter grids and dataset
     filters;
