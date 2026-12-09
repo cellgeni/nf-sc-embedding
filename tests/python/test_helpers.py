@@ -44,6 +44,25 @@ def test_tfidf_keeps_empty_peaks_zero():
     assert not lsi.tfidf(counts, scale_factor=1e4).toarray()[:, 1].any()
 
 
+def test_parallel_products_equal_scipy():
+    rng = np.random.default_rng(0)
+    matrix = sp.random(60, 400, density=0.1, format="csr", dtype=np.float32, random_state=rng)
+    operator = lsi.parallel_operator(matrix)
+    v, u = rng.standard_normal(400), rng.standard_normal(60)
+    assert np.array_equal(operator.matvec(v), matrix @ v)
+    assert np.array_equal(operator.rmatvec(u), matrix.T @ u)
+
+
+def test_parallel_svds_equals_scipy_svds():
+    from scipy.sparse.linalg import svds
+
+    matrix = sp.random(80, 300, density=0.2, format="csr", dtype=np.float32, random_state=np.random.default_rng(1))
+    u, s, _ = svds(lsi.parallel_operator(matrix), k=10, random_state=3)
+    ref_u, ref_s, _ = svds(matrix.astype(np.float64), k=10, random_state=3)
+    assert np.allclose(s, ref_s, rtol=1e-12)
+    assert np.allclose(np.abs((u * ref_u).sum(axis=0)), 1, atol=1e-10), "same vectors, up to sign"
+
+
 def write(path, obs):
     ad.AnnData(obs=obs).write_h5ad(path)
 

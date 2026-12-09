@@ -4,7 +4,8 @@ nextflow.enable.types = true
  * LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding: cell names,
  * obsm['X_lsi'] and uns['lsi']. NumPy/SciPy on CPU, CuPy when the task has an accelerator. Options in
  * atac_lsi_args (per item) or ext.args (users): --counts-key (default X), --scale-factor (default 1e4), --n-comps
- * (default 50), --no-scale-embeddings, --drop-first.
+ * (default 50), --no-scale-embeddings, --drop-first, --seed (default 0). On CPU, ARPACK's sparse products use every
+ * thread of the task.
  */
 process ATAC_LSI {
     tag id

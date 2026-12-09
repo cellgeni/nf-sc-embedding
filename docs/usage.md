@@ -74,6 +74,8 @@ override it, and so does a runs-sheet entry.
 
 - **Queue wait:** on the Sanger farm a GPU job waits 12 minutes to over 2 hours in the `gpu` queue, and longer when
   it holds thousands of jobs. For small data, `--engine cpu` is often faster end to end.
+- **LSI on CPU** spreads ARPACK's sparse products over the task's CPUs. 115,503 cells × 2.3M peaks (1.35e9
+  non-zeros) take about 40 minutes on 8 CPUs.
 - **GPU queues:** use `gpu` (the default), `tiger22-inference` or `cub22-inference`. The last two forward GPU tasks
   to the tiger22 and cub22 GPU clusters and need cost code `s4690`:
 

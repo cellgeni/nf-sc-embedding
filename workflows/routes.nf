@@ -24,7 +24,7 @@ def stepParams() -> Map<String, List<String>> {
         preprocess: ['rna_counts_key', 'normalize_target_sum', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key',
                      'preprocess_engine'],
         pca: ['pca_n_comps', 'pca_scale', 'seed', 'pca_engine'],
-        lsi: ['atac_counts_key', 'tfidf_scale_factor', 'lsi_n_comps', 'lsi_drop_first', 'lsi_engine'],
+        lsi: ['atac_counts_key', 'tfidf_scale_factor', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
         selectfeatures: ['atac_counts_key', 'select_n_features', 'select_filter_lower_quantile',
                          'select_filter_upper_quantile'],
         spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_distance_metric', 'spectral_sample_size',
@@ -262,6 +262,7 @@ def lsiArgs(values: Map<String, String>) -> String {
         "--scale-factor ${values['tfidf_scale_factor']}",
         "--n-comps ${values['lsi_n_comps']}",
         values['lsi_drop_first'] == 'true' ? '--drop-first' : '',
+        "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }
 

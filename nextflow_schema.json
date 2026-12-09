@@ -171,7 +171,7 @@
         "spectral_distance_metric": { "type": "string", "default": "cosine", "enum": ["cosine", "jaccard"], "description": "Similarity of the spectral embedding (the GPU path computes cosine only)." },
         "spectral_sample_size": { "type": "number", "description": "Nystrom landmark cells: a count, or a fraction <= 1 (CPU only)." },
         "spectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots." },
-        "seed": { "type": "integer", "default": 0, "description": "Random seed of PCA, spectral, UMAP and the scib subsample." }
+        "seed": { "type": "integer", "default": 0, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
       }
     },
     "figure_options": {

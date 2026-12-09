@@ -20,7 +20,7 @@ ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, atac_lsi_args: …, o
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `adata` | file | ATAC object. |
-| `atac_lsi_args` | string | Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first); ext.args, set by users, replaces them. |
+| `atac_lsi_args` | string | Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 
 ## Output

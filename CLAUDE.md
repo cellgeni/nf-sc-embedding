@@ -111,6 +111,11 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
+- **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
+  about 650 iterations. That took 2 h with SciPy's single-threaded products and 36 min with the numba ones (8 CPUs).
+  - A randomized SVD (Halko) did the SVD in 5 min, but the trailing components didn't converge, because the spectrum
+    decays slowly. Only 16–27% of 15-NN graphs matched ARPACK's, and scib bio conservation fell from 0.58 to 0.49.
+    It is not a drop-in replacement.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently).

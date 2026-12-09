@@ -30,6 +30,11 @@ tools:
       homepage: https://cupy.dev/
       license:
         - MIT
+  - numba:
+      description: JIT compiler for numerical Python, for ARPACK's multi-threaded sparse products on CPU.
+      homepage: https://numba.pydata.org/
+      license:
+        - BSD-2-Clause
 input:
   - - name: id
       type: string
@@ -43,7 +48,7 @@ input:
       pattern: "*.{h5ad,zarr}"
     - name: atac_lsi_args
       type: string
-      description: Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first); ext.args, set by users, replaces them.
+      description: Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).

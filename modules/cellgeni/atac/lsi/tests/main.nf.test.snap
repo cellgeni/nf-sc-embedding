@@ -10,12 +10,13 @@
                     "scale_factor": 10000.0,
                     "n_comps": 30,
                     "scale_embeddings": true,
-                    "drop_first": true
+                    "drop_first": true,
+                    "seed": 0
                 },
                 "device": "cpu"
             }
         ],
-        "timestamp": "2026-12-08T19:03:55.843814109",
+        "timestamp": "2026-12-09T01:43:02.198227359",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
