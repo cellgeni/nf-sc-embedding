@@ -30,7 +30,7 @@ plots = load("modules/cellgeni/scanpy/plotembedding/resources/usr/bin/scanpy_plo
 
 def test_tfidf_matches_muon_formula():
     counts = sp.csr_matrix(np.array([[1, 0, 3], [0, 0, 0], [2, 2, 0]], dtype=np.float32))
-    result = lsi.tfidf(counts, scale_factor=1e4).toarray()
+    result = lsi.tfidf(counts.copy(), scale_factor=1e4).toarray()
     dense = counts.toarray()
     totals = dense.sum(axis=1, keepdims=True)
     tf = np.log1p(np.divide(dense, totals, out=np.zeros_like(dense), where=totals > 0) * 1e4)
@@ -42,6 +42,47 @@ def test_tfidf_matches_muon_formula():
 def test_tfidf_keeps_empty_peaks_zero():
     counts = sp.csr_matrix(np.array([[1, 0], [2, 0]], dtype=np.float32))
     assert not lsi.tfidf(counts, scale_factor=1e4).toarray()[:, 1].any()
+
+
+def edge_case_counts():
+    """Counts with an empty cell, an empty peak and explicit zeros."""
+    counts = sp.random(60, 300, density=0.1, format="csr", dtype=np.float32, random_state=np.random.default_rng(2))
+    counts.data = np.ceil(counts.data * 5)
+    counts.data[counts.indptr[7]:counts.indptr[8]] = 0
+    counts.data[counts.indices == 5] = 0
+    counts.data[::17] = 0
+    return counts
+
+
+def same_csr(a, b):
+    a.sort_indices()
+    b.sort_indices()
+    return np.array_equal(a.indptr, b.indptr) and np.array_equal(a.indices, b.indices)
+
+
+def test_tfidf_in_place_equals_diagonal_products():
+    counts = edge_case_counts()
+    inv_cell = np.asarray(1 / np.maximum(counts.sum(axis=1), 1)).ravel().astype(np.float32)
+    peak_totals = np.asarray(counts.sum(axis=0)).ravel()
+    idf = np.log1p(np.where(peak_totals > 0, 60 / np.maximum(peak_totals, 1), 0)).astype(np.float32)
+    tf = (sp.diags(inv_cell) @ counts).tocsr()
+    tf.data = np.log1p(tf.data * np.float32(1e4))
+    expected = (tf @ sp.diags(idf)).tocsr()
+    expected.eliminate_zeros()
+    result = lsi.tfidf(counts, scale_factor=1e4)
+    assert same_csr(result, expected)
+    assert np.array_equal(result.data, expected.data), "the same float32 operations in the same order"
+
+
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
+def test_gpu_tfidf_equals_cpu_tfidf():
+    import cupyx.scipy.sparse as cpsp
+
+    counts = edge_case_counts()
+    result = lsi.tfidf(cpsp.csr_matrix(counts), scale_factor=1e4, gpu=True).get()
+    expected = lsi.tfidf(counts, scale_factor=1e4)
+    assert same_csr(result, expected)
+    assert np.allclose(result.data, expected.data, rtol=1e-6, atol=0)
 
 
 def test_parallel_products_equal_scipy():

@@ -111,6 +111,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
+- **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
+  `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead
+  (the TF-IDF kernel in `atac_lsi.py`).
 - **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
   about 650 iterations. That took 2 h with SciPy's single-threaded products and 36 min with the numba ones (8 CPUs).
   - A randomized SVD (Halko) did the SVD in 5 min, but the trailing components didn't converge, because the spectrum

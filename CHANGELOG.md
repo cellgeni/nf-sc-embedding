@@ -16,8 +16,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   (`--barcode_delimiter`).
 - **Routes:**
   - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell;
-  - `atac:lsi`: TF-IDF → SVD, with SciPy or CuPy. On CPU, ARPACK's sparse products use every thread (same result,
-    3.5x faster on 8 CPUs); the SVD is seeded by `--seed`;
+  - `atac:lsi`: TF-IDF → SVD, with SciPy or CuPy. TF-IDF scales the counts in place, with no copy of the matrix
+    (muon's diagonal products failed on the GPU at 1.35e9 non-zeros). On CPU, ARPACK's sparse products use every
+    thread (same result, 3.5x faster on 8 CPUs); the SVD is seeded by `--seed`;
   - `atac:spectral`: snapATAC2 feature selection → spectral, with snapATAC2 or a CuPy port.
 - **Runs:**
   - `--rna_routes`/`--atac_routes`, or a runs sheet (`--runs`, YAML/JSON) with hyperparameter grids and dataset

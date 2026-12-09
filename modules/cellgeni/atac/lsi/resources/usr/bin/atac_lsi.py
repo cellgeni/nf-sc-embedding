@@ -65,26 +65,57 @@ def versions(*packages):
 
 
 def tfidf(counts, scale_factor, gpu=False):
-    """CSR float32 TF-IDF of a CSR count matrix (scipy, or cupyx with gpu=True), as muon's tfidf."""
+    """CSR float32 TF-IDF of a CSR count matrix (scipy, or cupyx with gpu=True), as muon's tfidf.
+
+    The stored values are scaled where they are, so a float32 CSR input is changed in place, and an entry stored twice
+    would be transformed twice (main sums duplicates first). muon multiplies by
+    diagonal matrices instead, which copies the matrix twice; on the GPU that is a cuSPARSE SpGEMM, which failed with
+    CUSPARSE_STATUS_INSUFFICIENT_RESOURCES at 1.35e9 non-zeros.
+    """
     if gpu:
         import cupy as xp
-        import cupyx.scipy.sparse as sparse
     else:
         import numpy as xp
-        import scipy.sparse as sparse
-    counts = counts.tocsr().astype(xp.float32)
+    counts = counts.tocsr()
+    if counts.dtype != xp.float32:
+        counts = counts.astype(xp.float32)
     n_cells = counts.shape[0]
     cell_totals = xp.asarray(counts.sum(axis=1)).ravel()
     peak_totals = xp.asarray(counts.sum(axis=0)).ravel()
     inv_cell = xp.where(cell_totals > 0, 1.0 / xp.maximum(cell_totals, 1), 0).astype(xp.float32)
-    tf = (sparse.diags(inv_cell) @ counts).tocsr()
-    if scale_factor not in (None, 0, 1):
-        tf.data *= xp.float32(scale_factor)
-    tf.data = xp.log1p(tf.data)
     idf = xp.log1p(xp.where(peak_totals > 0, n_cells / xp.maximum(peak_totals, 1), 0)).astype(xp.float32)
-    result = (tf @ sparse.diags(idf)).tocsr()
-    result.eliminate_zeros()
-    return result
+    scale = xp.float32(scale_factor if scale_factor not in (None, 0) else 1)
+    data = counts.data
+    if gpu:
+        gpu_tfidf_kernel()(counts.indptr, counts.indices, inv_cell, idf, scale, n_cells, data)
+    else:
+        data *= xp.repeat(inv_cell, xp.diff(counts.indptr))
+        if scale != 1:
+            data *= scale
+        xp.log1p(data, out=data)
+        data *= idf[counts.indices]
+    if not bool(xp.all(data)):
+        counts.eliminate_zeros()  # only when needed: cupyx copies the matrix to do it
+    return counts
+
+
+def gpu_tfidf_kernel():
+    """CUDA kernel computing, in place, the TF-IDF of each stored value of a CSR matrix: one thread per value."""
+    import cupy
+
+    return cupy.ElementwiseKernel(
+        "raw I indptr, raw I indices, raw T inv_cell, raw T idf, T scale, int64 n_rows",
+        "T data",
+        """
+        long long lo = 0, hi = n_rows;  // binary search of the value's row: indptr[lo] <= i < indptr[lo + 1]
+        while (hi - lo > 1) {
+            long long mid = (lo + hi) / 2;
+            if (indptr[mid] <= i) lo = mid; else hi = mid;
+        }
+        data = log1pf(data * inv_cell[lo] * scale) * idf[indices[i]];
+        """,
+        "lsi_tfidf",
+    )
 
 
 def parallel_operator(matrix):
@@ -149,6 +180,7 @@ def main(argv=None):
         if hasattr(store, "close"):
             store.close()
     counts = sp.csr_matrix(counts) if not sp.issparse(counts) or counts.format != "csr" else counts
+    counts.sum_duplicates()  # tfidf scales stored values, so each entry must be stored once
     log.info("%d cells x %d peaks, %d non-zeros", counts.shape[0], counts.shape[1], counts.nnz)
 
     n_extra = int(args.drop_first)
@@ -166,7 +198,7 @@ def main(argv=None):
         import cupyx.scipy.sparse as cpsp
         from cupyx.scipy.sparse.linalg import svds
 
-        matrix = tfidf(cpsp.csr_matrix(counts.astype(np.float32)), args.scale_factor, gpu=True)
+        matrix = tfidf(cpsp.csr_matrix(counts.astype(np.float32, copy=False)), args.scale_factor, gpu=True)
         del counts
         svd_start = time.time()
         xp.random.seed(args.seed)  # cupyx's svds draws its start vector from cupy.random
