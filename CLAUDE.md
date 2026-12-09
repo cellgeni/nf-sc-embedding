@@ -124,6 +124,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **Cells without counts in the selected peaks:** snapATAC2 gives each an eigenvalue-1 component of its own (6 of the
   27 kept on REQ-85978's pooled object) and puts it far from every other cell. The GPU port embeds them at the
   origin: clamping their degree to eps, as it first did, made float32 Lanczos return NaN and the embedding empty.
+  Those 6 components held 92% of snapATAC2's embedding's variance and none of its batch signal, so scib's PCR
+  comparison, which weights by variance, gave it 0.57 against LSI; without them it scores 0, as the GPU port does.
+  Every other component agrees between the two (same eigenvalue, same batch R²).
 - **CPU LSI is ARPACK-bound:** on REQ-85978's pooled ATAC object (115,503 × 2.3M, 1.35e9 non-zeros) svds needed
   about 650 iterations. That took 2 h with SciPy's single-threaded products and 36–49 min with the numba ones (8 CPUs,
   depending on the node); cupyx's svds on an L40S took 76 s for the same embedding.
