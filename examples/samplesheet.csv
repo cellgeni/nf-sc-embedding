@@ -1,0 +1,8 @@
+id,dataset,rna,atac,metadata,split_by
+S1,,/data/S1/gex.h5ad,/data/S1/atac.h5ad,/data/S1/cells.csv,
+S2,,/data/S2/filtered_feature_bc_matrix.h5,/data/S2/filtered_feature_bc_matrix.h5,,
+S3,,/data/S3/filtered_feature_bc_matrix,,,
+S1,atlas,/data/S1/gex.h5ad,/data/S1/atac.h5ad,/data/S1/cells.csv,
+S2,atlas,/data/S2/filtered_feature_bc_matrix.h5,/data/S2/filtered_feature_bc_matrix.h5,,
+S3,atlas,/data/S3/filtered_feature_bc_matrix,,,
+pbmc,,/data/pbmc/all_donors.h5ad,,,donor
