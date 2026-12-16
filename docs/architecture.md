@@ -61,7 +61,6 @@ The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, s
 - **`split_by`** is optional and names an obs column. The row's object is cut into one dataset per value of that
   column, named `<dataset>.<value>`, with `adata split`. This is how one large multi-sample `.h5ad` is processed per
   sample.
-- **A bare `.h5ad`** given as `--input` counts as a one-row samplesheet.
 
 | Goal | Samplesheet |
 |---|---|

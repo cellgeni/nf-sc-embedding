@@ -18,7 +18,6 @@ include { Assembled; Plots; Scores; ScoreTable; Umap } from './workflows/types'
 params {
     // Input
     input: Path
-    input_modality: String = 'rna'
     cell_metadata: Path?
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
@@ -341,7 +340,7 @@ output {
 // SAMPLESHEET
 
 // Samplesheet rows as maps, in the property order of assets/schema_input.json (samplesheetToList returns that
-// order, with empty cells as []). A bare .h5ad or .zarr as --input is a one-row samplesheet.
+// order, with empty cells as []).
 //
 //   samplesheet.csv -> [[id, dataset, rna, atac, metadata, split_by], ...]     an empty dataset takes the id
 //
@@ -349,15 +348,8 @@ output {
 //        S1,atlas,S1_rna,,,        -> [S1,   atlas, S1_rna,   null,    null, null ]
 //        S2,atlas,S2_rna,,,        -> [S2,   atlas, S2_rna,   null,    null, null ]
 //        pbmc,,pbmc_rna,,,donor    -> [pbmc, pbmc,  pbmc_rna, null,    null, donor]
-//        --input data.h5ad         -> [data, data,  data.h5ad, null,   null, null ]     with --input_modality rna
 def sampleRows() -> List<Map> {
-    def input = params.input
-    if (input.name.endsWith('.h5ad') || input.name.endsWith('.zarr')) {
-        def id = input.name.replaceAll(/\.(h5ad|zarr)$/, '')
-        return [[id: id, dataset: id, rna: params.input_modality == 'rna' ? input : null,
-                 atac: params.input_modality == 'atac' ? input : null, metadata: null, split_by: null]]
-    }
-    def rows = samplesheetToList(input, "${projectDir}/assets/schema_input.json").collect { row ->
+    def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json").collect { row ->
         def r = row as List
         [id: r[0], dataset: r[1] ?: r[0], rna: r[2] ?: null, atac: r[3] ?: null, metadata: r[4] ?: null,
          split_by: r[5] ?: null]
@@ -536,6 +528,13 @@ def helpBefore() -> String {
 
     Rows with the same `dataset` are pooled into one dataset; without one, a sample is a dataset of its own. rna and
     atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder. split_by cuts a one-row dataset into one
-    dataset per value of an obs column. A bare .h5ad as --input is a one-row samplesheet (--input_modality).
+    dataset per value of an obs column.
+
+    == runs sheet (YAML or JSON) ==
+    - route: rna:pca
+      pca_n_comps: [30, 50]
+    - route: atac:lsi
+
+    Each entry runs a route on every dataset of its modality; a list value is a grid axis. See docs/usage.md.
     '''.stripIndent()
 }

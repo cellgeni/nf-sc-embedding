@@ -15,16 +15,10 @@
           "type": "string",
           "format": "path",
           "exists": true,
-          "pattern": "^\\S+\\.(csv|tsv|ya?ml|json|h5ad|zarr)/?$",
-          "description": "Samplesheet (id, dataset, rna, atac, metadata, split_by), or one .h5ad/.zarr object.",
-          "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. rna and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column. A bare .h5ad or .zarr is a one-row samplesheet whose modality is --input_modality.",
+          "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
+          "description": "Samplesheet: id, dataset, rna, atac, metadata, split_by.",
+          "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. rna and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. metadata is a CSV of cell annotations with a barcode column. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column.",
           "fa_icon": "fas fa-file-csv"
-        },
-        "input_modality": {
-          "type": "string",
-          "default": "rna",
-          "enum": ["rna", "atac"],
-          "description": "Modality of a bare .h5ad/.zarr given as --input."
         },
         "outdir": {
           "type": "string",

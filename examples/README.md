@@ -58,7 +58,6 @@ file: the pipeline cuts the object by its values, and embeds each part rather th
 - **Paths must exist and have no spaces.** Relative paths are read from the directory you launch Nextflow in.
 - **Pooled samples need distinct cell names.** If samples share barcodes, add `--barcode_delimiter _` to rename
   them `<barcode>_<id>`.
-- **A single object** needs no samplesheet: `--input data.h5ad --input_modality rna`.
 
 ## Runs sheet
 

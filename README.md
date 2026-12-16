@@ -42,7 +42,6 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
   own. A sample may appear in several datasets: the example computes S1 and S2 on their own and pooled as `atlas`.
 - **`metadata`** is an optional per-sample CSV with a `barcode` column; `--cell_metadata` gives one for all samples.
 - **`split_by`** cuts a one-row dataset into one dataset per value of an obs column.
-- **A bare object:** `--input data.h5ad` is a one-row samplesheet (`--input_modality rna|atac`).
 - **Examples of every input file** (samplesheet, runs sheet, cell metadata), explained: [examples/](examples/README.md).
 
 ## Choosing runs
@@ -70,9 +69,8 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 
 | Parameter | Default | |
 |---|---|---|
-| `--input` | | Samplesheet or one `.h5ad`/`.zarr` |
-| `--rna_routes`, `--atac_routes` | `pca`, `lsi` | Routes for every dataset of the modality |
-| `--runs` | | Runs sheet with grids (replaces the two above) |
+| `--input` | | Samplesheet |
+| `--runs` | | Runs sheet: routes, with grids |
 | `--batch_key` | `sample` | Batch column; pooling fills it with the samplesheet ids unless every object has it |
 | `--label_key` | | Cell labels for scib and plots |
 | `--barcode_delimiter` | | Make barcodes unique per sample (`<barcode><delimiter><id>`) before pooling |

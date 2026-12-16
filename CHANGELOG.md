@@ -11,7 +11,6 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Datasets:** samplesheet with `id, dataset, rna, atac, metadata, split_by`.
   - Rows that share `dataset` are pooled (adata-cli concat), and a sample may be in several datasets.
   - `split_by` cuts one object into one dataset per value of an obs column.
-  - A bare `.h5ad`/`.zarr` is accepted as `--input`.
   - `examples/` holds an example of every input file (samplesheet, runs sheet, cell metadata), explained in its
     README.
 - **Ingest:** once per sample. 10x `.h5`/mtx inputs are converted, cell metadata attached and barcodes made unique
