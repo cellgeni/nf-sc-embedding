@@ -20,7 +20,7 @@ SNAPATAC2_SPECTRAL(channel.of(record(id: …, meta: …, adata: …, selected: �
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `adata` | file | ATAC object. |
-| `selected` | file | Optional feature mask from snapatac2/selectfeatures, matched by name. |
+| `selected` | file | Feature mask from snapatac2/selectfeatures (var['selected']), matched by name. |
 | `snapatac2_spectral_args` | string | Optional per-item options (--counts-key, --n-comps, --distance-metric, --no-weighted-by-sd, --sample-size, --seed); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 

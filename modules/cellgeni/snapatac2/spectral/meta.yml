@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/spectral
-version: 1.1.0
+version: 2.0.0
 kind: Process
 description: >
   Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'],
@@ -44,7 +44,7 @@ input:
       pattern: "*.{h5ad,zarr}"
     - name: selected
       type: file
-      description: Optional feature mask from snapatac2/selectfeatures, matched by name.
+      description: Feature mask from snapatac2/selectfeatures (var['selected']), matched by name.
       pattern: "*.h5ad"
     - name: snapatac2_spectral_args
       type: string

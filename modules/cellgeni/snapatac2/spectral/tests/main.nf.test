@@ -47,7 +47,7 @@ nextflow_process {
             process {
                 """
                 input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
-                                  selected: null, snapatac2_spectral_args: null, output_prefix: null)
+                                  selected: file("${projectDir}/tests/data/atac.h5ad"), snapatac2_spectral_args: null, output_prefix: null)
                 """
             }
         }
