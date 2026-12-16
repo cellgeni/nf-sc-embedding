@@ -51,6 +51,39 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
 
+## Design rules
+
+Agreed at the end of the 2026 pipeline review; new code follows them, and code that breaks one is a bug.
+
+- **Routes are principles, not tools.** A route chains method-level steps (feature selection, TF-IDF + SVD, spectral
+  embedding, PCA), so the tool behind a step can change without renaming the route or the step. Routes that share a
+  step share its task.
+- **Records carry what later steps need.** A step never joins pipeline information back in when the record could
+  have carried it. A join only puts a module's output back on its input record.
+- **The data path uses channel operators.** Anything derived from the samplesheet is computed with operators
+  (`groupBy`, `join`, `flatMap`, `filter`), not as a Groovy value before the run. Groovy functions are for planning
+  from the runs sheet, cross-row validation, and small pure helpers.
+- **`main.nf` is includable:** nf-metacells and other pipelines build on it. Its `params` block is the input and its
+  `output` block the output, and every output has a named record type. Help, `validateParameters()` and the params
+  summary run only at launch (`moduleDir == projectDir`).
+- **One alias per case, with fixed arguments.** No helper inspects an input to build a tool's arguments.
+- **Existing tools first:** adata-cli or the method's own library before a custom script. When a tool lacks a
+  feature, keep the script, ask upstream, and switch once the feature ships.
+- **No silent mismatches.** The samplesheet and the runs sheet must agree; the pipeline fails early and says why.
+- **One way to say each thing.** No parameter repeats what a samplesheet column or the runs sheet expresses, and no
+  flag is carried around for one decision. Samplesheet columns say how files become datasets; params name obs
+  columns that mean the same thing in every dataset.
+- **Visible choices are agreed first.** Defaults, figure style and output names are proposed to the user and agreed,
+  never settled inside a module. Seeds default to 4.
+- **Compute once.** A shared task (a selection step, a UMAP, a score) runs once and fans out to its runs.
+- **Comments:**
+  - no column-header lines;
+  - a `take` is commented inline;
+  - a record's fields are documented once, in `workflows/types.nf`;
+  - a channel comment gives its type, its count on the running example and one example id.
+- **Ids:** sample, dataset and run names never contain `.`; the pipeline joins an id's parts with `.` (a split
+  dataset is `<dataset>.<value>`), so ids never collide and split unambiguously. RNA features are named by gene id.
+
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
@@ -60,6 +93,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   - `<tool>_args: String?` and `output_prefix: String?` fields, resolved in an `ext [prefix:, args:]` block placed
     before `input:` (after it, the linter reads it as a stage directive);
   - `ext.args` is left to users and replaces the record's arguments.
+  - `meta` holds only what the task depends on (`engine`, `nnz`), else `null`. Other fields are joined back by
+    `id` after the call, because `meta` is part of the task hash: anything carried in it reruns the task on
+    `-resume` when it changes ([docs/architecture.md](docs/architecture.md), "Records").
 - **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
   `conf/modules.config` holds only resources.
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
