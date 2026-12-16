@@ -1,14 +1,16 @@
 nextflow.enable.types = true
 
 /*
- * Attach cell metadata to an AnnData store's obs and/or make its barcodes unique per sample, with adata-cli and
- * duckdb. Options in adata_attachobs_args (per item) or ext.args (users): --barcode-column, --join inner|left,
- * --delimiter, --sample-column, --allow-dtype-change. Output format: ext.extension, h5ad (default) or zarr.
+ * Attach a cell-metadata CSV to an AnnData store's obs with adata-cli. The CSV's `barcode` column is matched to the
+ * cell names, or to an obs column (--on), and cells without a row are dropped from the whole store. With a
+ * `sample_id` column, only the rows of sample_id (default: id) are used, picked with duckdb. A column obs already has
+ * is attached as <column>_metadata. Options in adata_attachobs_args (per item) or ext.args (users): --on COLUMN,
+ * --how inner|left. Output format: ext.extension, h5ad (default) or zarr.
  */
 process ADATA_ATTACHOBS {
     tag id
     label 'process_single'
-    container 'quay.io/cellgeni/adata-cli:0.17.11'
+    container 'quay.io/cellgeni/adata-cli:0.18.1'
 
     ext [
         prefix: { output_prefix ?: id },
@@ -16,8 +18,8 @@ process ADATA_ATTACHOBS {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, metadata: Path?, sample_id: String?,
-           adata_attachobs_args: String?, output_prefix: String?)
+    record(id: String, meta: Record?, adata: Path, metadata: Path, sample_id: String?, adata_attachobs_args: String?,
+           output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
@@ -33,9 +35,9 @@ process ADATA_ATTACHOBS {
     """
     adata_attachobs.sh \\
         --adata ${adata} \\
+        --metadata ${metadata} \\
         --output ${task.ext.prefix}.${task.ext.extension ?: 'h5ad'} \\
         --sample-id ${sample_id ?: id} \\
-        ${metadata ? "--metadata ${metadata}" : ''} \\
         ${task.ext.args}
     """
 

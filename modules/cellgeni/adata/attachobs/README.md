@@ -1,6 +1,6 @@
 # cellgeni/adata/attachobs
 
-Attaches cell metadata to an AnnData store's obs and/or makes its barcodes unique per sample, with adata-cli and duckdb.
+Attaches a cell-metadata CSV to an AnnData store's obs with adata-cli, matching its barcode column to the cell names or an obs column and dropping cells without a row; a shared CSV's rows are picked by sample_id with duckdb.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
@@ -20,9 +20,9 @@ ADATA_ATTACHOBS(channel.of(record(id: …, meta: …, adata: …, metadata: …,
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `adata` | file | AnnData store. |
-| `metadata` | file | Optional metadata CSV with a barcode column. |
-| `sample_id` | string | Sample id for barcode suffixes and per-sample metadata rows (default id). |
-| `adata_attachobs_args` | string | Optional per-item options (--barcode-column, --join, --delimiter, --sample-column, --allow-dtype-change); ext.args, set by users, replaces them. |
+| `metadata` | file | Metadata CSV: a barcode column, an optional sample_id column, and annotations. |
+| `sample_id` | string | Sample whose rows of a CSV with a sample_id column are used (default id). |
+| `adata_attachobs_args` | string | Optional per-item options (--on COLUMN: the obs column matched to the barcodes, default the cell names; --how inner|left); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 
 ## Output

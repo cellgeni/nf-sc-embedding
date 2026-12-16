@@ -7,13 +7,13 @@ nextflow_process {
     tag "modules"
     tag "adata/attachobs"
 
-    test("metadata and per-sample barcode suffix") {
+    test("one sample's rows of a several-sample metadata table") {
         when {
             process {
                 """
                 input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   metadata: file("${projectDir}/tests/data/metadata.csv", checkIfExists: true), sample_id: 'S1',
-                                  adata_attachobs_args: '--delimiter _ --sample-column sample', output_prefix: null)
+                                  adata_attachobs_args: null, output_prefix: null)
                 """
             }
         }
@@ -27,13 +27,30 @@ nextflow_process {
         }
     }
 
+    test("a sample with no rows fails") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S9.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  metadata: file("${projectDir}/tests/data/metadata.csv", checkIfExists: true), sample_id: 'S9',
+                                  adata_attachobs_args: '--how left', output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains("no metadata rows with sample_id 'S9'") } || process.stderr.any { line -> line.contains("no metadata rows with sample_id 'S9'") }
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {
             process {
                 """
                 input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                  metadata: null, sample_id: null, adata_attachobs_args: null, output_prefix: null)
+                                  metadata: file("${projectDir}/tests/data/metadata.csv", checkIfExists: true), sample_id: null,
+                                  adata_attachobs_args: null, output_prefix: null)
                 """
             }
         }
