@@ -88,7 +88,7 @@ workflow SC_EMBEDDING {
     //   plot               Boolean   true           UMAPs and figures
     //   plot_color_by      String?   null           the obs columns to colour by; null: batch and label
     //   plot_args          String    "--dpi 150 --counts-key 'X'"
-    //   umap_args          String    '--n-neighbors 15 --min-dist 0.5 --seed 0'
+    //   umap_args          String    '--n-neighbors 15 --min-dist 0.5 --seed 4'
     //   umap_engine        String    'gpu'
     //   scib               Boolean   true           scib-metrics scores
     //   scib_args          String    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"

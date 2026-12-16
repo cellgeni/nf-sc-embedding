@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scibmetrics/benchmark
-version: 1.0.0
+version: 1.1.0
 kind: Process
 description: >
   scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name;

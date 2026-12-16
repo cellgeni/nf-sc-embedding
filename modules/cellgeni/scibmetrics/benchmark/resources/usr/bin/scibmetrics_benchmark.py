@@ -74,7 +74,7 @@ def main(argv=None):
     parser.add_argument("--batch-key", required=True)
     parser.add_argument("--label-key", required=True)
     parser.add_argument("--fraction", type=float, default=1.0, help="fraction of cells to score (stratified)")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--neighbors", choices=["pynndescent", "jax"], default="pynndescent",
                         help="kNN backend: pynndescent (CPU) or jax_approx_min_k (on the metrics' device)")
     parser.add_argument("--n-jobs", type=int, default=1)

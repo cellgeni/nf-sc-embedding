@@ -122,7 +122,7 @@
           "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"],
           "description": "Highly variable gene flavour (seurat_v3 flavours rank genes on counts)."
         },
-        "hvg_n_top_genes": { "type": "integer", "default": 2000, "minimum": 2, "description": "Number of highly variable genes." },
+        "hvg_n_top_genes": { "type": "integer", "default": 5000, "minimum": 2, "description": "Number of highly variable genes." },
         "hvg_batch_key": { "type": "string", "description": "obs column: select genes within each batch, then merge." },
         "pca_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Principal components (capped by the data)." },
         "pca_scale": { "type": "boolean", "description": "Scale genes to unit variance (clipped at 10) before PCA." }
@@ -139,11 +139,11 @@
         "select_n_features": { "type": "integer", "default": 500000, "minimum": 2, "description": "Features snapATAC2 selects for the spectral embedding." },
         "select_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible features left out." },
         "select_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible features left out." },
-        "spectral_n_comps": { "type": "integer", "default": 30, "minimum": 1, "description": "Spectral components." },
+        "spectral_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Spectral components." },
         "spectral_distance_metric": { "type": "string", "default": "cosine", "enum": ["cosine", "jaccard"], "description": "Similarity of the spectral embedding (the GPU path computes cosine only)." },
         "spectral_sample_size": { "type": "number", "description": "Nystrom landmark cells: a count, or a fraction <= 1 (CPU only)." },
         "spectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots." },
-        "seed": { "type": "integer", "default": 0, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
+        "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
       }
     },
     "figure_options": {

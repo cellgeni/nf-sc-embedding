@@ -29,7 +29,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails.
 - **Runs:**
   - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters;
-    filters;
+  - defaults: 5,000 highly variable genes, 50 components for PCA, LSI and spectral, and seed 4;
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
 - **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.

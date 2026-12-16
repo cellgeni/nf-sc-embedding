@@ -119,7 +119,7 @@ workflow EMBED_RNA {
     //     field     type    from                       example
     //     id        String  taskId(r, 'pca')           'atlas.rna.pca-02'
     //     upstream  String  taskId(r, 'preprocess')    'atlas.rna.preprocess-01': the object PCA reads
-    //     args      String  pcaArgs(r.params)          '--n-comps 30 --seed 0'
+    //     args      String  pcaArgs(r.params)          '--n-comps 30 --seed 4'
     //     engine    String  r.params['pca_engine']     'cpu'
     //   unique  runs that share a task give identical records: keep one (pca and pca_grid-02 both give
     //           atlas.rna.pca-01)
@@ -137,7 +137,7 @@ workflow EMBED_RNA {
     //     id               String   t.id                        'atlas.rna.pca-02'
     //     meta             Record?  record(engine: t.engine)
     //     adata            Path     t.prepared                  atlas.rna.preprocess-01.preprocess.h5ad
-    //     scanpy_pca_args  String?  t.args                      '--n-comps 30 --seed 0'
+    //     scanpy_pca_args  String?  t.args                      '--n-comps 30 --seed 4'
     //     output_prefix    String?  t.id
     // pca (SCANPY_PCA output): one per PCA task
     //   field      type     example

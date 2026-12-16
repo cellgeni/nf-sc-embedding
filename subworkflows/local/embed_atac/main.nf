@@ -88,7 +88,7 @@ workflow EMBED_ATAC {
     //     field    type    from                     example
     //     id       String  taskId(r, 'lsi')         'atlas.atac.lsi'
     //     dataset  String  r.dataset                'atlas.atac'
-    //     args     String  lsiArgs(r.params)        "--counts-key 'X' --scale-factor 10000.0 --n-comps 50 --seed 0"
+    //     args     String  lsiArgs(r.params)        "--counts-key 'X' --scale-factor 10000.0 --n-comps 50 --seed 4"
     //     engine   String  r.params['lsi_engine']   'gpu'
     //   unique  runs that share a task give identical records: keep one (none share here)
     lsi_tasks = runs.filter { r -> 'lsi' in r.steps }
@@ -164,7 +164,7 @@ workflow EMBED_ATAC {
     //     dataset   String  r.dataset                      'atlas.atac'
     //     upstream  String  taskId(r, 'selectfeatures')    'atlas.atac.selectfeatures': the mask spectral reads
     //     args      String  spectralArgs(r.params)         "--counts-key 'X' --n-comps 20 --distance-metric cosine
-    //                                                      --seed 0"
+    //                                                      --seed 4"
     //     engine    String  r.params['spectral_engine']    'gpu'
     //   unique  runs that share a task give identical records: keep one (none share here)
     spectral_tasks = runs.filter { r -> 'spectral' in r.steps }

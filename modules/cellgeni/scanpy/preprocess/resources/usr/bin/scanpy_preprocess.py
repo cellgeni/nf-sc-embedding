@@ -87,7 +87,7 @@ def main(argv=None):
     parser.add_argument("--counts-key", default="X", help="element with the counts: X, layers/<name> or raw/X")
     parser.add_argument("--target-sum", type=float, help="total per cell after normalisation (default: median)")
     parser.add_argument("--flavor", default="seurat", choices=["seurat", "cell_ranger", *COUNT_FLAVORS])
-    parser.add_argument("--n-top-genes", type=int, default=2000)
+    parser.add_argument("--n-top-genes", type=int, default=5000)
     parser.add_argument("--batch-key", help="obs column: select genes within each batch, then merge")
     parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)

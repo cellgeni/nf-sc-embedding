@@ -65,7 +65,7 @@ workflow VISUALISE {
     //   n_runs   Integer  5
     sizes: Channel<RunCount>
     // Values, the same for every item:
-    //   umap_args    String   '--n-neighbors 15 --min-dist 0.5 --seed 0' (--umap_n_neighbors, --umap_min_dist, --seed)
+    //   umap_args    String   '--n-neighbors 15 --min-dist 0.5 --seed 4' (--umap_n_neighbors, --umap_min_dist, --seed)
     //   umap_engine  String   'gpu': cpu or gpu, resolved from --umap_engine or --engine (auto picks gpu)
     //   plot_color_by  String?  null: --plot_color_by, comma-separated obs columns or genes that replace the default
     //                           colours
@@ -100,7 +100,7 @@ workflow VISUALISE {
     //     meta              Record?  record(engine: umap_engine)  [engine: gpu]: what the task depends on (hashed)
     //     embedding         Path     t.embedding                  atlas.rna.pca-02.pca.h5ad
     //     embedding_key     String?  t.key                        'X_pca': the obsm entry to read
-    //     scanpy_umap_args  String?  umap_args                    '--n-neighbors 15 --min-dist 0.5 --seed 0'
+    //     scanpy_umap_args  String?  umap_args                    '--n-neighbors 15 --min-dist 0.5 --seed 4'
     //     output_prefix     String?  t.id                         names the output files
     // umaps (SCANPY_UMAP output): one per UMAP task
     //   field    type     example

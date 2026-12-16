@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/umap
-version: 1.0.0
+version: 1.1.0
 kind: Process
 description: >
   UMAP of an embedding (kNN graph on it, then UMAP) into a slim object with obsm['X_umap']; reads the embedding only.

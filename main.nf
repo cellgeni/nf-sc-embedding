@@ -41,7 +41,7 @@ params {
     // RNA: normalisation, highly variable genes, PCA
     normalize_target_sum: Float = 10000.0
     hvg_flavor: String = 'seurat'
-    hvg_n_top_genes: Integer = 2000
+    hvg_n_top_genes: Integer = 5000
     hvg_batch_key: String?
     pca_n_comps: Integer = 50
     pca_scale: Boolean = false
@@ -53,11 +53,11 @@ params {
     select_n_features: Integer = 500000
     select_filter_lower_quantile: Float = 0.005
     select_filter_upper_quantile: Float = 0.005
-    spectral_n_comps: Integer = 30
+    spectral_n_comps: Integer = 50
     spectral_distance_metric: String = 'cosine'
     spectral_sample_size: Float?
     spectral_weighted_by_sd: Boolean = true
-    seed: Integer = 0
+    seed: Integer = 4
 
     // Figures
     plot: Boolean = true
@@ -140,7 +140,7 @@ workflow {
     //   attach_args  ''                                ADATA_ATTACHOBS: only the options that are set
     //                                (--barcode_delimiter _ gives "--delimiter '_' --sample-column 'sample'")
     //   concat_args  '--join outer'                    ADATA_CONCAT
-    //   umap_args    '--n-neighbors 15 --min-dist 0.5 --seed 0'   SCANPY_UMAP
+    //   umap_args    '--n-neighbors 15 --min-dist 0.5 --seed 4'   SCANPY_UMAP
     //   plot_args    "--dpi 150 --counts-key 'X'"      SCANPY_PLOTEMBEDDING
     //   scib_args    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def attach_args = [

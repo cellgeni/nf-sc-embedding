@@ -50,7 +50,7 @@ def main(argv=None):
     parser.add_argument("--n-neighbors", type=int, default=15)
     parser.add_argument("--metric", default="euclidean")
     parser.add_argument("--min-dist", type=float, default=0.5)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

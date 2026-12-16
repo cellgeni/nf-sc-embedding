@@ -157,7 +157,7 @@ def main(argv=None):
     parser.add_argument("--n-comps", type=int, default=50)
     parser.add_argument("--no-scale-embeddings", action="store_true", help="keep the raw left singular vectors")
     parser.add_argument("--drop-first", action="store_true", help="drop the first component")
-    parser.add_argument("--seed", type=int, default=0, help="seed of ARPACK's start vector")
+    parser.add_argument("--seed", type=int, default=4, help="seed of ARPACK's start vector")
     parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

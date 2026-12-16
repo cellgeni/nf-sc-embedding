@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/atac/lsi
-version: 1.0.0
+version: 1.1.0
 kind: Process
 description: >
   LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding (cell names,

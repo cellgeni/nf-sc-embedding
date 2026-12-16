@@ -52,7 +52,7 @@ def main(argv=None):
     parser.add_argument("--svd-solver", help="solver name as scanpy/rapids-singlecell know it (default: theirs)")
     parser.add_argument("--scale", action="store_true", help="scale each gene to unit variance first")
     parser.add_argument("--scale-max-value", type=float, help="clip scaled values (with --scale)")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
