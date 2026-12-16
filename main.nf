@@ -24,7 +24,7 @@ params {
     rna_counts_key: String = 'X'
     atac_counts_key: String = 'X'
     batch_key: String = 'sample'
-    label_key: String?
+    label_key: String = 'celltype'
 
     // Runs
     rna_routes: String = 'pca'
@@ -92,12 +92,9 @@ workflow {
         ))
     }
 
-    // Check the parameters against nextflow_schema.json, then the one rule the schema does not express
+    // Check the parameters against nextflow_schema.json
     validateParameters()
     log.info(paramsSummaryLog())
-    if (params.scib && !params.label_key) {
-        error('--scib needs --label_key: the obs column with the cell labels that bio-conservation metrics compare')
-    }
 
     // Read the samplesheet, and group its rows into datasets (one per dataset name and modality). Values on the
     // running example (examples/samplesheet.csv with examples/runs.yml; pbmc has two donors, D1 and D2):
@@ -141,13 +138,13 @@ workflow {
         )
     }
 
-    // Tool arguments, from the parameters. Values on the running example, run with --scib --label_key celltype:
+    // Tool arguments, from the parameters. Values on the running example, run with --scib:
     //   attach_args  ''                                ADATA_ATTACHOBS: only the options that are set
     //                                (--barcode_delimiter _ gives "--delimiter '_' --sample-column 'sample'")
     //   concat_args  '--join outer'                    ADATA_CONCAT
     //   umap_args    '--n-neighbors 15 --min-dist 0.5 --seed 0'   SCANPY_UMAP
     //   plot_args    "--dpi 150 --counts-key 'X'"      SCANPY_PLOTEMBEDDING
-    //   scib_args    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 0"   SCIBMETRICS_BENCHMARK
+    //   scib_args    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def attach_args = [
         params.barcode_delimiter
             ? "--delimiter '${params.barcode_delimiter}' --sample-column '${params.batch_key}'"

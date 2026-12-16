@@ -78,7 +78,7 @@ The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, s
   batch column.
   - A dataset with fewer than two batch values runs no integration routes (with a warning) and no scib.
   - Joint multiome routes combine modalities, not batches, so they run on any dataset.
-- **Other keys:** `--label_key` (for scib, and a default plot colour), `--rna_counts_key`, `--atac_counts_key`,
+- **Other keys:** `--label_key` (default `celltype`: for scib, and a default plot colour), `--rna_counts_key`, `--atac_counts_key`,
   and `--spatial_key` and `--slice_key` for ResolVI.
 
 ## Routes and runs
@@ -303,7 +303,7 @@ or gene can be used.
     `celltype`, `total_counts`, `pct_counts_mt`, doublet scores);
   - genes, for rna only. These are plotted as log-normalised expression, computed for just those genes from the
     counts object with PREPROCESS's normalisation.
-- **Default:** the batch key (when the dataset has two or more batches) and `--label_key` (when set). A given
+- **Default:** the batch key (when the dataset has two or more batches) and `--label_key`. A given
   `--plot_color_by` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
   then always plotted.
 - **Per run:** `plot_color_by` is a flat param, so a runs-sheet entry can set its own list.

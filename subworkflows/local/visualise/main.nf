@@ -70,13 +70,13 @@ workflow VISUALISE {
     //   plot_color_by  String?  null: --plot_color_by, comma-separated obs columns or genes that replace the default
     //                           colours
     //   batch_key    String   'sample': --batch_key
-    //   label_key    String?  'celltype': --label_key
+    //   label_key    String   'celltype': --label_key
     //   plot_args    String   "--dpi 150 --counts-key 'X'" (--plot_dpi, --rna_counts_key)
     umap_args: String
     umap_engine: String
     plot_color_by: String?
     batch_key: String
-    label_key: String?
+    label_key: String
     plot_args: String
 
     main:

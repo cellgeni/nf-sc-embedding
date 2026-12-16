@@ -69,6 +69,7 @@
         },
         "label_key": {
           "type": "string",
+          "default": "celltype",
           "description": "obs column holding cell labels: scib bio-conservation metrics and the default plot colour."
         }
       }
@@ -179,7 +180,7 @@
       "properties": {
         "scib": {
           "type": "boolean",
-          "description": "Score every run of datasets with two or more batches with scib-metrics (needs --label_key).",
+          "description": "Score every run of datasets with two or more batches with scib-metrics.",
           "help_text": "Each dataset's plain rna:pca (or atac:lsi) run is its unintegrated baseline for pcr_comparison; one with default parameters is added when the runs have none."
         },
         "scib_fraction": {

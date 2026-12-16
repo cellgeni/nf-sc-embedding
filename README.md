@@ -20,7 +20,7 @@ Outputs: [docs/output.md](docs/output.md).
 ```bash
 module load cellgen/nextflow/26.10.7
 nextflow run cellgeni/nf-sc-embedding -profile sanger \
-    --input samplesheet.csv --label_key celltype --outdir results
+    --input samplesheet.csv --runs runs.yml --outdir results
 ```
 
 `-profile sanger` submits to LSF, runs in Singularity with the shared image cache, and sends GPU tasks to the `gpu`
@@ -73,7 +73,7 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 | `--input` | | Samplesheet |
 | `--runs` | | Runs sheet: routes, with grids |
 | `--batch_key` | `sample` | Batch column; pooling fills it with the samplesheet ids unless every object has it |
-| `--label_key` | | Cell labels for scib and plots |
+| `--label_key` | `celltype` | Cell labels for scib and plots |
 | `--barcode_delimiter` | | Make barcodes unique per sample (`<barcode><delimiter><id>`) before pooling |
 | `--engine` | `auto` | `cpu`, `gpu` or `auto`; per tool `--preprocess_engine`, `--pca_engine`, `--lsi_engine`, `--spectral_engine`, `--umap_engine`, `--scib_engine` |
 | `--plot`, `--plot_color_by` | `true` | UMAP of every run, coloured by obs columns and genes (scanpy's `color`) |

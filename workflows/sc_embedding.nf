@@ -32,8 +32,8 @@ include { matchesAny } from './routes'
  *            ANNDATA_ASSEMBLE  --assemble: one object per dataset with every embedding and UMAP (Assembled)
  *   output   the channels of steps 2 to 5, which main.nf publishes
  *
- * Example values below: examples/samplesheet.csv with examples/runs.yml, run with --scib --label_key celltype
- * --assemble, where pbmc has two donors (D1, D2). On that example:
+ * Example values below: examples/samplesheet.csv with examples/runs.yml, run with --scib --assemble,
+ * where pbmc has two donors (D1, D2). On that example:
  *   samples 4 -> assays 6 -> datasets 9 -> runs 36 (32 RNA, 4 ATAC) -> embeddings 36
  *   -> umaps 36, plots 9, scores 7, tables 2, assembled 9
  *
@@ -84,21 +84,21 @@ workflow SC_EMBEDDING {
     //   attach_args        String    ''             ADATA_ATTACHOBS's arguments
     //   concat_args        String    '--join outer' ADATA_CONCAT's arguments
     //   batch_key          String    'sample'       the obs column with the batch (pooled datasets: the sample)
-    //   label_key          String?   'celltype'     the obs column with the cell labels
+    //   label_key          String    'celltype'     the obs column with the cell labels
     //   plot               Boolean   true           UMAPs and figures
     //   plot_color_by      String?   null           the obs columns to colour by; null: batch and label
     //   plot_args          String    "--dpi 150 --counts-key 'X'"
     //   umap_args          String    '--n-neighbors 15 --min-dist 0.5 --seed 0'
     //   umap_engine        String    'gpu'
     //   scib               Boolean   true           scib-metrics scores
-    //   scib_args          String    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 0"
+    //   scib_args          String    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"
     //   scib_engine        String    'gpu'
     //   assemble           Boolean   true           one object per dataset with every embedding
     barcode_delimiter: String?
     attach_args: String
     concat_args: String
     batch_key: String
-    label_key: String?
+    label_key: String
     plot: Boolean
     plot_color_by: String?
     plot_args: String

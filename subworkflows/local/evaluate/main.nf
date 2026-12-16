@@ -24,7 +24,7 @@ include { Dataset; Embedding; RunCount; Scores; ScoreTable } from '../../../work
  *   outputs  scores  one per scored run (Scores)
  *            tables  one per scored dataset (ScoreTable)
  *
- * Example values below: examples/samplesheet.csv with examples/runs.yml, run with --scib --label_key celltype. Only
+ * Example values below: examples/samplesheet.csv with examples/runs.yml, run with --scib. Only
  * atlas.rna (3 batches) and atlas.atac (2 batches) have two or more batches. On atlas.rna, 5 runs give 5 scoring
  * tasks, one per run (so pca and pca_grid-02, which share the PCA task pca-01, are scored separately), and one
  * table. The baseline of every RNA dataset is the run pca (baselines [rna: 'pca', atac: 'lsi']).
@@ -61,7 +61,7 @@ workflow EVALUATE {
     // Values, the same for every item:
     //   baselines       Map<String, String>  [rna: 'pca', atac: 'lsi']: modality -> the run whose embedding is the
     //                                        unintegrated baseline (main.nf, baselineNames)
-    //   benchmark_args  String               "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 0"
+    //   benchmark_args  String               "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"
     //                                        (--batch_key, --label_key, --scib_fraction, --seed)
     //   scib_engine     String               'gpu': cpu or gpu, resolved from --scib_engine or --engine (auto: gpu)
     baselines: Map<String, String>

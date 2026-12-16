@@ -104,14 +104,16 @@ colour with a panel per run.
 
 - **`--plot_color_by`** lists obs columns and genes, comma-separated, as scanpy's `color` argument. Genes are drawn as
   log-normalised expression.
-- **The default colours** are the batch column (when a dataset has two or more batches) and `--label_key`.
+- **The default colours** are the batch column (when a dataset has two or more batches) and `--label_key`
+  (default `celltype`).
 - **A key a dataset lacks** is skipped with a warning.
 - **Other scanpy options** (`--legend-loc`, `--size`, …) go through the plot module's `ext.args` in a config file;
   see "Tool arguments" below.
 
 ## scib-metrics
 
-`--scib` (with `--label_key`) scores every run of every dataset with two or more batches:
+`--scib` scores every run of every dataset with two or more batches, with the cell labels in `--label_key`
+(default `celltype`):
 - bio conservation: isolated labels, k-means NMI and ARI, silhouette label, cLISI;
 - batch correction: BRAS, iLISI, kBET, graph connectivity, PCR comparison.
 

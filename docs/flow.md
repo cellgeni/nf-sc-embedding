@@ -23,7 +23,7 @@ alongside; where it will live is still open.
 ## Running example
 
 [`examples/samplesheet.csv`](../examples/samplesheet.csv) with [`examples/runs.yml`](../examples/runs.yml), plus
-`--scib --label_key celltype --assemble` so that every step runs. The pbmc object is taken to hold two donors, D1
+`--scib --assemble` so that every step runs. The pbmc object is taken to hold two donors, D1
 and D2.
 
 | Dataset | Samples | Made by | Batches | Runs |
