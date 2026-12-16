@@ -137,6 +137,14 @@ def test_plot_file_names_are_safe():
     assert plots.safe("pca-01") == "pca-01"
 
 
+def test_plot_genes_found_by_id_or_symbol():
+    var_names = pd.Index(["ENSG01", "ENSG02", "ENSG03"])
+    symbols = pd.Index(["CD3E", "MS4A1", "MS4A1"])
+    found = plots.gene_positions(["ENSG03", "CD3E", "MS4A1", "NOPE"], var_names, symbols)
+    assert found == {"ENSG03": 2, "CD3E": 0, "MS4A1": 1}
+    assert plots.gene_positions(["CD3E"], var_names, None) == {}
+
+
 @pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
 def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
     spectral = load("modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py", "spectral")

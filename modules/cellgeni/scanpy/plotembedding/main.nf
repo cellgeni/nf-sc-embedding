@@ -2,7 +2,8 @@ nextflow.enable.types = true
 
 /*
  * UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's `color` argument: one PNG per
- * run and colour, and one comparison per colour with a panel per run. `umaps` and `names` are in the same order.
+ * run and colour, and one comparison per colour with a panel per run. A gene is named by its var name (gene id) or by
+ * var['gene_symbols']. `umaps` and `names` are in the same order.
  * Options in scanpy_plotembedding_args (per item) or ext.args (users): --color (comma-separated), --counts-key
  * (gene colours), --dpi (default 150), --point-size, --ncols, --max-panels.
  */

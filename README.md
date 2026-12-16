@@ -75,7 +75,7 @@ The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 | `--label_key` | `celltype` | Cell labels for scib and plots |
 | `--barcode_delimiter` | | Make barcodes unique per sample (`<barcode><delimiter><id>`) before pooling |
 | `--engine` | `auto` | `cpu`, `gpu` or `auto`; per tool `--preprocess_engine`, `--pca_engine`, `--lsi_engine`, `--spectral_engine`, `--umap_engine`, `--scib_engine` |
-| `--plot`, `--plot_color_by` | `true` | UMAP of every run, coloured by obs columns and genes (scanpy's `color`) |
+| `--plot`, `--plot_color_by` | `true` | UMAP of every run, coloured by obs columns and genes, by id or symbol (scanpy's `color`) |
 | `--scib`, `--scib_fraction` | `false`, `1.0` | scib-metrics for datasets with two or more batches |
 | `--assemble` | `false` | One object per dataset with every run's embedding and UMAP |
 

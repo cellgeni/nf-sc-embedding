@@ -2,9 +2,10 @@
 """UMAP figures of one dataset's runs, coloured with scanpy's `color` argument.
 
 Inputs: the dataset object (for obs columns and genes), one slim UMAP object per run (--umaps) and the runs' names
-(--names, same order). --color is a comma-separated list of obs columns and/or genes (var names); genes are plotted
-as log-normalised expression, computed for just those genes from --counts-key. A key the dataset lacks is skipped
-with a warning. Without any colour, one uncoloured figure per run is drawn.
+(--names, same order). --color is a comma-separated list of obs columns and/or genes, given by var name (a gene id)
+or by var["gene_symbols"]; genes are plotted as log-normalised expression, computed for just those genes from
+--counts-key. A key the dataset lacks is skipped with a warning. Without any colour, one uncoloured figure per run is
+drawn.
 
 Writes plots/<run>.<colour>.png for every run and colour, and, with more than one run,
 plots/compare.<colour>[.<page>].png: one panel per run, --max-panels per page. Only the requested obs columns and
@@ -35,6 +36,23 @@ def safe(name):
     return re.sub(r"[^A-Za-z0-9_.+-]", "_", str(name))
 
 
+def gene_positions(keys, var_names, symbols):
+    """Each key's var position: by var name first, else by gene symbol (the first gene with it)."""
+    import numpy as np
+
+    positions = {}
+    for key in keys:
+        if key in var_names:
+            positions[key] = int(var_names.get_loc(key))
+        elif symbols is not None:
+            hits = np.flatnonzero(np.asarray(symbols == key))
+            if len(hits) > 1:
+                log.warning("%d genes have the symbol %s: the first, %s, is drawn", len(hits), key, var_names[hits[0]])
+            if len(hits):
+                positions[key] = int(hits[0])
+    return positions
+
+
 def load_colours(path, keys, counts_key, target_sum):
     """The requested obs columns and genes as one DataFrame indexed by cell name."""
     import numpy as np
@@ -46,8 +64,10 @@ def load_colours(path, keys, counts_key, target_sum):
         obs = read_elem(store["obs"])
         var_group = store["var"]
         var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
+        symbols = pd.Index(read_elem(var_group["gene_symbols"])).astype(str) if "gene_symbols" in var_group else None
         columns = [k for k in keys if k in obs.columns]
-        genes = [k for k in keys if k not in obs.columns and k in var_names]
+        positions = gene_positions([k for k in keys if k not in obs.columns], var_names, symbols)
+        genes = list(positions)
         missing = [k for k in keys if k not in columns and k not in genes]
         frame = obs[columns].copy()
         if genes:
@@ -57,7 +77,7 @@ def load_colours(path, keys, counts_key, target_sum):
             totals = np.asarray(counts.sum(axis=1)).ravel()
             scale = np.divide(target_sum, totals, out=np.zeros_like(totals, dtype=float), where=totals > 0)
             for gene in genes:
-                column = np.asarray(counts[:, var_names.get_loc(gene)].todense()).ravel()
+                column = np.asarray(counts[:, positions[gene]].todense()).ravel()
                 frame[gene] = np.log1p(column * scale)
     finally:
         if hasattr(store, "close"):
