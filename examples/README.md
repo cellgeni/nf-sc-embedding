@@ -164,8 +164,8 @@ adata subset /lustre/scratch127/cellgen/cellgeni/tickets/REQ-85978/results/sko/n
     -q "sample_id in HCA_SkO15662305_HCA_SkO15716945,HCA_SkO15667378_HCA_SkO15716948,HCA_SkO15747149_HCA_SkO15747053,HCA_SkO15856736_HCA_SkO15856448"
 ```
 
-Then, from the repository root:
+Then, from the repository root (the results go to `results/REQ-85978`):
 
 ```bash
-nextflow run . -profile sanger -c examples/req85978.config --outdir .dev/req85978/<phase>
+nextflow run . -profile sanger -c examples/req85978.config
 ```
