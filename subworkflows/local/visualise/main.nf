@@ -6,7 +6,7 @@ include { Dataset; Embedding; RunCount; Umap; Plots } from '../../../workflows/t
 
 /*
  * A UMAP of every embedding (once per embedding task: runs that share one share its UMAP), then the figures of each
- * dataset: one per run and colour, and one comparison per colour. Colours: --plot_color, or else the batch column
+ * dataset: one per run and colour, and one comparison per colour. Colours: --plot_color_by, or else the batch column
  * (when the dataset has two or more batches) and the label column. `sizes` gives each dataset's number of runs, so
  * a dataset's figures start as soon as its own UMAPs are done.
  *
@@ -16,7 +16,7 @@ include { Dataset; Embedding; RunCount; Umap; Plots } from '../../../workflows/t
  *   inputs   embeddings  one per run and dataset (Embedding), from EMBED_RNA and EMBED_ATAC; none without --plot
  *            datasets    one per dataset (Dataset): the counts object whose obs columns colour the cells
  *            sizes       one per dataset (RunCount): how many runs, so how many UMAPs, the dataset has
- *            values      umap_args, umap_engine, plot_color, batch_key, label_key, plot_args
+ *            values      umap_args, umap_engine, plot_color_by, batch_key, label_key, plot_args
  *   STEP 1   SCANPY_UMAP           once per embedding task: a slim object with obsm['X_umap']
  *   STEP 2   back to runs          each run picks up its embedding task's UMAP
  *   STEP 3   gather per dataset    a dataset's UMAPs, as soon as all of its runs have one
@@ -67,13 +67,14 @@ workflow VISUALISE {
     // Values, the same for every item:
     //   umap_args    String   '--n-neighbors 15 --min-dist 0.5 --seed 0' (--umap_n_neighbors, --umap_min_dist, --seed)
     //   umap_engine  String   'gpu': cpu or gpu, resolved from --umap_engine or --engine (auto picks gpu)
-    //   plot_color   String?  null: --plot_color, comma-separated obs columns or genes that replace the default colours
+    //   plot_color_by  String?  null: --plot_color_by, comma-separated obs columns or genes that replace the default
+    //                           colours
     //   batch_key    String   'sample': --batch_key
     //   label_key    String?  'celltype': --label_key
     //   plot_args    String   "--dpi 150 --counts-key 'X'" (--plot_dpi, --rna_counts_key)
     umap_args: String
     umap_engine: String
-    plot_color: String?
+    plot_color_by: String?
     batch_key: String
     label_key: String?
     plot_args: String
@@ -163,7 +164,7 @@ workflow VISUALISE {
         datasets.map { d -> record(dataset: d.id, adata: d.adata, n_batches: d.n_batches, nnz: d.nnz) }, by: 'dataset'
     )
     // SCANPY_PLOTEMBEDDING input: one per dataset
-    //   map  work out the colours, then the module's input record. colours: --plot_color when given; else the batch
+    //   map  work out the colours, then the module's input record. colours: --plot_color_by when given; else the batch
     //        column when the dataset has two or more batches, and the label column when there is one, comma-separated.
     //        atlas.rna (3 batches): 'sample,celltype'; S1.rna (1 batch): 'celltype'; neither: no --color, one plain
     //        UMAP per run
@@ -184,7 +185,7 @@ workflow VISUALISE {
     //                     panel per run: 12 on atlas.rna (pca.sample.png, pca.celltype.png, ..., compare.celltype.png)
     plotted = SCANPY_PLOTEMBEDDING(
         plot_inputs.map { p ->
-            def colours = plot_color ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')
+            def colours = plot_color_by ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')
             record(id: p.dataset, meta: record(nnz: p.nnz), adata: p.adata, umaps: p.umaps, names: p.names,
                    scanpy_plotembedding_args: (colours ? "--color '${colours}' " : '') + plot_args,
                    output_prefix: p.dataset)

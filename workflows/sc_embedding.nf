@@ -86,7 +86,7 @@ workflow SC_EMBEDDING {
     //   batch_key          String    'sample'       the obs column with the batch (pooled datasets: the sample)
     //   label_key          String?   'celltype'     the obs column with the cell labels
     //   plot               Boolean   true           UMAPs and figures
-    //   plot_color         String?   null           the obs columns to colour by; null: batch and label
+    //   plot_color_by      String?   null           the obs columns to colour by; null: batch and label
     //   plot_args          String    "--dpi 150 --counts-key 'X'"
     //   umap_args          String    '--n-neighbors 15 --min-dist 0.5 --seed 0'
     //   umap_engine        String    'gpu'
@@ -100,7 +100,7 @@ workflow SC_EMBEDDING {
     batch_key: String
     label_key: String?
     plot: Boolean
-    plot_color: String?
+    plot_color_by: String?
     plot_args: String
     umap_args: String
     umap_engine: String
@@ -181,7 +181,7 @@ workflow SC_EMBEDDING {
     // vis.umaps: one Umap per run (36): id, run, dataset, umap (atlas.rna.pca-02.umap.umap.h5ad)
     // vis.plots: one Plots per dataset (9): id, dataset, plots (atlas.rna's pca_grid-01.sample.png, ...)
     vis = VISUALISE(
-        embeddings.filter { _e -> plot }, datasets, sizes, umap_args, umap_engine, plot_color, batch_key, label_key,
+        embeddings.filter { _e -> plot }, datasets, sizes, umap_args, umap_engine, plot_color_by, batch_key, label_key,
         plot_args
     )
     // ev.scores: one Scores per run on a dataset with two or more batches (7: atlas.rna's 5, atlas.atac's 2)

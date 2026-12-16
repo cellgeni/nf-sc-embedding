@@ -298,15 +298,15 @@ process SCANPY_PCA {
 Plots colour cells with scanpy's `color` argument (`sc.pl.embedding(basis='umap', color=…)`), so any obs column
 or gene can be used.
 
-- **`--plot_color`** is a comma-separated list. It can name:
+- **`--plot_color_by`** is a comma-separated list. It can name:
   - obs columns, from the input objects or from the metadata CSV attached at ingest (for example `sample`,
     `celltype`, `total_counts`, `pct_counts_mt`, doublet scores);
   - genes, for rna only. These are plotted as log-normalised expression, computed for just those genes from the
     counts object with PREPROCESS's normalisation.
 - **Default:** the batch key (when the dataset has two or more batches) and `--label_key` (when set). A given
-  `--plot_color` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
+  `--plot_color_by` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
   then always plotted.
-- **Per run:** `plot_color` is a flat param, so a runs-sheet entry can set its own list.
+- **Per run:** `plot_color_by` is a flat param, so a runs-sheet entry can set its own list.
 - **Missing keys:** a key a dataset lacks is skipped with a warning, so one list serves datasets with different
   columns.
 - **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
@@ -456,7 +456,7 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 |---|---|---|---|
 | 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | done (2026-12-08) |
 | 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `rna:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | done on `dev`, with CPU and GPU giving the same embeddings on REQ-85978; the release is outstanding |
-| 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
+| 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color_by` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
 | 3 Baselines and classic integration | `pca_regress`, `+harmony` (rna and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
 | 4 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
 | 5 Publish | Modules published to the `cellgeni` registry namespace; docs; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |

@@ -162,7 +162,7 @@
       "fa_icon": "fas fa-chart-area",
       "properties": {
         "plot": { "type": "boolean", "default": true, "description": "Draw a UMAP of every run." },
-        "plot_color": {
+        "plot_color_by": {
           "type": "string",
           "description": "Comma-separated obs columns and genes to colour cells by (scanpy's color).",
           "help_text": "Replaces the default colours (the batch column when a dataset has two or more batches, and --label_key). Genes are drawn as log-normalised expression. A key a dataset lacks is skipped with a warning."

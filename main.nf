@@ -63,7 +63,7 @@ params {
 
     // Figures
     plot: Boolean = true
-    plot_color: String?
+    plot_color_by: String?
     plot_dpi: Integer = 150
     umap_n_neighbors: Integer = 15
     umap_min_dist: Float = 0.5
@@ -179,7 +179,7 @@ workflow {
         params.batch_key,
         params.label_key,
         params.plot,
-        params.plot_color,
+        params.plot_color_by,
         plot_args,
         umap_args,
         umap_engine,

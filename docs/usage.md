@@ -102,7 +102,7 @@ With `--plot` (default on), every run gets a UMAP (a kNN graph on its embedding,
 `--umap_min_dist`). Each dataset gets one PNG per run and colour, and, with two or more runs, one comparison per
 colour with a panel per run.
 
-- **`--plot_color`** lists obs columns and genes, comma-separated, as scanpy's `color` argument. Genes are drawn as
+- **`--plot_color_by`** lists obs columns and genes, comma-separated, as scanpy's `color` argument. Genes are drawn as
   log-normalised expression.
 - **The default colours** are the batch column (when a dataset has two or more batches) and `--label_key`.
 - **A key a dataset lacks** is skipped with a warning.

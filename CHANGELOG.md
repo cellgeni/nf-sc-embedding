@@ -33,7 +33,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
 - **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.
-- **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color`, scanpy's
+- **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color_by`, scanpy's
   `color`), per run and side by side.
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), on a stratified subsample
   (`--scib_fraction`), against an unintegrated baseline. Outputs are a table and scib-metrics' results figure,
