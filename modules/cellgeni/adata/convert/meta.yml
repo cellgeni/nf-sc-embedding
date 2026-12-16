@@ -1,10 +1,11 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/adata/convert
-version: 2.0.0
+version: 3.0.0
 kind: Process
 description: >
-  Converts a single-cell matrix (10x .h5 including multiome, 10x mtx folder, h5ad, zarr, loom, MuData and more) to an
-  AnnData .h5ad or .zarr store with adata-cli, streaming from disk.
+  Converts a single-cell matrix (10x .h5 including multiome, 10x mtx folder, h5ad, zarr, loom, MuData and more) with
+  adata-cli, streaming from disk, to the format `to` names (h5ad by default). Can also rename cells per sample and
+  label them (--key, --index-unique, --label).
 keywords:
   - anndata
   - h5ad
@@ -35,9 +36,12 @@ input:
       type: file
       description: Matrix to convert, staged under input/.
       pattern: "*"
+    - name: to
+      type: string
+      description: "Optional output format, as adata-cli's --to: h5ad (default), zarr, mudata, 10x-h5, loom or 10x-mtx."
     - name: adata_convert_args
       type: string
-      description: "Optional per-item options (e.g. --feature-type \"Gene Expression\" --var-names gene_symbols --make-unique); ext.args, set by users, replaces them."
+      description: "Optional per-item options (e.g. --feature-type \"Gene Expression\", or --key S1 --index-unique _ --label sample); ext.args, set by users, replaces them."
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -50,8 +54,8 @@ output:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
-      description: "The converted store, `<prefix>.<ext.extension or h5ad>`."
-      pattern: "*.{h5ad,zarr}"
+      description: "The converted output: `<prefix>.<extension of to>` (.h5ad, .zarr, .h5mu, .h5, .loom), or the folder `<prefix>` for 10x-mtx."
+      pattern: "*"
 topics:
   - - name: process
       type: string

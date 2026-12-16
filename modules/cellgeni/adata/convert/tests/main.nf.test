@@ -13,7 +13,26 @@ nextflow_process {
                 """
                 input[0] = record(id: 'S1.rna', meta: null,
                                   source: file("${projectDir}/tests/data/multiome/filtered_feature_bc_matrix.h5", checkIfExists: true),
-                                  adata_convert_args: '--feature-type "Gene Expression" --var-names gene_symbols --make-unique',
+                                  to: 'h5ad', adata_convert_args: '--feature-type "Gene Expression"', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            assertAll(
+                { assert process.success },
+                { assert file(out.adata).name == 'S1.rna.h5ad' },
+                { assert file(out.adata).size() > 0 }
+            )
+        }
+    }
+
+    test("h5ad renamed per sample") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  to: null, adata_convert_args: "--key S1 --index-unique _ --label sample --keep-obs-names barcode",
                                   output_prefix: null)
                 """
             }
@@ -34,13 +53,29 @@ nextflow_process {
             process {
                 """
                 input[0] = record(id: 'S2.rna', meta: null, source: file("${projectDir}/tests/data/rna_mtx", checkIfExists: true),
-                                  adata_convert_args: null, output_prefix: 'S2')
+                                  to: null, adata_convert_args: null, output_prefix: 'S2')
                 """
             }
         }
         then {
             assert process.success
             assert file(process.out[0][0].adata).name == 'S2.h5ad'
+        }
+    }
+
+    test("stub, zarr") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S2.rna', meta: null, source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  to: 'zarr', adata_convert_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].adata).name == 'S2.rna.zarr'
         }
     }
 }
