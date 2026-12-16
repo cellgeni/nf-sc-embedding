@@ -104,14 +104,15 @@ workflow {
     def rows = sampleRows()
     def groups = datasetGroups(rows)
 
-    // Work out the runs, and the baseline run of each modality
+    // Work out the runs, and check that they and the samplesheet name the same modalities
     //   specs      10 maps, one per run name (runSpecs): pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral, and
     //              the baselines pca_baseline and lsi_baseline that --scib adds, e.g.
     //              [route: 'rna:pca', run: 'pca_grid-01', datasets: [], steps: ['preprocess', 'pca'], modality: 'rna',
     //               params: [hvg_n_top_genes: '2000', pca_n_comps: '30', ...],
     //               tasks: [preprocess: 'preprocess-01', pca: 'pca-02']]
     //   baselines  [rna: 'pca_baseline', atac: 'lsi_baseline'] (baselineRuns)
-    def specs = runSpecs(groups)
+    def specs = runSpecs()
+    checkModalities(specs, groups)
     def baselines = baselineRuns()
     log.info(specsSummary(specs, groups))
 
@@ -409,13 +410,12 @@ def datasetGroups(rows: List<Map>) -> List<Map> {
 
 // RUNS
 
-// The runs of the --runs sheet, keeping those that apply to a modality of the samplesheet. --scib adds the
-// unintegrated baseline of each modality.
+// The runs of the --runs sheet. --scib adds the unintegrated baseline of each modality the sheet has routes for.
 //
-//   groups, runs sheet -> [[route, run, datasets, steps, modality, params, tasks], ...]
+//   runs sheet -> [[route, run, datasets, steps, modality, params, tasks], ...]
 //
-//   e.g. RNA groups only, --scib, and --runs with [route: rna:pca, pca_n_comps: [30, 50]] and [route: atac:lsi]
-//     entries  [rna:pca, pca_n_comps: [30, 50]]     atac:lsi is dropped: there is no ATAC group
+//   e.g. --scib, and --runs with [route: rna:pca, pca_n_comps: [30, 50]]
+//     entries  [rna:pca, pca_n_comps: [30, 50]]
 //              [rna:pca, name: pca_baseline]         added by --scib
 //     -> [rna:pca, pca-01,       ..., [pca_n_comps: 30, ...], [preprocess: preprocess, pca: pca-01]]
 //        [rna:pca, pca-02,       ..., [pca_n_comps: 50, ...], [preprocess: preprocess, pca: pca-02]]
@@ -423,18 +423,29 @@ def datasetGroups(rows: List<Map>) -> List<Map> {
 //
 //   ... is datasets [], steps [preprocess, pca] and modality rna. Runs whose parameters agree on a step and the
 //   steps before it share that step's task: here all three share preprocess, and pca_baseline shares pca-02's PCA.
-def runSpecs(groups: List<Map>) -> List<Map> {
-    def modalities = groups.collect { g -> g['modality'].toString() }.toUnique().toList()
+def runSpecs() -> List<Map> {
     def entries = entriesFromRows(samplesheetToList(params.runs, "${projectDir}/assets/schema_runs.json"))
-    entries = entries.findAll { e -> (e['route'].toString().tokenize(':')[0]) in modalities }.toList()
     if (params.scib) {
-        entries = entries + baselineEntries(modalities)
+        def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
+        entries = entries + baselineEntries(routed)
     }
-    def specs = buildSpecs(entries, params.engine)
-    if (!specs) {
-        error('No runs: the routes given apply to none of the samplesheet\'s modalities')
+    return buildSpecs(entries, params.engine)
+}
+
+// The runs sheet and the samplesheet name the same modalities: a route with no data, or data with no route, is a
+// mistake rather than something to skip
+//
+//   specs of rna:pca and atac:lsi, groups of RNA only  ->  error: the runs sheet has atac routes, but no samplesheet
+//                                                          row has an atac input
+def checkModalities(specs: List<Map>, groups: List<Map>) {
+    def routed = specs.collect { s -> s['modality'].toString() }.toUnique().toList()
+    def given = groups.collect { g -> g['modality'].toString() }.toUnique().toList()
+    routed.findAll { m -> !(m in given) }.each { m ->
+        error("The runs sheet has ${m} routes, but no samplesheet row has an ${m} input")
     }
-    return specs
+    given.findAll { m -> !(m in routed) }.each { m ->
+        error("The samplesheet has ${m} inputs, but the runs sheet has no ${m} route")
+    }
 }
 
 // The unintegrated baseline run of each modality (baselineRuns), with the pipeline's parameters

@@ -54,6 +54,8 @@ a commented example.
 - **Grids:** the entry above runs four times (`pca_hvg-01` … `pca_hvg-04`); `runs.csv` maps each name to its values.
   Names never contain parameter values.
 - **Two entries may not produce the same run name.** Give them a `name`.
+- **The runs sheet and the samplesheet name the same modalities.** A route with no data, or a samplesheet modality
+  with no route, stops the run at launch.
 - **Shared steps run once:** a step runs once per dataset for each distinct set of values of its parameters and of
   the steps before it. Above, the four runs share two preprocessing tasks (one per `hvg_n_top_genes`).
 - **The log lists every run** and its tasks before any work starts.

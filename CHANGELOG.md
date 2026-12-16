@@ -29,7 +29,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     an eigenvalue-1 component of its own (6 of 27 components on a 115,503-cell object, which inflated scib's PCR
     comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails.
 - **Runs:**
-  - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters;
+  - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters. It and the
+    samplesheet must name the same modalities: a route with no data, or data with no route, stops the run at launch;
   - defaults: 5,000 highly variable genes, 50 components for PCA, LSI and spectral, and seed 4;
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
