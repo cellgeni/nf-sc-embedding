@@ -20,7 +20,6 @@ params {
     input: Path
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
-    allow_dtype_change: Boolean = false
     concat_join: String = 'outer'
     rna_counts_key: String = 'X'
     atac_counts_key: String = 'X'
@@ -155,7 +154,6 @@ workflow {
             : '',
 
         params.barcode_column != 'obs_names' ? "--barcode-column '${params.barcode_column}'" : '',
-        params.allow_dtype_change ? '--allow-dtype-change' : '',
     ].findAll { a -> a }.join(' ')
     def concat_args = "--join ${params.concat_join}"
     def umap_args = "--n-neighbors ${params.umap_n_neighbors} --min-dist ${params.umap_min_dist} --seed ${params.seed}"

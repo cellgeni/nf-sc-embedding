@@ -50,7 +50,7 @@ workflow INGEST {
     // renames its cells <barcode><delimiter><sample> so that pooled samples cannot share cell names.  example: null
     barcode_delimiter: String?
     // attach_args: ADATA_ATTACHOBS's arguments, built in main.nf from --barcode_delimiter (with --batch_key as the
-    // sample column), --barcode_column and --allow_dtype_change.              example: '' (none of them given)
+    // sample column) and --barcode_column.                                     example: '' (neither given)
     attach_args: String
 
     main:

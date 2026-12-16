@@ -43,10 +43,6 @@
           "description": "Rename barcodes to <barcode><delimiter><sample id> at ingest, and add the batch column.",
           "help_text": "Makes barcodes unique across samples, so samples that share barcodes can be pooled. Barcodes change once, at ingest, so every dataset refers to the same cell names."
         },
-        "allow_dtype_change": {
-          "type": "boolean",
-          "description": "Accept a categorical obs column losing its type when metadata is attached."
-        },
         "concat_join": {
           "type": "string",
           "default": "outer",
