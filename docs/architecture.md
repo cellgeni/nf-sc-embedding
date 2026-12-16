@@ -73,8 +73,8 @@ The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, s
 - **Ingest** runs once per sample `id`, with the typed `adata/convert` and `adata/attachobs` modules ported from
   nf-metacells. Rows that repeat an `id` must name the same files. Barcodes are made unique once
   (`--barcode_delimiter`), so every dataset refers to the same cell names.
-- **Datasets of several rows** are concatenated with `adata concat --label sample`. Above a size threshold the
-  registry module `cellgeni/anndata/concatondisk` is used instead. A single-row dataset is used as it is.
+- **Datasets of several rows** are concatenated with `adata concat --label sample`. A single-row dataset is used as
+  it is. Planned, not written: above a size threshold, the registry module `cellgeni/anndata/concatondisk`.
 - **Batch:** `--batch_key` defaults to `sample`, the column that concat adds. Set it for objects that carry their own
   batch column.
   - A dataset with fewer than two batch values runs no integration routes (with a warning) and no scib.
@@ -137,7 +137,7 @@ Routes are paths through one step tree; no route owns its steps.
 
 ```
 ingested sample ─ dataset counts object
- └─ PREPARE  normalise → log1p → HVG; HVG counts kept in layers['counts']   key: normalize_*, hvg_*
+ └─ PREPROCESS  normalise → log1p → HVG; HVG counts kept in layers['counts']   key: normalize_*, hvg_*
      ├─ PCA                                    +pca_*        → rna:pca
      │   └─ HARMONY                            +harmony_*    → rna:pca+harmony
      ├─ REGRESS  regress_out + scale           +regress_*    (its own step: costly, and the GPU gains most)
@@ -148,12 +148,12 @@ ingested sample ─ dataset counts object
 ATAC: dataset ─ LSI (TF-IDF → SVD) ─ HARMONY  |  SPECTRAL (select → spectral)  |  later SELECT shared with PEAKVI
 ```
 
-- **Example:** `--rna_routes pca,pca+harmony,nmf,scvi` runs one PREPARE, one PCA (used by both PCA routes), one
+- **Example:** `--rna_routes pca,pca+harmony,nmf,scvi` runs one PREPROCESS, one PCA (used by both PCA routes), one
   HARMONY, one NMF and one SCVI per dataset.
-- **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs two PREPARE, two PCA and four HARMONY
+- **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs two PREPROCESS, two PCA and four HARMONY
   tasks.
 - **Reuse needs equal values.** All routes share one default HVG setting. A route that asks for its own (say
-  `seurat_v3` for scVI) gets its own PREPARE.
+  `seurat_v3` for scVI) gets its own PREPROCESS.
 
 ### Adding a route
 
@@ -166,51 +166,78 @@ Plots, scib, assembly and publishing need no change.
 
 ## Pipeline flow
 
+What the code does today. Stages that are planned, not written, are marked with their phase.
+
 ```
-samplesheet ─ INGEST     ADATA_CONVERT (10x → h5ad) → ADATA_ATTACHOBS (metadata, unique barcodes)
-            ─ DATASETS   group rows by `dataset`: adata concat (several rows) | adata split (split_by)
-            ─ RUNS       --rna_routes/--atac_routes or --runs → Run records (grids expanded, step keys)
-            ─ PREPARE    one task per (dataset, prepare key): prepared .h5ad (log-normalised X, HVG counts layer)
-            ─ REGRESS    optional, one task per regress key: regressed and scaled .h5ad              [phase 3]
-            ─ EMBED      one task per reduction key: PCA | LSI | SPECTRAL | NMF | SCVI | RESOLVI → slim .h5ad + JSON
-            ─ INTEGRATE  one task per integration key: HARMONY → slim .h5ad + JSON                    [phase 3]
-            ─ VISUALISE  per run: neighbors → UMAP → PNGs coloured by --plot_color; per dataset: one
-                         comparison figure per colour, with a panel per run                              [phase 2]
-            ─ EVALUATE   datasets with ≥ 2 batches: one stratified subsample, then scib-metrics per run, then a
-                         collect step → scores.csv + results table (CPU, small memory); adds a PCA baseline [phase 2]
-            ─ ASSEMBLE   optional, per dataset: one object holding every run's obsm (embeddings, UMAPs)
-            └ PUBLISH    output {} block and index CSVs
+main.nf        samplesheet → samples (one per id) and groups (one per dataset name and modality)
+               --runs or --rna_routes/--atac_routes → entries → specs (grids expanded, task names) and baselines
+SC_EMBEDDING
+ ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad) → ADATA_ATTACHOBS (cell metadata, cell names)
+ ├ DATASETS    per dataset: one assay as it is | ADATA_CONCAT (several samples) | ADATA_SPLIT (split_by),
+ │             then ANNDATA_INSPECT (cells, batches, stored values)
+ ├ runs        per dataset: one Run per spec that applies to it (runsFor), and the dataset's run count
+ ├ EMBED_RNA   rna:pca       SCANPY_PREPROCESS → SCANPY_PCA                     one task per distinct setting
+ │             rna:pca_regress, +harmony, rna:nmf [phase 3]; rna:scvi, rna:resolvi [phase 4]
+ ├ EMBED_ATAC  atac:lsi      ATAC_LSI
+ │             atac:spectral SNAPATAC2_SELECTFEATURES → SNAPATAC2_SPECTRAL
+ │             +harmony [phase 3]; atac:peakvi [phase 4]
+ ├ VISUALISE   --plot (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
+ │             figure per run and colour, and one comparison figure per colour
+ ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per run, against the modality's
+ │             baseline run; SCIBMETRICS_COLLECT per dataset (table and figure)
+ └ ANNDATA_ASSEMBLE  --assemble, per dataset: the dataset object plus every run's embedding and UMAP
+main.nf        output {}: a folder per dataset, and datasets.csv, runs.csv, embeddings.csv, scib.csv, assembled.csv
 ```
 
-- `workflows/sc_embedding.nf` wires the stages.
-- Subworkflows: `subworkflows/local/{ingest,datasets,runs,embed_rna,embed_atac,visualise,evaluate}`.
+- `main.nf` builds the plan (`groups`, `specs`, `baselines`) and every tool's arguments before any task starts.
+  `workflows/sc_embedding.nf` makes the runs and wires the subworkflows.
+- Subworkflows: `subworkflows/local/{ingest,datasets,embed_rna,embed_atac,visualise,evaluate}`.
 - Joint multiome routes come later, as `embed_joint`.
+- [docs/flow.md](flow.md) follows the channels through each workflow on one example, with a glossary and one
+  sample traced from its samplesheet rows to its published files.
 
 ## Records
 
 `workflows/types.nf`, in pipeline order:
 
 ```groovy
-record Sample    { id; dataset; rna?; atac?; metadata?; split_by? }   // samplesheet row; dataset defaults to id
-record Assay     { id; sample; modality; adata; produced }          // one sample's ingested object
-record Dataset   { id; name; modality; samples; adata; produced; n_obs; n_batches; summary }   // id = <name>.<modality>
-record Run       { id; run; dataset; modality; route; steps; tasks; params }   // tasks: step -> task id
-record Embedding { id; run; dataset; modality; route; task; key; embedding; summary }   // key = X_<step>
-record Umap      { id; run; dataset; umap }                          // one run's UMAP
-record Plots     { id; dataset; plots }                              // a dataset's figures
-record Scores    { id; run; dataset; scores }                        // one run's scib scores
-record ScoreTable { id; dataset; table; figure }                     // a dataset's scib table
-record Assembled { id; dataset; assembled }
+record Sample     { id; dataset; rna?; atac?; metadata?; split_by? }   // one sample id; dataset defaults to id
+record Assay      { id; sample; modality; adata; produced }           // one sample's ingested object
+record Dataset    { id; name; modality; samples; adata; produced; n_obs; n_batches; nnz; summary }
+record Run        { id; run; dataset; modality; route; steps; tasks; params }   // tasks: step -> task name
+record RunCount   { dataset; n_runs }                                 // how many runs a dataset has
+record Embedding  { id; run; dataset; modality; route; task; key; embedding; summary }   // key = X_<step>
+record Umap       { id; run; dataset; umap }                          // one run's UMAP
+record Plots      { id; dataset; plots }                              // a dataset's figures
+record Scores     { id; run; dataset; scores }                        // one run's scib scores
+record ScoreTable { id; dataset; table; figure }                      // a dataset's scib table
+record Assembled  { id; dataset; assembled }
 ```
 
-| Item | id |
-|---|---|
-| Sample | `<sample>` |
-| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` |
-| Run, Embedding | `<dataset>.<modality>.<name>[-NN]` |
-| Scores, Assembled | `<dataset>.<modality>` |
+| Item | id | Example |
+|---|---|---|
+| Sample | `<sample>` | `S1` |
+| Assay | `<sample>.<modality>` | `S1.rna` |
+| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.rna`, `pbmc.D1.rna` |
+| Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.rna.pca_grid-01` |
+| Task | `<dataset id>.<step>[-NN]` | `atlas.rna.pca-02` |
+| Plots, ScoreTable, Assembled | `<dataset id>` | `atlas.rna` |
 
-Modules receive `meta` (the Run or Dataset) and return it, so the workflow never joins outputs back by `id`.
+`meta` carries only what the task itself depends on (`engine`, `nnz`); it is `null` everywhere else. The workflow
+gives each module a record of the fields it reads and joins the output back to the full item by `id`
+(`item.join(output, by: 'id')`, then a map that keeps the fields downstream needs).
+
+- **Why not pass the item through `meta`:** `meta` is a process input, so it is part of the task hash. Changing
+  any field in it reruns the task on `-resume`, even a field the task never reads. Putting the cell-metadata path
+  in ADATA_CONVERT's `meta`, for example, would reconvert every 10x input whenever that CSV changed. The join keeps
+  each task's cache keyed on what it actually uses.
+- **Type checking:** `meta` is typed `Record?`, so fields read back from it are not checked against a declared
+  type. The joined record keeps its fields' types.
+- **The cost** is one join and one map around each process call. Nextflow 26.10.7 half-supports a pass-through
+  already (`.dev/meta_hash/extra.nf`): an input record may carry fields the process does not declare, and those are
+  left out of the hash, but the process drops them from its output. A marker that leaves a field such as `meta`
+  out of the hash and passes it through would remove the join: requested in
+  [nextflow-io/nextflow#8190](https://github.com/nextflow-io/nextflow/issues/8190) (2026-12-09).
 
 ## Module contract
 
@@ -276,7 +303,7 @@ or gene can be used.
   - obs columns, from the input objects or from the metadata CSV attached at ingest (for example `sample`,
     `celltype`, `total_counts`, `pct_counts_mt`, doublet scores);
   - genes, for rna only. These are plotted as log-normalised expression, computed for just those genes from the
-    counts object with PREPARE's normalisation.
+    counts object with PREPROCESS's normalisation.
 - **Default:** the batch key (when the dataset has two or more batches) and `--label_key` (when set). A given
   `--plot_color` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
   then always plotted.
@@ -324,13 +351,13 @@ nf-core template shape, typed:
 ```
 main.nf                   params {}, entry workflow, output {} block
 workflows/sc_embedding.nf; workflows/types.nf
-subworkflows/local/…      ingest, datasets, runs, embed_rna, embed_atac, visualise, evaluate
+subworkflows/local/…      ingest, datasets, embed_rna, embed_atac, visualise, evaluate
 modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
 conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
 assets/schema_input.json, assets/schema_runs.json, nextflow_schema.json (flat params, one group per tool)
 docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
-docs/{usage,output,architecture}.md, CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
+docs/{usage,output,architecture,flow}.md, CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
 tests/                    pipeline nf-tests, test-data generator, gpu/ smoke and parity scripts; .github/workflows/ci.yml
 ```
 
