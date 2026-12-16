@@ -11,13 +11,12 @@ include { Sample; Assay } from '../../../workflows/types'
  *
  * Overview
  *   inputs   samples            one per sample id (Sample): the files the samplesheet names for it
- *            cell_metadata      --cell_metadata: a cell-metadata CSV for every sample, or null
  *            barcode_delimiter  --barcode_delimiter: when set, cells are renamed <barcode><delimiter><sample>
  *            attach_args        ADATA_ATTACHOBS's arguments, built in main.nf
  *   STEP 1   one assay per sample and modality: the file to read and the metadata to attach
  *   STEP 2   ADATA_CONVERT    once per 10x assay (an .h5 file or an mtx folder): an .h5ad. AnnData inputs (.h5ad,
  *                             .zarr) are used as they are
- *   STEP 3   ADATA_ATTACHOBS  once per assay with a metadata file (the sample's own, else --cell_metadata), or once
+ *   STEP 3   ADATA_ATTACHOBS  once per assay with a metadata file (the samplesheet's `metadata`), or once
  *                             per assay when --barcode_delimiter is set: annotation columns into obs, renamed cells
  *   output   assays             one per sample and modality (Assay)
  *
@@ -25,7 +24,7 @@ include { Sample; Assay } from '../../../workflows/types'
  * assays. `produced` marks the objects this subworkflow wrote: main.nf publishes those, and only records the path of
  * an input used as it is.
  *
- * Example values below: examples/samplesheet.csv, without --cell_metadata and --barcode_delimiter. The 4 samples
+ * Example values below: examples/samplesheet.csv, without --barcode_delimiter. The 4 samples
  * give 6 assays, of which STEP 2 converts 3 and STEP 3 rewrites 2:
  *
  *   assay     input                                      STEP 2   STEP 3     adata                       produced
@@ -47,9 +46,6 @@ workflow INGEST {
     //   metadata  Path?    the sample's own cell-metadata CSV                 /data/S1/cells.csv
     //   split_by  String?  null (main.nf); not read here                      null
     samples: Channel<Sample>
-    // cell_metadata: --cell_metadata, one CSV for every sample (its sample_id column picks each sample's rows), or
-    // null. A sample's own metadata file replaces it.                         example: null
-    cell_metadata: Path?
     // barcode_delimiter: --barcode_delimiter, or null. When set, every assay goes through ADATA_ATTACHOBS, which
     // renames its cells <barcode><delimiter><sample> so that pooled samples cannot share cell names.  example: null
     barcode_delimiter: String?
@@ -73,15 +69,15 @@ workflow INGEST {
     //     sample    String  s.id                          'S2'
     //     modality  String  'rna'
     //     source    Path    s.rna                         /data/S2/filtered_feature_bc_matrix.h5
-    //     metadata  Path?   s.metadata ?: cell_metadata   null (S1.rna: /data/S1/cells.csv)
+    //     metadata  Path?   s.metadata                    null (S1.rna: /data/S1/cells.csv)
     rna = unique.filter { s -> s.rna }
         .map { s -> record(id: "${s.id}.rna", sample: s.id, modality: 'rna', source: s.rna,
-                           metadata: s.metadata ?: cell_metadata) }
+                           metadata: s.metadata) }
     // atac: one per sample with an ATAC file (2: S1, S2). The same record, with modality 'atac' and source s.atac:
     //   S2.atac's source is the same .h5 file as S2.rna's (a Cell Ranger ARC file holds both modalities)
     atac = unique.filter { s -> s.atac }
         .map { s -> record(id: "${s.id}.atac", sample: s.id, modality: 'atac', source: s.atac,
-                           metadata: s.metadata ?: cell_metadata) }
+                           metadata: s.metadata) }
     // assays: both modalities in one channel (4 + 2 = 6), each item as it arrives: record(id, sample, modality,
     // source, metadata)
     assays = rna.mix(atac)

@@ -18,7 +18,6 @@ include { Assembled; Plots; Scores; ScoreTable; Umap } from './workflows/types'
 params {
     // Input
     input: Path
-    cell_metadata: Path?
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
     allow_dtype_change: Boolean = false
@@ -176,7 +175,6 @@ workflow {
         groups,
         specs,
         baselines,
-        params.cell_metadata,
         params.barcode_delimiter,
         attach_args,
         concat_args,

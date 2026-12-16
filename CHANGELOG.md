@@ -13,8 +13,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - `split_by` cuts one object into one dataset per value of an obs column.
   - `examples/` holds an example of every input file (samplesheet, runs sheet, cell metadata), explained in its
     README.
-- **Ingest:** once per sample. 10x `.h5`/mtx inputs are converted, cell metadata attached and barcodes made unique
-  (`--barcode_delimiter`).
+- **Ingest:** once per sample. 10x `.h5`/mtx inputs are converted, cell metadata (the samplesheet's `metadata`
+  column) attached and barcodes made unique (`--barcode_delimiter`).
 - **Routes:**
   - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
     counts is never selected (rapids-singlecell 0.18's cut-off let them through), and the GPU PCA leaves out any it is

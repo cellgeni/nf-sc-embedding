@@ -80,7 +80,6 @@ workflow SC_EMBEDDING {
     // baselineNames): [rna: 'pca', atac: 'lsi']
     baselines: Map<String, String>
     // Settings and tool arguments, resolved by main.nf from the parameters (values on the running example):
-    //   cell_metadata      Path?     null           one cell metadata CSV for every sample without its own
     //   barcode_delimiter  String?   null           set: barcodes become <barcode><delimiter><sample>
     //   attach_args        String    ''             ADATA_ATTACHOBS's arguments
     //   concat_args        String    '--join outer' ADATA_CONCAT's arguments
@@ -95,7 +94,6 @@ workflow SC_EMBEDDING {
     //   scib_args          String    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 0"
     //   scib_engine        String    'gpu'
     //   assemble           Boolean   true           one object per dataset with every embedding
-    cell_metadata: Path?
     barcode_delimiter: String?
     attach_args: String
     concat_args: String
@@ -119,10 +117,9 @@ workflow SC_EMBEDDING {
     //   modality  String                                                   'rna'
     //   adata     Path     converted and/or with metadata attached         S1.rna.h5ad
     //   produced  Boolean  written by INGEST; false for an input as it is  true (pbmc.rna: false)
-    ingest = INGEST(samples, cell_metadata, barcode_delimiter, attach_args)
-    // inspect_args: ANNDATA_INSPECT's arguments, "--batch-key 'sample' --label-key 'celltype'" (no --label-key
-    // without one)
-    inspect_args = "--batch-key '${batch_key}'" + (label_key ? " --label-key '${label_key}'" : '')
+    ingest = INGEST(samples, barcode_delimiter, attach_args)
+    // inspect_args: ANNDATA_INSPECT's arguments, "--batch-key 'sample' --label-key 'celltype'"
+    inspect_args = "--batch-key '${batch_key}' --label-key '${label_key}'"
     // STEP 2: DATASETS. datasets: one Dataset per dataset (9)
     //   field      type          what it is                                      example
     //   id         String        <name>.<modality>                               'atlas.rna'

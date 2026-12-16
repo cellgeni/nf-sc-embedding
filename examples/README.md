@@ -8,7 +8,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 | [samplesheet.csv](samplesheet.csv) | `--input` | The input objects, and how they make datasets |
 | [runs.yml](runs.yml) | `--runs` (optional) | The embeddings to compute, with hyperparameter grids |
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
-| [cell_metadata.csv](cell_metadata.csv) | `--cell_metadata` (optional) | Cell annotations for every sample, in one file |
+| [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
 
 ```bash
 nextflow run cellgeni/nf-sc-embedding -profile sanger \
@@ -115,10 +115,11 @@ The parameters each route reads are the `stepParams()` lists in
 
 ## Cell metadata
 
-Cell annotations, such as the cell types `--label_key` needs for `--scib`, can be added to obs from a CSV. Each
-file has a `barcode` column, matched to the cell names, plus any annotation columns.
+Cell annotations, such as the cell types `--label_key` (default `celltype`) names for `--scib` and the figures, can
+be added to obs from a CSV, given in the samplesheet's `metadata` column. Each file has a `barcode` column, matched
+to the cell names, plus any annotation columns.
 
-[cells.csv](cells.csv) belongs to one sample, given in the samplesheet's `metadata` column:
+[cells.csv](cells.csv) belongs to one sample:
 
 ```csv
 barcode,celltype,cluster
@@ -126,8 +127,8 @@ AAACCCAAGAAACACT-1,CD4_T,0
 AAACCCAAGAAACCAT-1,CD14_Mono,3
 ```
 
-[cell_metadata.csv](cell_metadata.csv) covers every sample, given with `--cell_metadata`. Its `sample_id` column
-says which sample each row belongs to, so samples can share barcodes:
+[cell_metadata.csv](cell_metadata.csv) covers several samples: name the same file in each of their rows. Its
+`sample_id` column says which sample each row belongs to, so samples can share barcodes:
 
 ```csv
 barcode,sample_id,celltype
@@ -138,6 +139,5 @@ AAACCCAAGAAACACT-1,S2,B
 - **Cells without a row are dropped.** Give every cell you want to keep a row.
 - **Barcodes are matched before `--barcode_delimiter` renames them,** so use the names as they are in the input.
   To match on an obs column instead of the cell names, give `--barcode_column <column>`.
-- **A sample's own `metadata` file replaces `--cell_metadata`** for that sample.
 - **Without a `sample_id` column,** every row of the file is matched to every sample.
 - **A column obs already has** is added as `<column>_metadata`.

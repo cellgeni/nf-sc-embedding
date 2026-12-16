@@ -40,7 +40,8 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
   or a 10x mtx folder.
 - **`dataset` groups rows.** Rows that share it are pooled into one dataset. A row without one is a dataset of its
   own. A sample may appear in several datasets: the example computes S1 and S2 on their own and pooled as `atlas`.
-- **`metadata`** is an optional per-sample CSV with a `barcode` column; `--cell_metadata` gives one for all samples.
+- **`metadata`** is an optional CSV of cell annotations with a `barcode` column (and `sample_id`, when one file serves
+  several samples).
 - **`split_by`** cuts a one-row dataset into one dataset per value of an obs column.
 - **Examples of every input file** (samplesheet, runs sheet, cell metadata), explained: [examples/](examples/README.md).
 

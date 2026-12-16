@@ -33,14 +33,6 @@
           "enum": ["copy", "copyNoFollow", "link", "move", "rellink", "symlink"],
           "description": "How outputs are published to the output directory."
         },
-        "cell_metadata": {
-          "type": "string",
-          "format": "file-path",
-          "exists": true,
-          "pattern": "^\\S+\\.csv$",
-          "description": "Cell metadata CSV for all samples: barcode and sample_id columns plus annotations.",
-          "help_text": "Rows of each sample are joined to its obs; cells without metadata are dropped. A sample's own metadata file (samplesheet metadata column) is used instead when given."
-        },
         "barcode_column": {
           "type": "string",
           "default": "obs_names",
