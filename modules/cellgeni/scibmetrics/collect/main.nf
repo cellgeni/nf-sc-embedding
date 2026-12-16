@@ -3,7 +3,9 @@ nextflow.enable.types = true
 /*
  * The scib-metrics table of one dataset from its runs' scores: a CSV with every metric and the unscaled aggregates
  * (Bio conservation, Batch correction, Total = 0.6 x Bio + 0.4 x Batch), and scib-metrics' results-table figure.
- * Fails when runs were scored on different cells.
+ * `names`, in the order of `scores` and `summaries`, names each file's row; a file scored once for several runs is
+ * given once per run. Without it, each file's own run column names its row. Fails when runs were scored on
+ * different cells.
  */
 process SCIBMETRICS_COLLECT {
     tag id
@@ -16,8 +18,8 @@ process SCIBMETRICS_COLLECT {
     ]
 
     input:
-    record(id: String, meta: Record?, scores: List<Path>, summaries: List<Path>, scibmetrics_collect_args: String?,
-           output_prefix: String?)
+    record(id: String, meta: Record?, scores: List<Path>, summaries: List<Path>, names: List<String>?,
+           scibmetrics_collect_args: String?, output_prefix: String?)
 
     stage:
     stageAs scores, 'scores*/*'
@@ -36,7 +38,7 @@ process SCIBMETRICS_COLLECT {
     export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     export JAX_PLATFORMS=cpu
     scibmetrics_collect.py --scores ${scores.join(' ')} --summaries ${summaries.join(' ')} \\
-        --prefix ${task.ext.prefix} ${task.ext.args}
+        ${names ? "--names ${names.join(' ')}" : ''} --prefix ${task.ext.prefix} ${task.ext.args}
     """
 
     stub:

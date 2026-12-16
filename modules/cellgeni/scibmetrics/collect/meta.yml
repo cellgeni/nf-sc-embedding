@@ -1,10 +1,11 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scibmetrics/collect
-version: 1.0.0
+version: 2.0.0
 kind: Process
 description: >
   The scib-metrics table of one dataset from its runs' scores (every metric and the unscaled aggregates) and
-  scib-metrics' results-table figure; fails when runs were scored on different cells.
+  scib-metrics' results-table figure; names each row by `names` (a file scored once for several runs is given once
+  per run); fails when runs were scored on different cells.
 keywords:
   - scib
   - integration
@@ -38,6 +39,11 @@ input:
       type: file
       description: Per-run summaries from scibmetrics/benchmark.
       pattern: "*.scib.json"
+    - name: names
+      type: list
+      description: >
+        Optional run names, in the order of scores and summaries: each file's row is named by its name, so a file
+        given once per run sharing it gives a row per run. Without it, each file's own run column is used.
     - name: scibmetrics_collect_args
       type: string
       description: Optional per-item options (none yet); ext.args, set by users, replaces them.

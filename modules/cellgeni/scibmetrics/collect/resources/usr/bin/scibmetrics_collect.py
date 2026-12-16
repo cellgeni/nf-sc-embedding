@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """The scib-metrics table of one dataset, from the per-run scores of scibmetrics/benchmark.
 
+--names, in the order of --scores and --summaries, names each file's row: a pipeline that scores an embedding once
+for several runs gives its file once per run. Without it, each file's own run column is used.
+
 Checks that every run was scored on the same cells (the summaries' cell digests), then writes <prefix>.scib.csv: one
 row per run, one column per metric, and the aggregates scib-metrics reports (Bio conservation and Batch correction
 are the means of their metrics, Total = 0.6 x Bio + 0.4 x Batch), all unscaled so that numbers compare across
@@ -59,21 +62,32 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scores", required=True, nargs="+", help="per-run scores (CSV)")
     parser.add_argument("--summaries", nargs="*", default=[], help="per-run summaries (JSON), to check the cells")
+    parser.add_argument("--names", nargs="*", default=[],
+                        help="the run of each scores file, in the same order (default: the file's own run column)")
     parser.add_argument("--prefix", required=True, help="output name prefix")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if args.names and len(args.names) != len(args.scores):
+        raise SystemExit(f"{len(args.names)} names for {len(args.scores)} scores files")
+    if args.names and args.summaries and len(args.summaries) != len(args.names):
+        raise SystemExit(f"{len(args.names)} names for {len(args.summaries)} summaries")
+    if len(set(args.names)) != len(args.names):
+        raise SystemExit(f"run names repeat: {args.names}")
 
     import pandas as pd
 
     digests = {}
-    for path in args.summaries:
+    for i, path in enumerate(args.summaries):
         with open(path) as handle:
             summary = json.load(handle)
-        digests[summary["run"]] = summary["cells_sha256"]
+        digests[args.names[i] if args.names else summary["run"]] = summary["cells_sha256"]
     if len(set(digests.values())) > 1:
         raise SystemExit(f"runs were scored on different cells: {digests}")
 
-    long = pd.concat([pd.read_csv(p) for p in args.scores], ignore_index=True)
+    frames = [pd.read_csv(p) for p in args.scores]
+    for name, frame in zip(args.names, frames):
+        frame["run"] = name
+    long = pd.concat(frames, ignore_index=True)
     types = long.drop_duplicates("metric").set_index("metric")["type"].to_dict()
     wide = long.pivot(index="run", columns="metric", values="value")
     metrics = [m for t in TYPES for m in wide.columns if types[m] == t]
