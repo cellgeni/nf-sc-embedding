@@ -9,6 +9,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 | [runs.yml](runs.yml) | `--runs` | The embeddings to compute, with hyperparameter grids |
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
 | [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
+| [req85978_samplesheet.csv](req85978_samplesheet.csv), [req85978_runs.yml](req85978_runs.yml), [req85978.config](req85978.config) | `-c req85978.config` | A real run on the Sanger farm (below) |
 
 ```bash
 nextflow run cellgeni/nf-sc-embedding -profile sanger \
@@ -141,3 +142,30 @@ AAACCCAAGAAACACT-1,S2,B
   To match on an obs column instead of the cell names, give `--barcode_column <column>`.
 - **Without a `sample_id` column,** every row of the file is matched to every sample.
 - **A column obs already has** is added as `<column>_metadata`.
+
+## REQ-85978: a real run on the Sanger farm
+
+[req85978_samplesheet.csv](req85978_samplesheet.csv), [req85978_runs.yml](req85978_runs.yml) and
+[req85978.config](req85978.config) run the pipeline on four skin-organoid multiome samples of REQ-85978, one per
+sequencing batch. They are checked at the end of every development phase, on top of the synthetic test profiles.
+
+| Datasets | From | Shows |
+|---|---|---|
+| `HCA_SkO15716945.rna`, `.atac`, and the 3 other samples | each sample's cellranger-arc `.h5` file, with the cell types of `20251030_macs_broad.csv` | a 10x multiome input, shared metadata picked by `sample_id` |
+| `sko.rna` | the same 4 files, pooled | pooling with `--barcode_delimiter`, batch column `sample_id` |
+| `sko.atac` | the 4 samples' cells of nfatac_screen's combined object | an AnnData input used as it is (one peak set for every sample) |
+| `sko_split.<sample_id>.atac` | the same object, split by `sample_id` | `split_by` |
+
+The ATAC object is made once, with adata-cli (about 2 minutes; 17,888 cells x 2,337,084 peaks, 6.7 GB):
+
+```bash
+adata subset /lustre/scratch127/cellgen/cellgeni/tickets/REQ-85978/results/sko/nfatac_screen/combined_anndata_object.h5ad \
+    -o .dev/req85978/sko4_atac.h5ad \
+    -q "sample_id in HCA_SkO15662305_HCA_SkO15716945,HCA_SkO15667378_HCA_SkO15716948,HCA_SkO15747149_HCA_SkO15747053,HCA_SkO15856736_HCA_SkO15856448"
+```
+
+Then, from the repository root:
+
+```bash
+nextflow run . -profile sanger -c examples/req85978.config --outdir .dev/req85978/<phase>
+```
