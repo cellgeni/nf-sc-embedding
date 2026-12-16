@@ -4,6 +4,7 @@
 """
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -85,6 +86,19 @@ def test_gpu_tfidf_equals_cpu_tfidf():
     assert np.allclose(result.data, expected.data, rtol=1e-6, atol=0)
 
 
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
+def test_gpu_tfidf_of_selected_peaks_equals_cpu_tfidf():
+    import cupyx.scipy.sparse as cpsp
+
+    counts = edge_case_counts()
+    keep = np.flatnonzero(np.arange(counts.shape[1]) % 3 == 0)
+    totals = np.asarray(counts.sum(axis=1)).ravel()
+    result = lsi.tfidf(cpsp.csr_matrix(counts[:, keep]), scale_factor=1e4, cell_totals=totals, gpu=True).get()
+    expected = lsi.tfidf(counts[:, keep], scale_factor=1e4, cell_totals=totals)
+    assert same_csr(result, expected)
+    assert np.allclose(result.data, expected.data, rtol=1e-6, atol=0)
+
+
 def test_parallel_products_equal_scipy():
     rng = np.random.default_rng(0)
     matrix = sp.random(60, 400, density=0.1, format="csr", dtype=np.float32, random_state=rng)
@@ -102,6 +116,41 @@ def test_parallel_svds_equals_scipy_svds():
     ref_u, ref_s, _ = svds(matrix.astype(np.float64), k=10, random_state=3)
     assert np.allclose(s, ref_s, rtol=1e-12)
     assert np.allclose(np.abs((u * ref_u).sum(axis=0)), 1, atol=1e-10), "same vectors, up to sign"
+
+
+def test_tfidf_of_selected_peaks_divides_by_every_peak():
+    counts = edge_case_counts()
+    keep = np.flatnonzero(np.arange(counts.shape[1]) % 3 == 0)
+    totals = np.asarray(counts.sum(axis=1)).ravel()
+    result = lsi.tfidf(counts[:, keep], scale_factor=1e4, cell_totals=totals)
+    expected = lsi.tfidf(counts.copy(), scale_factor=1e4)[:, keep]
+    assert same_csr(result, expected)
+    assert np.array_equal(result.data, expected.data), "the selected columns of the TF-IDF of every peak"
+
+
+def test_lsi_mask_is_matched_by_name(tmp_path):
+    counts = edge_case_counts()
+    names = [f"p{j}" for j in range(counts.shape[1])]
+    obs = pd.DataFrame(index=[f"c{i}" for i in range(counts.shape[0])])
+    ad.AnnData(X=counts, obs=obs, var=pd.DataFrame(index=names)).write_h5ad(tmp_path / "atac.h5ad")
+    keep = np.arange(len(names)) % 3 == 0
+
+    def mask(name, selected, index):
+        var = pd.DataFrame({"selected": selected}, index=index)
+        ad.AnnData(obs=pd.DataFrame(index=pd.Index([], dtype=str)), var=var).write_h5ad(tmp_path / name)
+
+    def run(prefix, selected):
+        lsi.main(["--adata", str(tmp_path / "atac.h5ad"), "--prefix", str(tmp_path / prefix),
+                  "--selected", str(tmp_path / selected), "--n-comps", "5", "--seed", "0"])
+        return ad.read_h5ad(tmp_path / f"{prefix}.lsi.h5ad").obsm["X_lsi"]
+
+    mask("in_order.h5ad", keep, names)
+    mask("reversed.h5ad", keep[::-1], names[::-1])
+    mask("other.h5ad", keep, [f"q{j}" for j in range(len(names))])
+    assert np.array_equal(run("a", "in_order.h5ad"), run("b", "reversed.h5ad"))
+    assert json.loads((tmp_path / "a.lsi.json").read_text())["params"]["n_features"] == keep.sum()
+    with pytest.raises(SystemExit, match="other features"):
+        run("c", "other.h5ad")
 
 
 def write(path, obs):

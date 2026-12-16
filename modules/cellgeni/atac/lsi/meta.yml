@@ -1,10 +1,10 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/atac/lsi
-version: 1.1.0
+version: 2.0.0
 kind: Process
 description: >
-  LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding (cell names,
-  obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+  LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD of the selected features) into a slim
+  embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
 keywords:
   - atac
   - lsi
@@ -46,6 +46,10 @@ input:
       type: file
       description: ATAC object.
       pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Feature mask from snapatac2/selectfeatures (var['selected']), matched by name. TF-IDF divides by each cell's counts over every feature; the SVD is of the selected ones.
+      pattern: "*.h5ad"
     - name: atac_lsi_args
       type: string
       description: Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them.

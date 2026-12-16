@@ -2,10 +2,11 @@ nextflow.enable.types = true
 
 /*
  * LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD) into a slim embedding: cell names,
- * obsm['X_lsi'] and uns['lsi']. NumPy/SciPy on CPU, CuPy when the task has an accelerator. Options in
- * atac_lsi_args (per item) or ext.args (users): --counts-key (default X), --scale-factor (default 1e4), --n-comps
- * (default 50), --no-scale-embeddings, --drop-first, --seed (default 0). On CPU, ARPACK's sparse products use every
- * thread of the task.
+ * obsm['X_lsi'] and uns['lsi']. NumPy/SciPy on CPU, CuPy when the task has an accelerator. `selected` is a feature
+ * mask from snapatac2/selectfeatures: TF-IDF divides by each cell's counts over every feature, and the SVD is of the
+ * selected ones. Options in atac_lsi_args (per item) or ext.args (users): --counts-key (default X), --scale-factor
+ * (default 1e4), --n-comps (default 50), --no-scale-embeddings, --drop-first, --seed (default 4). On CPU, ARPACK's
+ * sparse products use every thread of the task.
  */
 process ATAC_LSI {
     tag id
@@ -21,7 +22,7 @@ process ATAC_LSI {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, atac_lsi_args: String?, output_prefix: String?)
+    record(id: String, meta: Record?, adata: Path, selected: Path, atac_lsi_args: String?, output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
@@ -41,7 +42,8 @@ process ATAC_LSI {
     export OMP_NUM_THREADS=${task.cpus} OPENBLAS_NUM_THREADS=${task.cpus} NUMBA_NUM_THREADS=${task.cpus}
     cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
     export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
-    atac_lsi.py --adata ${adata} --prefix ${task.ext.prefix} ${task.accelerator ? '--gpu' : ''} ${task.ext.args}
+    atac_lsi.py --adata ${adata} --selected ${selected} --prefix ${task.ext.prefix} \\
+        ${task.accelerator ? '--gpu' : ''} ${task.ext.args}
     """
 
     stub:

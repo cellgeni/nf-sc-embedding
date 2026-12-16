@@ -1,5 +1,5 @@
 {
-    "30 LSI components, first dropped": {
+    "30 LSI components of the selected peaks, first dropped": {
         "content": [
             {
                 "key": "X_lsi",
@@ -7,16 +7,17 @@
                 "n_dims": 30,
                 "params": {
                     "counts_key": "X",
+                    "n_features": 1000,
                     "scale_factor": 10000.0,
                     "n_comps": 30,
                     "scale_embeddings": true,
                     "drop_first": true,
-                    "seed": 0
+                    "seed": 4
                 },
                 "device": "cpu"
             }
         ],
-        "timestamp": "2026-12-09T01:43:02.198227359",
+        "timestamp": "2026-12-16T17:20:19.633115547",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
