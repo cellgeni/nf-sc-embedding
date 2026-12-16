@@ -5,19 +5,46 @@ nextflow.enable.types = true
  * hyperparameter grids, UMAP figures and scib-metrics scores.
  * Design, contracts and roadmap: docs/architecture.md
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ *
+ * Other pipelines include this workflow: its params block is the input (the samplesheet as a channel of Row
+ * records, the runs sheet and the settings) and its publish section the output, one channel per entry.
+ *
+ *   STEP 1   members           one per samplesheet row and modality, once the rows pass the cross-row checks
+ *   STEP 2   INGEST            one AnnData per sample and modality
+ *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
+ *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
+ *   STEP 5   EMBED_RNA, EMBED_ATAC   one embedding per run
+ *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (--assemble)
+ *
+ * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
+ * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 45 runs (38 RNA, 7 ATAC) -> 45 embeddings -> 45 UMAPs and 9
+ * figure sets, 9 scored runs and 2 score tables, 9 assembled objects.
+ *
+ *   dataset                    batches  runs                                                    scored
+ *   S1.rna, S2.rna, S3.rna     1        pca, pca_grid-01 ... pca_grid-04, pca_baseline (6 each)  no: a single batch
+ *   atlas.rna                  3        the same 6                                              yes
+ *   pbmc.D1.rna, pbmc.D2.rna   1        the same 6 and pca_scaled (7 each)                      no
+ *   S1.atac, S2.atac           1        lsi, lsi_baseline (2 each)                              no
+ *   atlas.atac                 2        lsi, spectral, lsi_baseline                             yes
  */
 
-// IMPORT PLUGINS, SUBWORKFLOWS AND FUNCTIONS
-include { paramsHelp; paramsSummaryLog; samplesheetToList; validateParameters } from 'plugin/nf-schema'
-include { SC_EMBEDDING } from './workflows/sc_embedding'
-include { baselineRuns; resolveEngine; runSpecs } from './workflows/routes'
-include { Assembled; Plots; RunSpec; Scores; ScoreTable; Umap } from './workflows/types'
+include { paramsHelp; paramsSummaryLog; validateParameters } from 'plugin/nf-schema'
+include { INGEST } from './subworkflows/local/ingest'
+include { DATASETS } from './subworkflows/local/datasets'
+include { EMBED_RNA } from './subworkflows/local/embed_rna'
+include { EMBED_ATAC } from './subworkflows/local/embed_atac'
+include { VISUALISE } from './subworkflows/local/visualise'
+include { EVALUATE } from './subworkflows/local/evaluate'
+include { ASSEMBLE } from './subworkflows/local/assemble'
+include { baselineRuns; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
+include { Assembled; DatasetRow; EmbeddingRow; Member; Plots } from './workflows/types'
+include { Row; RunSpec; Scores; ScoreTable; Umap } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
 // and the Sanger GPU settings) are declared in nextflow.config.
 params {
-    // Input
-    input: Path
+    // Input: the samplesheet, read with assets/schema_input.json
+    input: Channel<Row>
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
     concat_join: String = 'outer'
@@ -81,73 +108,64 @@ params {
 // WORKFLOW
 workflow {
     main:
-    // Help message
-    if (params.help || params.helpFull) {
-        exit(0, paramsHelp(
-            parameter: !params.help || params.help == 'true' ? null : params.help,
-            beforeText: helpBefore(),
-            command: 'nextflow run cellgeni/nf-sc-embedding --input samplesheet.csv --runs runs.yml'
-        ))
+    // Help, parameter checks and the parameter summary only when this pipeline is launched, not included
+    if ("${moduleDir}" == "${projectDir}") {
+        if (params.help || params.helpFull) {
+            exit(0, paramsHelp(
+                parameter: !params.help || params.help == 'true' ? null : params.help,
+                beforeText: helpBefore(),
+                command: 'nextflow run cellgeni/nf-sc-embedding --input samplesheet.csv --runs runs.yml'
+            ))
+        }
+        validateParameters()
+        log.info(paramsSummaryLog())
     }
 
-    // Check the parameters against nextflow_schema.json
-    validateParameters()
-    log.info(paramsSummaryLog())
-
-    // Read the samplesheet, and group its rows into datasets (one per dataset name and modality). Values on the
-    // running example (examples/samplesheet.csv with examples/runs.yml; pbmc has two donors, D1 and D2):
-    //   rows    7 maps, one per samplesheet row (sampleRows, below), e.g. the 4th:
-    //           [id: 'S1', dataset: 'atlas', rna: /data/S1/gex.h5ad, atac: /data/S1/atac.h5ad,
-    //            metadata: /data/S1/cells.csv, split_by: null]
-    //   groups  8 maps, one per dataset name and modality (datasetGroups, below), e.g.
-    //           [name: 'atlas', modality: 'rna', samples: ['S1', 'S2', 'S3'], split_by: null]
-    def rows = sampleRows()
-    def groups = datasetGroups(rows)
-
-    // Work out the runs (workflows/routes.nf), and check that they and the samplesheet name the same modalities
-    //   specs      10 RunSpecs, one per run name: pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral, and the
-    //              baselines pca_baseline and lsi_baseline that --scib adds, e.g.
-    //              RunSpec(run: 'pca_grid-01', route: 'rna:pca', modality: 'rna', datasets: [],
-    //                      steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', pca_n_comps: '30', ...],
-    //                      tasks: [preprocess: 'preprocess-02', pca: 'pca-02'])
-    //   baselines  [rna: 'pca_baseline', atac: 'lsi_baseline'] (baselineRuns)
-    def specs = runSpecs(params.runs, params.scib, params.engine)
-    checkModalities(specs, groups)
+    // The runs (workflows/routes.nf): 10 RunSpecs, one per run name, e.g. RunSpec(run: 'pca_grid-01', route:
+    // 'rna:pca', modality: 'rna', datasets: [], steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', ...],
+    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']). baselines: [rna: 'pca_baseline', atac: 'lsi_baseline'].
+    // defaults: every step parameter's pipeline-wide value (stepParams in workflows/routes.nf lists which step reads
+    // which), the value a run takes when its runs-sheet entry leaves the parameter out; unset ones are left out
+    def defaults = [
+        rna_counts_key: params.rna_counts_key,
+        normalize_target_sum: params.normalize_target_sum,
+        hvg_flavor: params.hvg_flavor,
+        hvg_n_top_genes: params.hvg_n_top_genes,
+        hvg_batch_key: params.hvg_batch_key,
+        preprocess_engine: params.preprocess_engine,
+        pca_n_comps: params.pca_n_comps,
+        pca_scale: params.pca_scale,
+        pca_engine: params.pca_engine,
+        atac_counts_key: params.atac_counts_key,
+        tfidf_scale_factor: params.tfidf_scale_factor,
+        lsi_n_comps: params.lsi_n_comps,
+        lsi_drop_first: params.lsi_drop_first,
+        lsi_engine: params.lsi_engine,
+        select_n_features: params.select_n_features,
+        select_filter_lower_quantile: params.select_filter_lower_quantile,
+        select_filter_upper_quantile: params.select_filter_upper_quantile,
+        spectral_n_comps: params.spectral_n_comps,
+        spectral_distance_metric: params.spectral_distance_metric,
+        spectral_sample_size: params.spectral_sample_size,
+        spectral_weighted_by_sd: params.spectral_weighted_by_sd,
+        spectral_engine: params.spectral_engine,
+        seed: params.seed,
+    ]
+    def specs = runSpecs(params.runs, params.scib, params.engine, defaults)
     def baselines = baselineRuns()
-    log.info(specsSummary(specs, groups))
+    log.info(specsSummary(specs))
 
-    // Load the samples: each one once, with every file any of its rows names
-    // samples: one per sample id (7 rows -> 4: S1, S2, S3, pbmc)
-    //   fromList  one item per sampleFiles entry (below): [id, rna, atac, metadata]
-    //   map       into a Sample (workflows/types.nf)
-    //     field     type     from            example
-    //     id        String   r['id']         'S1'
-    //     dataset   String   r['id']         'S1': not read downstream; the datasets come from `groups`
-    //     rna       Path?    r['rna']        /data/S1/gex.h5ad
-    //     atac      Path?    r['atac']       /data/S1/atac.h5ad
-    //     metadata  Path?    r['metadata']   /data/S1/cells.csv
-    //     split_by  String?  null            the split column travels in `groups`
-    samples = channel.fromList(sampleFiles(rows)).map { r ->
-        record(
-            id: r['id'].toString(),
-            dataset: r['id'].toString(),
-            rna: r['rna'] as Path?,
-            atac: r['atac'] as Path?,
-            metadata: r['metadata'] as Path?,
-            split_by: null
-        )
-    }
-
-    // Tool arguments, from the parameters. Values on the running example, run with --scib:
-    //   name_args    ''                                ADATA_CONVERT, without the sample's --key: how cells are renamed
-    //                                with --barcode_delimiter (_ gives "--index-unique '_' --keep-obs-names barcode")
-    //   attach_args  ''                                ADATA_ATTACHOBS: the obs column matched to the metadata
-    //                                barcodes, when not the cell names (--barcode_column, or `barcode`, the original
-    //                                names, with --barcode_delimiter)
-    //   concat_args  '--join outer'                    ADATA_CONCAT
-    //   umap_args    '--n-neighbors 15 --min-dist 0.5 --seed 4'   SCANPY_UMAP
-    //   plot_args    "--dpi 150 --counts-key 'X'"      SCANPY_PLOTEMBEDDING
-    //   scib_args    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
+    // Tool arguments, from the parameters (values on the running example):
+    //   name_args     ''                ADATA_CONVERT's cell naming, less the sample's --key: with --barcode_delimiter
+    //                                   '_', "--index-unique '_' --keep-obs-names barcode"
+    //   attach_args   ''                ADATA_ATTACHOBS: the obs column matched to the metadata barcodes, when not the
+    //                                   cell names (--barcode_column, or `barcode`, the original names, with
+    //                                   --barcode_delimiter)
+    //   concat_args   '--join outer'    ADATA_CONCAT
+    //   inspect_args  "--batch-key 'sample' --label-key 'celltype'"   ANNDATA_INSPECT
+    //   umap_args     '--n-neighbors 15 --min-dist 0.5 --seed 4'      SCANPY_UMAP
+    //   plot_args     "--dpi 150 --counts-key 'X'"                    SCANPY_PLOTEMBEDDING
+    //   scib_args     "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def name_args = params.barcode_delimiter
         ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names barcode"
         : ''
@@ -156,132 +174,114 @@ workflow {
         : (params.barcode_delimiter ? 'barcode' : null)
     def attach_args = attach_on ? "--on '${attach_on}'" : ''
     def concat_args = "--join ${params.concat_join}"
+    def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}'"
     def umap_args = "--n-neighbors ${params.umap_n_neighbors} --min-dist ${params.umap_min_dist} --seed ${params.seed}"
     def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.rna_counts_key}'"
     def scib_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--fraction ${params.scib_fraction} --seed ${params.seed}"
-
-    // Compute engines of UMAP and scib-metrics (a route step's engine is a run parameter, resolved in runSpecs).
-    // With --engine auto (the default) both are 'gpu'.
+    // Engines of UMAP and scib-metrics (a route step's engine is a run parameter, resolved in runSpecs); with
+    // --engine auto (the default), both 'gpu'
     def umap_engine = resolveEngine('umap', params.umap_engine ?: params.engine)
     def scib_engine = resolveEngine('scib', params.scib_engine ?: params.engine)
 
-    // Run main workflow. run: a record of SC_EMBEDDING's channels: run.datasets, run.runs, run.embeddings,
-    // run.umaps, run.plots, run.scores, run.tables, run.assembled (workflows/sc_embedding.nf describes each)
-    run = SC_EMBEDDING(
-        samples,
-        groups,
-        specs,
-        baselines,
-        name_args,
-        attach_args,
-        concat_args,
-        params.batch_key,
-        params.label_key,
-        params.plot,
-        params.plot_color_by,
-        plot_args,
-        umap_args,
-        umap_engine,
-        params.scib,
-        scib_args,
-        scib_engine,
-        params.assemble
+    // STEP 1: members
+    // rows: List<Row>, once: the samplesheet's 7 rows, gathered in samplesheet order (toList: collect's Bag does not
+    // keep the order, which a pooled dataset is concatenated in) and checked against each other and against the
+    // runs. Every problem is reported, then the run stops. (The check is a map: an error raised in flatMap is
+    // reported only as an UndeclaredThrowableException.)
+    rows = params.input.toList().map { list ->
+        def problems = checkRows(list, specs)
+        if (problems) {
+            error(problems.join('\n'))
+        }
+        list
+    }
+    // members: Member, 11, e.g. atlas.rna's S1.rna: one per row and modality it names, with the row's place in the
+    // samplesheet
+    members = rows.flatMap { rs -> membersOf(rs) }
+
+    // STEP 2: INGEST. assays: Assay, 6, e.g. S1.rna
+    assays = INGEST(members, name_args, attach_args)
+
+    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.rna
+    datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args)
+
+    // STEP 4: runs
+    // runs: Run, 45, e.g. atlas.rna.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
+    // patterns match its name (an empty list matches every name), with what later steps need from the dataset and
+    // its run count: atlas.rna has 6 runs, pbmc.D1.rna 7 (pca_scaled's 'pbmc.*' matches it), atlas.atac 3.
+    runs = datasets.flatMap { d ->
+        def mine = specs.findAll { s -> s.modality == d.modality && matchesAny(d.name, s.datasets) }.toList()
+        mine.collect { s ->
+            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, route: s.route,
+                   steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
+                   n_batches: d.n_batches, n_runs: mine.size())
+        }.toList()
+    }
+
+    // STEP 5: the embeddings. embeddings: Embedding, 45 (38 RNA, 7 ATAC), e.g. atlas.rna.pca_grid-01
+    embeddings = EMBED_RNA(runs.filter { r -> r.modality == 'rna' })
+        .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
+
+    // STEP 6: figures, scores and assembled objects, each turned on by its flag: `filter { _e -> params.plot }`
+    // passes every embedding or none, so no task of that subworkflow starts when the flag is off.
+    // vis.umaps: Umap, 45, e.g. atlas.rna.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.rna
+    vis = VISUALISE(
+        embeddings.filter { _e -> params.plot }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
+        params.label_key, plot_args
+    )
+    // ev.scores: Scores, 9, e.g. atlas.rna.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.rna
+    ev = EVALUATE(embeddings.filter { _e -> params.scib }, baselines, scib_args, scib_engine)
+    // assembled: Assembled, 9, e.g. atlas.rna (none without --assemble)
+    assembled = ASSEMBLE(
+        embeddings.filter { _e -> params.assemble }, vis.umaps.filter { _u -> params.assemble }, params.plot
     )
 
-    // Where each dataset's counts object lives once the run is over: published if the pipeline wrote it
-    // locations: one per dataset (9)
-    //   map  record(dataset, adata)
-    //   field    type    from                                              example
-    //   dataset  String  d.id                                              'atlas.rna'
-    //   adata    String  produced: <outdir>/<dataset>/<its file name>      '<outdir>/atlas.rna/atlas.rna.h5ad'
-    //                    an input used as it is: its own path              ('/data/x.h5ad'; none on the example)
-    locations = run.datasets.map { d ->
-        record(dataset: d.id, adata: d.produced ? "${workflow.outputDir}/${d.id}/${d.adata.name}" : "${d.adata}")
-    }
-
     publish:
-    // Datasets: an object the pipeline wrote is published (adata); an input object is only recorded (input)
-    // datasets: one per dataset (9), the columns of datasets.csv
-    //   field      type      from                         example
-    //   id         String    d.id                         'atlas.rna'
-    //   name       String    d.name                       'atlas'
-    //   modality   String    d.modality                   'rna'
-    //   samples    String    d.samples, ;-separated       'S1;S2;S3'
-    //   n_obs      Integer   d.n_obs                      cells
-    //   n_batches  Integer   d.n_batches                  3
-    //   adata      Path?     d.adata, when produced       atlas.rna.h5ad
-    //   input      String?   d.adata's path, otherwise    null (the pipeline wrote all 9 datasets of the example)
-    //   summary    Path      d.summary                    atlas.rna.inspect.json
-    datasets = run.datasets.map { d ->
-        record(
-            id: d.id,
-            name: d.name,
-            modality: d.modality,
-            samples: d.samples.join(';'),
-            n_obs: d.n_obs,
-            n_batches: d.n_batches,
-            adata: d.produced ? d.adata : null,
-            input: d.produced ? null : "${d.adata}",
-            summary: d.summary
-        )
+    // datasets: DatasetRow, 9, e.g. atlas.rna (samples 'S1;S2;S3'), the rows of datasets.csv
+    datasets = datasets.map { d ->
+        record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), n_obs: d.n_obs,
+               n_batches: d.n_batches, adata: d.adata, summary: d.summary)
     }
-    // Embeddings, each with the location of its dataset's counts object
-    // embeddings: one per run and dataset (36), the columns of embeddings.csv
-    //   join  add adata from locations, matching `dataset` (many runs to one dataset)
-    //   map   the published fields, in column order (task is left out)
-    //   field      type    from          example
-    //   id         String  e.id          'atlas.rna.pca_grid-01'
-    //   run        String  e.run         'pca_grid-01'
-    //   dataset    String  e.dataset     'atlas.rna'
-    //   modality   String  e.modality    'rna'
-    //   route      String  e.route       'rna:pca'
-    //   key        String  e.key         'X_pca'
-    //   embedding  Path    e.embedding   atlas.rna.pca-02.pca.h5ad
-    //   summary    Path    e.summary     atlas.rna.pca-02.pca.json
-    //   adata      String  locations     '<outdir>/atlas.rna/atlas.rna.h5ad'
-    embeddings = run.embeddings.join(locations, by: 'dataset').map { e ->
-        record(
-            id: e.id,
-            run: e.run,
-            dataset: e.dataset,
-            modality: e.modality,
-            route: e.route,
-            key: e.key,
-            embedding: e.embedding,
-            summary: e.summary,
-            adata: e.adata
-        )
+    // embeddings: EmbeddingRow, 45, e.g. atlas.rna.pca_grid-01, the rows of embeddings.csv: the task is left out,
+    // and adata is where the dataset's counts object is published ('<outdir>/atlas.rna/atlas.rna.h5ad')
+    embeddings = embeddings.map { e ->
+        record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, key: e.key,
+               embedding: e.embedding, summary: e.summary,
+               adata: "${workflow.outputDir}/${e.dataset}/${e.dataset}.${e.adata.extension}")
     }
-    // runs: one file, runs.csv: one row per run name (8) with every resolved parameter (runsTable, below)
+    // runs: runs.csv, one row per run name (10) with every resolved parameter (runsTable, below)
     runs = channel.of(runsTable(specs)).collectFile(name: 'runs.csv')
-    // SC_EMBEDDING's channels as they are: umaps (36), plots (9), scores (7), scib (the score tables, 2),
+    // The subworkflows' channels as they are: umaps (45), plots (9), scores (9), scib (the score tables, 2),
     // assembled (9)
-    umaps = run.umaps
-    plots = run.plots
-    scores = run.scores
-    scib = run.tables
-    assembled = run.assembled
+    umaps = vis.umaps
+    plots = vis.plots
+    scores = ev.scores
+    scib = ev.tables
+    assembled = assembled
     // versions: every module sends record(process, tool, version) to the 'versions' topic once per task; unique
-    // keeps one of each, e.g. record(process: 'SC_EMBEDDING:EMBED_RNA:SCANPY_PCA', tool: 'scanpy', version: ...)
+    // keeps one of each, e.g. record(process: 'EMBED_RNA:SCANPY_PCA', tool: 'scanpy', version: ...)
     versions = channel.topic('versions').unique()
 }
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file (docs/output.md). Example
 // paths are for the run pca_grid-01 on atlas.rna.
 output {
-    // datasets.csv, and each dataset's files in <dataset>/: atlas.rna/atlas.rna.h5ad, atlas.rna/atlas.rna.inspect.json
-    // (a split part keeps its file name: pbmc.D1.rna/D1.h5ad)
-    datasets: Channel<Record> {
-        path { d -> "${d.id}/" }
+    // datasets.csv, and each dataset's counts object and summary in <dataset>/: atlas.rna/atlas.rna.h5ad,
+    // atlas.rna/atlas.rna.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
+    datasets: Channel<DatasetRow> {
+        path { d ->
+            d.adata >> "${d.id}/${d.id}.${d.adata.extension}"
+            d.summary >> "${d.id}/${d.id}.inspect.json"
+        }
         index {
             path 'datasets.csv'
             header true
         }
     }
     // embeddings.csv, and each run's embedding and summary, named after the run: atlas.rna/embeddings/pca_grid-01.h5ad
-    // and .json. Runs that share a task get a copy each (pca.h5ad and pca_grid-02.h5ad are the same file).
-    embeddings: Channel<Record> {
+    // and .json. Runs that share a task get a copy each (pca.h5ad and pca_grid-04.h5ad are the same file).
+    embeddings: Channel<EmbeddingRow> {
         path { e ->
             e.embedding >> "${e.dataset}/embeddings/${e.run}.h5ad"
             e.summary >> "${e.dataset}/embeddings/${e.run}.json"
@@ -304,7 +304,7 @@ output {
     plots: Channel<Plots> {
         path { p -> "${p.dataset}/" }
     }
-    // atlas.rna/scib/runs/pca_grid-01.csv
+    // atlas.rna/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
     scores: Channel<Scores> {
         path { s -> s.scores >> "${s.dataset}/scib/runs/${s.run}.csv" }
     }
@@ -335,96 +335,95 @@ output {
 
 // SAMPLESHEET
 
-// Samplesheet rows as maps, in the property order of assets/schema_input.json (samplesheetToList returns that
-// order, with empty cells as []).
+// The members of the samplesheet's rows: one per row and modality it names, in the dataset <name>.<modality>, where
+// the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet. (The
+// rows come as a list: a row read from a samplesheet without some columns is not a complete Row, so it cannot be
+// passed as one.)
 //
-//   samplesheet.csv -> [[id, dataset, rna, atac, metadata, split_by], ...]     an empty dataset takes the id
-//
-//   e.g. S1,,S1_rna,S1_atac,,      -> [S1,   S1,    S1_rna,   S1_atac, null, null ]
-//        S1,atlas,S1_rna,,,        -> [S1,   atlas, S1_rna,   null,    null, null ]
-//        S2,atlas,S2_rna,,,        -> [S2,   atlas, S2_rna,   null,    null, null ]
-//        pbmc,,pbmc_rna,,,donor    -> [pbmc, pbmc,  pbmc_rna, null,    null, donor]
-def sampleRows() -> List<Map> {
-    def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json").collect { row ->
-        def r = row as List
-        [id: r[0], dataset: r[1] ?: r[0], rna: r[2] ?: null, atac: r[3] ?: null, metadata: r[4] ?: null,
-         split_by: r[5] ?: null]
+//   [..., Row(id: 'S1', dataset: 'atlas', rna: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
+//     -> [..., Member(dataset: 'atlas.rna', name: 'atlas', assay: 'S1.rna', sample: 'S1', modality: 'rna',
+//                     source: gex.h5ad, position: 3, ...),
+//              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad, ...), ...]
+def membersOf(rows: List<Row>) -> List<Member> {
+    return (0..<rows.size()).collectMany { i ->
+        def row = rows[i]
+        def name = row.dataset ?: row.id
+        [rna: row.rna, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
+            record(dataset: "${name}.${e.key}", name: name, assay: "${row.id}.${e.key}", sample: row.id,
+                   modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i)
+        }.toList()
     }.toList()
-    // A sample listed in several datasets is ingested once: the files its rows name must agree. A row may leave a
-    // modality out, which keeps that modality of the sample out of the row's dataset.
-    rows.groupBy { r -> r['id'] }.entrySet().each { e ->
-        ['rna', 'atac', 'metadata'].each { column ->
-            def files = e.value.findAll { r -> r[column] }.collect { r -> "${r[column]}" }.toUnique().toList()
-            if (files.size() > 1) {
-                error("Sample ${e.key} is listed with different ${column} files: ${files.join(', ')}")
-            }
-        }
+}
+
+// The problems that need every row, and the runs, to see (R18: no silent mismatch between the samplesheet and the
+// runs sheet), as messages
+//   - a sample listed in several datasets is ingested once, so the files its rows name must agree (a row may leave a
+//     modality out, which keeps that modality of the sample out of the row's dataset)
+//   - split_by applies to a dataset of one row
+//   - the runs sheet and the samplesheet name the same modalities
+//   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality
+//
+//   rows S1 (rna a.h5ad), S1 (rna b.h5ad)           -> ['Sample S1 is listed with different rna files: a.h5ad, b.h5ad']
+//   runs of rna:pca and atac:lsi, rows of RNA only   -> ['The runs sheet has atac routes, but no samplesheet row has an
+//                                                        atac input']
+//   spectral's datasets: [atlsa]                     -> ["Run spectral: no atac dataset matches 'atlsa' in its
+//                                                        datasets"]
+//   datasets: [pbmc], pbmc split by donor            -> ["Run pca: ... matches 'pbmc' in its datasets (pbmc is split by
+//                                                        donor: its datasets are pbmc.<value>, e.g. 'pbmc.*')"]
+//   rows and runs that agree                         -> []
+def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
+    def files = rows.groupBy { r -> r.id }.entrySet().collectMany { e ->
+        def given = [
+            rna: e.value.collect { r -> r.rna }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
+            atac: e.value.collect { r -> r.atac }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
+            metadata: e.value.collect { r -> r.metadata }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList()
+        ]
+        given.entrySet().findAll { g -> g.value.size() > 1 }
+            .collect { g -> "Sample ${e.key} is listed with different ${g.key} files: ${g.value.join(', ')}" }.toList()
+    }.toList()
+    def splits = rows.groupBy { r -> r.dataset ?: r.id }.entrySet()
+        .findAll { e -> e.value.size() > 1 && e.value.any { r -> r.split_by } }
+        .collect { e -> "Dataset ${e.key}: split_by applies to a dataset of one row, but it has ${e.value.size()}" }
+        .toList()
+    def given = ['rna', 'atac'].findAll { m -> rows.any { r -> m == 'rna' ? r.rna : r.atac } }.toList()
+    def routed = specs.collect { s -> s.modality }.toUnique().toList()
+    def unrouted = routed.findAll { m -> !(m in given) }
+        .collect { m -> "The runs sheet has ${m} routes, but no samplesheet row has an ${m} input" }.toList()
+    def unused = given.findAll { m -> !(m in routed) }
+        .collect { m -> "The samplesheet has ${m} inputs, but the runs sheet has no ${m} route" }.toList()
+    def unmatched = specs.collectMany { s ->
+        def named = rows.findAll { r -> s.modality == 'rna' ? r.rna : r.atac }.toList()
+        s.datasets.findAll { p -> !named.any { r -> couldMatch("${p}", r.dataset ?: r.id, r.split_by != null) } }
+            .collect { p ->
+                def split = named.find { r -> r.split_by && matchesAny(r.dataset ?: r.id, ["${p}"]) }
+                def hint = split
+                    ? " (${p} is split by ${split.split_by}: its datasets are ${p}.<value>, e.g. '${p}.*')"
+                    : ''
+                "Run ${s.run}: no ${s.modality} dataset matches '${p}' in its datasets${hint}"
+            }.toList()
+    }.toList()
+    return files + splits + unrouted + unused + unmatched
+}
+
+// Whether a `datasets:` pattern can match a dataset of this name. A split dataset's parts are named <name>.<value>,
+// and the values are only known once the object is read, so a pattern with a '.' is checked on its part before the
+// first '.', and one without is checked on the name when it ends with '*' (which spans the '.<value>').
+//
+//   couldMatch('atlas', 'atlas', false)    -> true
+//   couldMatch('pbmc.*', 'pbmc', true)     -> true     matches pbmc.D1, pbmc.D2, ...
+//   couldMatch('pb*', 'pbmc', true)        -> true
+//   couldMatch('pbmc', 'pbmc', true)       -> false    the parts are pbmc.<value>, never pbmc
+def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
+    if (!split) {
+        return matchesAny(name, [pattern])
     }
-    return rows
-}
-
-// One entry per sample id with every file any of its rows names
-//
-//   [[id, dataset, rna, atac, metadata, split_by], ...] -> [[id, rna, atac, metadata], ...]     one per id
-//
-//   e.g. [S1,   S1,    S1_rna,   S1_atac, null, null ] \
-//        [S1,   atlas, S1_rna,   null,    null, null ] /  -> [S1,   S1_rna,   S1_atac, null]
-//        [S2,   atlas, S2_rna,   null,    null, null ]    -> [S2,   S2_rna,   null,    null]
-//        [pbmc, pbmc,  pbmc_rna, null,    null, donor]    -> [pbmc, pbmc_rna, null,    null]
-def sampleFiles(rows: List<Map>) -> List<Map> {
-    return rows.groupBy { r -> r['id'] }.entrySet().collect { e ->
-        def rna = e.value.find { r -> r['rna'] }
-        def atac = e.value.find { r -> r['atac'] }
-        def metadata = e.value.find { r -> r['metadata'] }
-        [id: e.key, rna: rna ? rna['rna'] : null, atac: atac ? atac['atac'] : null,
-         metadata: metadata ? metadata['metadata'] : null]
-    }.toList()
-}
-
-// One group per dataset name and modality: its samples in samplesheet order, and the split column of a single row
-//
-//   [[id, dataset, rna, atac, metadata, split_by], ...] -> [[name, modality, [id, ...], split_by], ...]
-//
-//   e.g. [S1,   S1,    S1_rna,   S1_atac, null, null ]    -> [S1,    rna,  [S1],     null ]
-//                                                            [S1,    atac, [S1],     null ]
-//        [S1,   atlas, S1_rna,   null,    null, null ] \
-//        [S2,   atlas, S2_rna,   null,    null, null ] /  -> [atlas, rna,  [S1, S2], null ]
-//        [pbmc, pbmc,  pbmc_rna, null,    null, donor]    -> [pbmc,  rna,  [pbmc],   donor]
-//
-//   split_by is the name of an obs column. ADATA_SPLIT later cuts the object into one dataset per value of it
-//   (pbmc.D1, pbmc.D2, ...), so it applies to a dataset of one row only.
-def datasetGroups(rows: List<Map>) -> List<Map> {
-    def names = rows.collect { r -> r['dataset'].toString() }.toUnique().toList()
-    return names.collectMany { name ->
-        def members = rows.findAll { r -> r['dataset'].toString() == name }.toList()
-        def splits = members.findAll { r -> r['split_by'] }.toList()
-        if (splits && members.size() > 1) {
-            error("Dataset ${name}: split_by applies to a dataset of one row, but it has ${members.size()}")
-        }
-        ['rna', 'atac'].findAll { m -> members.any { r -> r[m] } }.collect { m ->
-            [name: name, modality: m, samples: members.findAll { r -> r[m] }.collect { r -> r['id'].toString() }.toList(),
-             split_by: splits ? splits[0]['split_by'].toString() : null]
-        }
-    }.toList()
+    if (pattern.contains('.')) {
+        return matchesAny(name, [pattern.substring(0, pattern.indexOf('.'))])
+    }
+    return pattern.endsWith('*') && matchesAny(name, [pattern])
 }
 
 // RUNS
-
-// The runs sheet and the samplesheet name the same modalities: a route with no data, or data with no route, is a
-// mistake rather than something to skip
-//
-//   specs of rna:pca and atac:lsi, groups of RNA only  ->  error: the runs sheet has atac routes, but no samplesheet
-//                                                          row has an atac input
-def checkModalities(specs: List<RunSpec>, groups: List<Map>) {
-    def routed = specs.collect { s -> s.modality }.toUnique().toList()
-    def given = groups.collect { g -> g['modality'].toString() }.toUnique().toList()
-    routed.findAll { m -> !(m in given) }.each { m ->
-        error("The runs sheet has ${m} routes, but no samplesheet row has an ${m} input")
-    }
-    given.findAll { m -> !(m in routed) }.each { m ->
-        error("The samplesheet has ${m} inputs, but the runs sheet has no ${m} route")
-    }
-}
 
 // The runs as a table (runs.csv): one row per run name, its route, the datasets it is limited to and every parameter
 //
@@ -445,17 +444,17 @@ def runsTable(specs: List<RunSpec>) -> String {
 
 // The runs as the log shows them at the start
 //
-//   [RunSpec, ...], groups -> log text, one line per run
+//   [RunSpec, ...] -> log text, one line per run
 //
-//   e.g. 2 run(s) on 4 dataset group(s):
-//          pca: rna:pca = preprocess > pca
+//   e.g. 2 run(s):
+//          pca: rna:pca = preprocess-01 > pca-01
 //          lsi_wide: atac:lsi = lsi (datasets atlas)
-def specsSummary(specs: List<RunSpec>, groups: List<Map>) -> String {
+def specsSummary(specs: List<RunSpec>) -> String {
     def lines = specs.collect { s ->
         def where = s.datasets ? " (datasets ${s.datasets.join(', ')})" : ''
         "  ${s.run}: ${s.route} = ${s.tasks.values().join(' > ')}${where}"
     }
-    return "\n${specs.size()} run(s) on ${groups.size()} dataset group(s):\n" + lines.join('\n') + '\n'
+    return "\n${specs.size()} run(s):\n" + lines.join('\n') + '\n'
 }
 
 // HELP MESSAGE: the parameter list itself is generated from nextflow_schema.json by nf-schema

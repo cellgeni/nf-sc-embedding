@@ -46,36 +46,6 @@ def gpuSteps() -> List<String> {
     return ['preprocess', 'pca', 'lsi', 'spectral', 'umap', 'scib']
 }
 
-// The pipeline-wide value of every step parameter; unset ones are left out
-def stepDefaults() -> Map<String, String> {
-    def values = [
-        rna_counts_key: params.rna_counts_key,
-        normalize_target_sum: params.normalize_target_sum,
-        hvg_flavor: params.hvg_flavor,
-        hvg_n_top_genes: params.hvg_n_top_genes,
-        hvg_batch_key: params.hvg_batch_key,
-        preprocess_engine: params.preprocess_engine,
-        pca_n_comps: params.pca_n_comps,
-        pca_scale: params.pca_scale,
-        pca_engine: params.pca_engine,
-        atac_counts_key: params.atac_counts_key,
-        tfidf_scale_factor: params.tfidf_scale_factor,
-        lsi_n_comps: params.lsi_n_comps,
-        lsi_drop_first: params.lsi_drop_first,
-        lsi_engine: params.lsi_engine,
-        select_n_features: params.select_n_features,
-        select_filter_lower_quantile: params.select_filter_lower_quantile,
-        select_filter_upper_quantile: params.select_filter_upper_quantile,
-        spectral_n_comps: params.spectral_n_comps,
-        spectral_distance_metric: params.spectral_distance_metric,
-        spectral_sample_size: params.spectral_sample_size,
-        spectral_weighted_by_sd: params.spectral_weighted_by_sd,
-        spectral_engine: params.spectral_engine,
-        seed: params.seed,
-    ]
-    return stringValues(values)
-}
-
 def stringValues(values: Map) -> Map<String, String> {
     def kept = [:]
     values.entrySet().each { e ->
@@ -107,15 +77,15 @@ def stringValues(values: Map) -> Map<String, String> {
 //        RunSpec lsi           atac:lsi  tasks [lsi: lsi]
 //        RunSpec pca_baseline  rna:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
 //        RunSpec lsi_baseline  atac:lsi  tasks [lsi: lsi]                               the same parameters as lsi
-def runSpecs(runs: Path, scib: Boolean, engine: String) -> List<RunSpec> {
-    def rows = samplesheetToList(runs, "${projectDir}/assets/schema_runs.json")
+def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
+    def rows = samplesheetToList(runs, "${moduleDir}/../assets/schema_runs.json")
     def entries = rows.collect { row -> given((row as List)[0] as Map) }.toList()
     entries.each { e -> checkEntry(e) }
     if (scib) {
         def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
         entries = entries + routed.collect { m -> baselineEntry(m) }.toList()
     }
-    def points = entries.collectMany { e -> gridPoints(e) }.toList()
+    def points = entries.collectMany { e -> gridPoints(e, defaults) }.toList()
     checkNames(points)
     return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
 }
@@ -160,13 +130,13 @@ def routeParams(route: String) -> List<String> {
 
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
 // `name`, or else the route's method, plus -01, -02, ... in a grid. Its values are every parameter the route reads:
-// the entry's, else the pipeline's (stepDefaults), as strings.
+// the entry's, else the pipeline's (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
 //   [route: rna:pca, name: grid, pca_n_comps: [30, 50]]
 //     -> [route: rna:pca, run: grid-01, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 30, ...]]
 //        [route: rna:pca, run: grid-02, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 50, ...]]
 //   [route: atac:spectral, datasets: [atlas]]
 //     -> [route: atac:spectral, run: spectral, datasets: [atlas], values: [atac_counts_key: X, ...]]
-def gridPoints(entry: Map) -> List<Map> {
+def gridPoints(entry: Map, defaults: Map) -> List<Map> {
     def route = entry['route'].toString()
     def used = routeParams(route)
     def axes = entry.keySet().findAll { k -> k in used && entry[k] instanceof List }.toList()
@@ -174,11 +144,11 @@ def gridPoints(entry: Map) -> List<Map> {
         acc.collectMany { m -> (entry[k] as List).collect { v -> m + [(k): v] } }.toList()
     }
     def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1]
-    def defaults = stepDefaults().subMap(used)
+    def pipeline = stringValues(defaults).subMap(used)
     return grid.withIndex().collect { pair ->
         def name = grid.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
         def point = entry.subMap(used) + (pair[0] as Map)
-        [route: route, run: name, datasets: entry['datasets'] ?: [], values: defaults + stringValues(point)]
+        [route: route, run: name, datasets: entry['datasets'] ?: [], values: pipeline + stringValues(point)]
     }.toList()
 }
 
