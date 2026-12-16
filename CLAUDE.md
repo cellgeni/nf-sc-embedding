@@ -109,12 +109,12 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Runs:** a route is a chain of steps (`routeSteps()`); each step declares the parameters it reads
   (`stepParams()`). A task's id is its dataset plus the index of its distinct parameter signature, so runs that
   agree on a step and the steps before it share the task. Adding a route touches:
-  - `routeSteps`, `stepParams`, `stepDefaults`, `runsSheetFields`;
+  - `routeSteps`, `stepParams`, `stepDefaults`;
   - an `*Args` builder;
   - a branch in `embed_<modality>`;
   - the params block, `nextflow_schema.json` and `assets/schema_runs.json`.
 
-  The runs schema's property order must match `runsSheetFields()`.
+  Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** modules branch on `task.accelerator` (container and `--gpu`) and never set it. The workflow resolves each
   task's engine into `meta.engine`, `conf/base.config` turns that into `accelerator`, and `conf/sanger.config` adds
   the LSF `-gpu` request and the `gpu` queue.
@@ -159,8 +159,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
   when no input has it, keeps theirs when every input has it, and fails on a mix.
 - **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
-- **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. A runs-sheet list
-  value stays a List.
+- **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. Properties marked
+  `meta` come back as one map, the row's first element (`[[route: 'rna:pca', name: [], ...]]`), still with `[]` for
+  missing keys. A runs-sheet list value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`
   (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4.

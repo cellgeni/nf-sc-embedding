@@ -7,7 +7,7 @@ include { EMBED_ATAC } from '../subworkflows/local/embed_atac'
 include { VISUALISE } from '../subworkflows/local/visualise'
 include { EVALUATE } from '../subworkflows/local/evaluate'
 include { ANNDATA_ASSEMBLE } from '../modules/cellgeni/anndata/assemble'
-include { Sample; Dataset; Run; RunCount; Embedding; Umap; Plots; Scores; ScoreTable; Assembled } from './types'
+include { Sample; Dataset; RunSpec; Run; RunCount; Embedding; Umap; Plots; Scores; ScoreTable; Assembled } from './types'
 include { matchesAny } from './routes'
 
 /*
@@ -20,7 +20,7 @@ include { matchesAny } from './routes'
  * Overview
  *   inputs   samples    one per sample id (Sample)
  *            groups     the datasets to build, one per dataset name and modality (a value: List<Map>)
- *            specs      the run specs, one per run name (a value: List<Map>)
+ *            specs      the run specs, one per run name (a value: List<RunSpec>)
  *            baselines  modality -> the run scib-metrics compares every run against (a value)
  *            the rest   settings and tool arguments (values)
  *   STEP 1   INGEST            one AnnData per sample and modality (Assay)
@@ -63,19 +63,10 @@ workflow SC_EMBEDDING {
     //   samples   List<String>  its samples, in samplesheet order            ['S1', 'S2', 'S3']
     //   split_by  String?       an obs column to cut the object by           null ('donor' in pbmc's group)
     groups: List<Map>
-    // specs: the run specs, one map per run name (8: pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral), from
-    // main.nf's runSpecs (buildSpecs in workflows/routes.nf). A value: runsFor reads the whole list per dataset.
-    //   key       type                 what it is                             example
-    //   route     String                                                      'rna:pca'
-    //   run       String               the run's name                         'pca_grid-01'
-    //   datasets  List<String>         glob patterns of dataset names         [] (every dataset); ['pbmc.*']
-    //   steps     List<String>         the route's steps, in order            ['preprocess', 'pca']
-    //   modality  String                                                      'rna'
-    //   params    Map<String, String>  every parameter the route reads        [hvg_n_top_genes: '2000',
-    //                                                                          pca_n_comps: '30', ...]
-    //   tasks     Map<String, String>  step -> task name                      [preprocess: 'preprocess-01',
-    //                                                                          pca: 'pca-02']
-    specs: List<Map>
+    // specs: the run specs, one per run name (8: pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral; with --scib
+    // also pca_baseline and lsi_baseline), from runSpecs in workflows/routes.nf. A value: runsFor reads the whole list
+    // per dataset.
+    specs: List<RunSpec>
     // baselines: modality -> the run whose embedding scib-metrics' pcr_comparison compares every run against
     // (baselineRuns in workflows/routes.nf): [rna: 'pca_baseline', atac: 'lsi_baseline']
     baselines: Map<String, String>
@@ -141,13 +132,13 @@ workflow SC_EMBEDDING {
     //            below): atlas.rna gets 5 runs, pbmc.D1.rna 6, atlas.atac 2
     //   field     type                 from                example
     //   id        String               <dataset>.<run>     'atlas.rna.pca_grid-01'
-    //   run       String               s['run']            'pca_grid-01'
+    //   run       String               s.run               'pca_grid-01'
     //   dataset   String               d.id                'atlas.rna'
     //   modality  String               d.modality          'rna'
-    //   route     String               s['route']          'rna:pca'
-    //   steps     List<String>         s['steps']          ['preprocess', 'pca']
-    //   tasks     Map<String, String>  s['tasks']          [preprocess: 'preprocess-01', pca: 'pca-02']
-    //   params    Map<String, String>  s['params']         [hvg_n_top_genes: '2000', pca_n_comps: '30', ...]
+    //   route     String               s.route             'rna:pca'
+    //   steps     List<String>         s.steps             ['preprocess', 'pca']
+    //   tasks     Map<String, String>  s.tasks             [preprocess: 'preprocess-01', pca: 'pca-02']
+    //   params    Map<String, String>  s.params            [hvg_n_top_genes: '2000', pca_n_comps: '30', ...]
     runs = datasets.flatMap { d -> runsFor(d, specs) }
     // sizes: one per dataset (9): how many runs it has. VISUALISE, EVALUATE and per_dataset below gather a
     // dataset's items as soon as that many have arrived.
@@ -274,11 +265,10 @@ workflow SC_EMBEDDING {
 //                                    (pca_scaled's ['pbmc.*'] does not match 'atlas'; lsi and spectral are ATAC)
 //   runsFor(pbmc.D1.rna, specs)  ->  6 runs: the same 5, and pbmc.D1.rna.pca_scaled ('pbmc.*' matches 'pbmc.D1')
 //   runsFor(atlas.atac, specs)   ->  2 runs: atlas.atac.lsi, atlas.atac.spectral (spectral's ['atlas'] matches)
-def runsFor(d: Dataset, specs: List<Map>) -> List<Run> {
-    return specs.findAll { s -> s['modality'] == d.modality && matchesAny(d.name, s['datasets'] as List) }
+def runsFor(d: Dataset, specs: List<RunSpec>) -> List<Run> {
+    return specs.findAll { s -> s.modality == d.modality && matchesAny(d.name, s.datasets) }
         .collect { s ->
-            record(id: "${d.id}.${s['run']}", run: s['run'].toString(), dataset: d.id, modality: d.modality,
-                   route: s['route'].toString(), steps: s['steps'] as List<String>,
-                   tasks: s['tasks'] as Map<String, String>, params: s['params'] as Map<String, String>)
+            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, route: s.route,
+                   steps: s.steps, tasks: s.tasks, params: s.params)
         }.toList()
 }

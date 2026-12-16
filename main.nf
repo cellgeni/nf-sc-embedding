@@ -10,8 +10,8 @@ nextflow.enable.types = true
 // IMPORT PLUGINS, SUBWORKFLOWS AND FUNCTIONS
 include { paramsHelp; paramsSummaryLog; samplesheetToList; validateParameters } from 'plugin/nf-schema'
 include { SC_EMBEDDING } from './workflows/sc_embedding'
-include { baselineRuns; buildSpecs; entriesFromRows; resolveEngine } from './workflows/routes'
-include { Assembled; Plots; Scores; ScoreTable; Umap } from './workflows/types'
+include { baselineRuns; resolveEngine; runSpecs } from './workflows/routes'
+include { Assembled; Plots; RunSpec; Scores; ScoreTable; Umap } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
 // and the Sanger GPU settings) are declared in nextflow.config.
@@ -104,14 +104,14 @@ workflow {
     def rows = sampleRows()
     def groups = datasetGroups(rows)
 
-    // Work out the runs, and check that they and the samplesheet name the same modalities
-    //   specs      10 maps, one per run name (runSpecs): pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral, and
-    //              the baselines pca_baseline and lsi_baseline that --scib adds, e.g.
-    //              [route: 'rna:pca', run: 'pca_grid-01', datasets: [], steps: ['preprocess', 'pca'], modality: 'rna',
-    //               params: [hvg_n_top_genes: '2000', pca_n_comps: '30', ...],
-    //               tasks: [preprocess: 'preprocess-01', pca: 'pca-02']]
+    // Work out the runs (workflows/routes.nf), and check that they and the samplesheet name the same modalities
+    //   specs      10 RunSpecs, one per run name: pca, pca_grid-01 ... -04, pca_scaled, lsi, spectral, and the
+    //              baselines pca_baseline and lsi_baseline that --scib adds, e.g.
+    //              RunSpec(run: 'pca_grid-01', route: 'rna:pca', modality: 'rna', datasets: [],
+    //                      steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', pca_n_comps: '30', ...],
+    //                      tasks: [preprocess: 'preprocess-02', pca: 'pca-02'])
     //   baselines  [rna: 'pca_baseline', atac: 'lsi_baseline'] (baselineRuns)
-    def specs = runSpecs()
+    def specs = runSpecs(params.runs, params.scib, params.engine)
     checkModalities(specs, groups)
     def baselines = baselineRuns()
     log.info(specsSummary(specs, groups))
@@ -410,35 +410,13 @@ def datasetGroups(rows: List<Map>) -> List<Map> {
 
 // RUNS
 
-// The runs of the --runs sheet. --scib adds the unintegrated baseline of each modality the sheet has routes for.
-//
-//   runs sheet -> [[route, run, datasets, steps, modality, params, tasks], ...]
-//
-//   e.g. --scib, and --runs with [route: rna:pca, pca_n_comps: [30, 50]]
-//     entries  [rna:pca, pca_n_comps: [30, 50]]
-//              [rna:pca, name: pca_baseline]         added by --scib
-//     -> [rna:pca, pca-01,       ..., [pca_n_comps: 30, ...], [preprocess: preprocess, pca: pca-01]]
-//        [rna:pca, pca-02,       ..., [pca_n_comps: 50, ...], [preprocess: preprocess, pca: pca-02]]
-//        [rna:pca, pca_baseline, ..., [pca_n_comps: 50, ...], [preprocess: preprocess, pca: pca-02]]
-//
-//   ... is datasets [], steps [preprocess, pca] and modality rna. Runs whose parameters agree on a step and the
-//   steps before it share that step's task: here all three share preprocess, and pca_baseline shares pca-02's PCA.
-def runSpecs() -> List<Map> {
-    def entries = entriesFromRows(samplesheetToList(params.runs, "${projectDir}/assets/schema_runs.json"))
-    if (params.scib) {
-        def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
-        entries = entries + baselineEntries(routed)
-    }
-    return buildSpecs(entries, params.engine)
-}
-
 // The runs sheet and the samplesheet name the same modalities: a route with no data, or data with no route, is a
 // mistake rather than something to skip
 //
 //   specs of rna:pca and atac:lsi, groups of RNA only  ->  error: the runs sheet has atac routes, but no samplesheet
 //                                                          row has an atac input
-def checkModalities(specs: List<Map>, groups: List<Map>) {
-    def routed = specs.collect { s -> s['modality'].toString() }.toUnique().toList()
+def checkModalities(specs: List<RunSpec>, groups: List<Map>) {
+    def routed = specs.collect { s -> s.modality }.toUnique().toList()
     def given = groups.collect { g -> g['modality'].toString() }.toUnique().toList()
     routed.findAll { m -> !(m in given) }.each { m ->
         error("The runs sheet has ${m} routes, but no samplesheet row has an ${m} input")
@@ -448,46 +426,34 @@ def checkModalities(specs: List<Map>, groups: List<Map>) {
     }
 }
 
-// The unintegrated baseline run of each modality (baselineRuns), with the pipeline's parameters
-//
-//   [modality, ...] -> [[route, name], ...]
-//
-//   e.g. [rna, atac]  ->  [rna:pca, pca_baseline], [atac:lsi, lsi_baseline]
-def baselineEntries(modalities: List<String>) -> List<Map> {
-    def routes = [rna: 'rna:pca', atac: 'atac:lsi']
-    return modalities.collect { m -> [route: routes[m], name: baselineRuns()[m]] }.toList()
-}
-
 // The runs as a table (runs.csv): one row per run name, its route, the datasets it is limited to and every parameter
 //
-//   [[route, run, datasets, steps, modality, params, tasks], ...] -> CSV text, parameters in alphabetical order
+//   [RunSpec, ...] -> CSV text, parameters in alphabetical order
 //
 //   e.g. run,route,datasets,steps,...,lsi_n_comps,...,pca_n_comps,...
 //        pca-01,rna:pca,,preprocess>pca,...,,...,30,...         a parameter the route does not read is empty
 //        lsi_wide,atac:lsi,atlas,lsi,...,100,...,,...
-def runsTable(specs: List<Map>) -> String {
-    def keys = specs.collectMany { s -> (s['params'] as Map).keySet() }.toUnique().toSorted().toList()
+def runsTable(specs: List<RunSpec>) -> String {
+    def keys = specs.collectMany { s -> s.params.keySet() }.toUnique().toSorted().toList()
     def header = (['run', 'route', 'datasets', 'steps'] + keys).join(',')
     def lines = specs.collect { s ->
-        def values = s['params'] as Map
-        def fixed = ["${s['run']}", "${s['route']}", (s['datasets'] as List).join(';'), (s['steps'] as List).join('>')]
-        (fixed + keys.collect { k -> "${values[k] ?: ''}" }.toList()).join(',')
+        def fixed = [s.run, s.route, s.datasets.join(';'), s.steps.join('>')]
+        (fixed + keys.collect { k -> s.params[k] ?: '' }.toList()).join(',')
     }.toList()
     return ([header] + lines).join('\n') + '\n'
 }
 
 // The runs as the log shows them at the start
 //
-//   [[route, run, datasets, steps, modality, params, tasks], ...], groups -> log text, one line per run
+//   [RunSpec, ...], groups -> log text, one line per run
 //
 //   e.g. 2 run(s) on 4 dataset group(s):
 //          pca: rna:pca = preprocess > pca
 //          lsi_wide: atac:lsi = lsi (datasets atlas)
-def specsSummary(specs: List<Map>, groups: List<Map>) -> String {
+def specsSummary(specs: List<RunSpec>, groups: List<Map>) -> String {
     def lines = specs.collect { s ->
-        def tasks = (s['tasks'] as Map).values().join(' > ')
-        def where = (s['datasets'] as List) ? " (datasets ${(s['datasets'] as List).join(', ')})" : ''
-        "  ${s['run']}: ${s['route']} = ${tasks}${where}"
+        def where = s.datasets ? " (datasets ${s.datasets.join(', ')})" : ''
+        "  ${s.run}: ${s.route} = ${s.tasks.values().join(' > ')}${where}"
     }
     return "\n${specs.size()} run(s) on ${groups.size()} dataset group(s):\n" + lines.join('\n') + '\n'
 }

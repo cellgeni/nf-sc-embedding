@@ -172,7 +172,7 @@ What the code does today. Stages that are planned, not written, are marked with 
 
 ```
 main.nf        samplesheet → samples (one per id) and groups (one per dataset name and modality)
-               --runs → entries → specs (grids expanded, task names) and baselines
+               --runs → specs (RunSpec: grids expanded, task names; runSpecs in workflows/routes.nf)
 SC_EMBEDDING
  ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad, cell names) → ADATA_ATTACHOBS (cell metadata)
  ├ DATASETS    per dataset: one assay as it is | ADATA_CONCAT (several samples) | ADATA_SPLIT (split_by),

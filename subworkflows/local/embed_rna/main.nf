@@ -20,7 +20,7 @@ include { preprocessArgs; pcaArgs } from '../../../workflows/routes'
  *   output   embeddings         one per run and RNA dataset (Embedding)
  *
  * Runs share tasks. Two runs whose parameters agree on a step, and on every step before it, get the same task name
- * for that step (planned in workflows/routes.nf, `buildSpecs`). So steps 1 and 2 first turn the runs into tasks and
+ * for that step (planned in workflows/routes.nf, `nameTasks`). So steps 1 and 2 first turn the runs into tasks and
  * drop the duplicates, and step 3 hands each task's output to every run that named it.
  *
  * Example values below: examples/samplesheet.csv with examples/runs.yml, on the pooled dataset atlas.rna, where 5

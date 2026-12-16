@@ -57,7 +57,7 @@ numbered only when its step has more than one distinct setting in the runs sheet
 | task | `<dataset>.<task name>` | `atlas.rna.pca-02` |
 | UMAP task | `<embedding task>.umap` | `atlas.rna.pca-02.umap` |
 
-The task names come from the pipeline's planner (`buildSpecs` in `workflows/routes.nf`); `.dev/flow/specs_all.nf`
+The task names come from the pipeline's planner (`runSpecs` in `workflows/routes.nf`); `.dev/flow/specs_all.nf`
 prints them, with every step's arguments, for a runs sheet.
 
 ## Glossary
@@ -72,10 +72,10 @@ The plan (`groups`, `specs`) is worked out in `main.nf` before any task starts; 
 | dataset | The cells one set of embeddings is computed on: one assay as it is, several concatenated, or one part of a split. | `atlas.rna`, `pbmc.D1.rna` | DATASETS, `Dataset` |
 | route | A chain of steps for one modality. | `rna:pca` = preprocess → pca | `routeSteps` |
 | step | One process in a route. It declares the parameters it reads. | `preprocess`, `pca`, `lsi` | `stepParams` |
-| entry | One runs-sheet row. A list value is a grid axis, not yet expanded. | `route: rna:pca, name: pca_grid, hvg_n_top_genes: [2000, 5000], pca_n_comps: [30, 50]` | `entriesFromRows` |
-| spec | One grid point of an entry: its name, route, resolved parameters, dataset patterns and the task name of each step. It is not tied to a dataset yet. | `pca_grid-01` | `buildSpecs`, `specs` |
+| entry | One runs-sheet row. A list value is a grid axis, not yet expanded. | `route: rna:pca, name: pca_grid, hvg_n_top_genes: [2000, 5000], pca_n_comps: [30, 50]` | `runSpecs` |
+| spec | One grid point of an entry: its name, route, resolved parameters, dataset patterns and the task name of each step. It is not tied to a dataset yet. | `pca_grid-01` | `gridPoints`, `RunSpec` |
 | run | One spec on one dataset. | `atlas.rna.pca_grid-01` | `runsFor`, `Run` |
-| task name | `<step>[-NN]`. Specs that agree on a step's parameters, and on those of every step before it, get the same name. | `pca-02` | `buildSpecs` |
+| task name | `<step>[-NN]`. Specs that agree on a step's parameters, and on those of every step before it, get the same name. | `pca-02` | `nameTasks` |
 | task | One process call: one step on one dataset. Every run whose spec has that task name uses it. | `atlas.rna.pca-02` | `taskId` |
 | embedding | A run's result: a slim `.h5ad` with the cell names and one obsm key, from the run's last task. Runs that share the task share the file. | `atlas.rna.pca-02.pca.h5ad`, key `X_pca` | `Embedding` |
 | run count | How many runs a dataset has. Steps that gather a dataset's runs start as soon as that many have arrived. | `atlas.rna 5` | `sizes`, `RunCount` |

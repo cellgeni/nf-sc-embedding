@@ -40,6 +40,20 @@ record Dataset {
     summary: Path
 }
 
+// One run of the runs sheet, before it meets a dataset: a route with one set of resolved parameters (every
+// parameter its steps read, as strings, engines resolved to cpu or gpu). `datasets` holds the sheet's glob patterns
+// (empty: every dataset of the modality); `tasks` maps each step to its task name, shared by every run that resolves
+// the step's parameters, and those of the steps before it, to the same values.
+record RunSpec {
+    run: String
+    route: String
+    modality: String
+    datasets: List<String>
+    steps: List<String>
+    params: Map<String, String>
+    tasks: Map<String, String>
+}
+
 // One route with one set of resolved parameters on one dataset; id = <dataset>.<run>.
 // `tasks` maps each step of the route to the id of the task that computes it (shared by every run that resolves
 // the step's parameters, and those of the steps before it, to the same values).

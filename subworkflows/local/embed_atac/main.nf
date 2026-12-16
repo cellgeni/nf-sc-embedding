@@ -24,7 +24,7 @@ include { lsiArgs; selectArgs; spectralArgs } from '../../../workflows/routes'
  *   output   embeddings                one per run and ATAC dataset (Embedding)
  *
  * Runs share tasks, as in EMBED_RNA. Two runs whose parameters agree on a step, and on every step before it, get the
- * same task name for that step (planned in workflows/routes.nf, `buildSpecs`). So steps 1 to 3 first turn the runs
+ * same task name for that step (planned in workflows/routes.nf, `nameTasks`). So steps 1 to 3 first turn the runs
  * into tasks and drop the duplicates, and step 4 hands each task's output to every run that named it. Two spectral
  * runs that differ only in spectral parameters, for example, share one feature selection.
  *

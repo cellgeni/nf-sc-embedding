@@ -1,7 +1,11 @@
 nextflow.enable.types = true
 
+include { samplesheetToList } from 'plugin/nf-schema'
+include { RunSpec } from './types'
+
 /*
- * The route catalogue and the run specs built from it (docs/architecture.md, "Routes and runs").
+ * The route catalogue, the run specs built from it, and each step's arguments (docs/architecture.md, "Routes and
+ * runs").
  *
  * A route is a chain of steps. A run spec is one route with one resolved set of parameters, before it meets a
  * dataset. Each step reads the parameters listed in stepParams(); a step's task name is shared by every spec that
@@ -40,15 +44,6 @@ def autoGpuSteps() -> List<String> {
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
     return ['preprocess', 'pca', 'lsi', 'spectral', 'umap', 'scib']
-}
-
-// Fields of the runs sheet, in the property order of assets/schema_runs.json (samplesheetToList returns rows in it)
-def runsSheetFields() -> List<String> {
-    return ['route', 'name', 'datasets', 'rna_counts_key', 'normalize_target_sum', 'hvg_flavor', 'hvg_n_top_genes',
-            'hvg_batch_key', 'preprocess_engine', 'pca_n_comps', 'pca_scale', 'pca_engine', 'atac_counts_key',
-            'tfidf_scale_factor', 'lsi_n_comps', 'lsi_drop_first', 'lsi_engine', 'select_n_features',
-            'select_filter_lower_quantile', 'select_filter_upper_quantile', 'spectral_n_comps',
-            'spectral_distance_metric', 'spectral_sample_size', 'spectral_weighted_by_sd', 'spectral_engine', 'seed']
 }
 
 // The pipeline-wide value of every step parameter; unset ones are left out
@@ -91,121 +86,175 @@ def stringValues(values: Map) -> Map<String, String> {
     return kept
 }
 
+/*
+ * RUN PLANNING: from the runs sheet to the run specs, worked out once before any task starts. runSpecs() reads the
+ * sheet and calls the functions below in order, each with an example:
+ *   checkEntry    the route exists and reads every parameter the entry sets
+ *   gridPoints    one point per grid combination, named, with every parameter its route reads
+ *   checkNames    run names are unique within a modality
+ *   withEngines   each step's engine resolved to cpu or gpu
+ *   nameTasks     the task of each step: runs that agree on a step and the steps before it share it
+ */
+
+// The run specs: one per run name, from the --runs sheet, and with --scib the baseline of each modality the sheet
+// has routes for
+//
+//   e.g. --runs [route: rna:pca, name: grid, pca_n_comps: [30, 50]] and [route: atac:lsi], with --scib
+//     entries  [route: rna:pca, name: grid, pca_n_comps: [30, 50]], [route: atac:lsi],
+//              [route: rna:pca, name: pca_baseline], [route: atac:lsi, name: lsi_baseline]       (baselineRuns)
+//     -> RunSpec grid-01       rna:pca   tasks [preprocess: preprocess, pca: pca-01]
+//        RunSpec grid-02       rna:pca   tasks [preprocess: preprocess, pca: pca-02]
+//        RunSpec lsi           atac:lsi  tasks [lsi: lsi]
+//        RunSpec pca_baseline  rna:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
+//        RunSpec lsi_baseline  atac:lsi  tasks [lsi: lsi]                               the same parameters as lsi
+def runSpecs(runs: Path, scib: Boolean, engine: String) -> List<RunSpec> {
+    def rows = samplesheetToList(runs, "${projectDir}/assets/schema_runs.json")
+    def entries = rows.collect { row -> given((row as List)[0] as Map) }.toList()
+    entries.each { e -> checkEntry(e) }
+    if (scib) {
+        def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
+        entries = entries + routed.collect { m -> baselineEntry(m) }.toList()
+    }
+    def points = entries.collectMany { e -> gridPoints(e) }.toList()
+    checkNames(points)
+    return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
+}
+
 // The unintegrated baseline run of each modality, which --scib adds: scib-metrics' PCR comparison scores every run
 // of a dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
 def baselineRuns() -> Map<String, String> {
     return [rna: 'pca_baseline', atac: 'lsi_baseline']
 }
 
-/*
- * Runs sheet entries, from the `--runs` rows. An entry is a map: route, optional name and datasets (glob patterns),
- * and step parameters whose list values are grid axes.
- */
-def entriesFromRows(rows: List) -> List<Map> {
-    def fields = runsSheetFields()
-    return rows.collect { row ->
-        def entry = [:]
-        fields.withIndex().each { pair ->
-            def value = (row as List)[pair[1] as Integer]
-            if (value != null && value != []) {
-                entry = entry + [(pair[0]): value]
-            }
-        }
-        entry
-    }.toList()
+def baselineEntry(modality: String) -> Map {
+    def routes = [rna: 'rna:pca', atac: 'atac:lsi']
+    return [route: routes[modality], name: baselineRuns()[modality]]
 }
 
-// The cartesian product of an entry's list values; `datasets` is a filter, not an axis
-def expandEntry(entry: Map) -> List<Map> {
-    def axes = entry.entrySet().findAll { e -> e.value instanceof List && e.key != 'datasets' }.toList()
-    def axisKeys = axes.collect { e -> e.key }.toList()
-    def fixed = entry.subMap(entry.keySet().findAll { k -> !(k in axisKeys) })
-    def grid = axes.inject([[:]]) { acc, axis ->
-        acc.collectMany { m -> (axis.value as List).collect { v -> m + [(axis.key): v] } }.toList()
+// The keys a runs-sheet entry gives (samplesheetToList returns the missing ones as [])
+//   [route: rna:pca, name: [], pca_n_comps: [30, 50], seed: []]  ->  [route: rna:pca, pca_n_comps: [30, 50]]
+def given(row: Map) -> Map {
+    return row.subMap(row.keySet().findAll { k -> row[k] != null && row[k] != [] })
+}
+
+// The route exists, and one of its steps reads every parameter the entry sets
+//   [route: rna:pca, pca_n_comps: 30]  ->  ok
+//   [route: rna:pca, lsi_n_comps: 30]  ->  error: Route rna:pca does not read lsi_n_comps
+def checkEntry(entry: Map) {
+    def route = entry['route'].toString()
+    if (!routeSteps().containsKey(route)) {
+        error("Unknown route '${route}': choose from ${routeSteps().keySet().join(', ')}")
     }
-    return grid.collect { m -> fixed + m }.toList()
+    def unused = entry.keySet().findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in routeParams(route)) }
+    if (unused) {
+        error("Route ${route} does not read ${unused.join(', ')}")
+    }
 }
 
-/*
- * Run specs from entries: one spec per grid point, with its resolved parameters, the datasets it applies to and
- * the task name of each step. Errors stop the run before any work starts.
- */
-def buildSpecs(entries: List<Map>, engine: String) -> List<Map> {
-    def catalogue = routeSteps()
-    def stepKeys = stepParams()
-    def defaults = stepDefaults()
-    def points = entries.collectMany { entry ->
-        def route = entry['route'].toString()
-        if (!catalogue.containsKey(route)) {
-            error("Unknown route '${route}': choose from ${catalogue.keySet().join(', ')}")
-        }
-        def used = catalogue[route].collectMany { s -> stepKeys[s] }.toList()
-        def unused = entry.keySet().findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in used) }.toList()
-        if (unused) {
-            error("Route ${route} does not read ${unused.join(', ')}")
-        }
-        def expanded = expandEntry(entry)
-        def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1]
-        def routeDefaults = defaults.subMap(used)
-        expanded.withIndex().collect { pair ->
-            def point = (pair[0] as Map).subMap(used)
-            def index = pair[1] as Integer
-            def name = expanded.size() > 1 ? "${base}-${pad2(index + 1)}" : base
-            [route: route, run: name, datasets: entry['datasets'] ?: [], values: routeDefaults + stringValues(point)]
-        }
+// The parameters a route's steps read, in step order
+//   'rna:pca'  ->  [rna_counts_key, normalize_target_sum, ..., preprocess_engine, pca_n_comps, pca_scale, seed,
+//                   pca_engine]
+def routeParams(route: String) -> List<String> {
+    return routeSteps()[route].collectMany { s -> stepParams()[s] }.toUnique().toList()
+}
+
+// One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
+// `name`, or else the route's method, plus -01, -02, ... in a grid. Its values are every parameter the route reads:
+// the entry's, else the pipeline's (stepDefaults), as strings.
+//   [route: rna:pca, name: grid, pca_n_comps: [30, 50]]
+//     -> [route: rna:pca, run: grid-01, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 30, ...]]
+//        [route: rna:pca, run: grid-02, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 50, ...]]
+//   [route: atac:spectral, datasets: [atlas]]
+//     -> [route: atac:spectral, run: spectral, datasets: [atlas], values: [atac_counts_key: X, ...]]
+def gridPoints(entry: Map) -> List<Map> {
+    def route = entry['route'].toString()
+    def used = routeParams(route)
+    def axes = entry.keySet().findAll { k -> k in used && entry[k] instanceof List }.toList()
+    def grid = axes.inject([[:]]) { acc, k ->
+        acc.collectMany { m -> (entry[k] as List).collect { v -> m + [(k): v] } }.toList()
+    }
+    def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1]
+    def defaults = stepDefaults().subMap(used)
+    return grid.withIndex().collect { pair ->
+        def name = grid.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
+        def point = entry.subMap(used) + (pair[0] as Map)
+        [route: route, run: name, datasets: entry['datasets'] ?: [], values: defaults + stringValues(point)]
     }.toList()
+}
+
+// Run names are unique within a modality: a run's id is <dataset>.<run>, and a dataset has one modality
+//   [rna:pca, run: pca], [atac:lsi, run: pca]                    ->  ok
+//   [rna:pca, run: pca], [rna:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name rna:pca
+def checkNames(points: List<Map>) {
     def names = points.collect { p -> "${p['route'].toString().tokenize(':')[0]}:${p['run']}" }.toList()
     def repeated = names.findAll { n -> names.findAll { m -> m == n }.size() > 1 }.toUnique().toList()
     if (repeated) {
         error("Two runs share the name ${repeated.join(', ')}: give each runs-sheet entry its own `name`")
     }
-    // Resolve every step's engine, then name the tasks: one name per distinct signature of a step
-    def specs = points.collect { p ->
-        def steps = catalogue[p['route'].toString()]
-        def values = p['values'] as Map<String, String>
-        steps.each { s ->
-            def key = "${s}_engine"
-            if (key in stepKeys[s]) {
-                values = values + [(key): resolveEngine(s, values[key] ?: engine)]
-            }
-        }
-        [route: p['route'], run: p['run'], datasets: p['datasets'], steps: steps,
-         modality: p['route'].toString().tokenize(':')[0], params: values]
-    }.toList()
-    def signatures = [:]
-    specs.each { spec ->
-        def steps = spec['steps'] as List<String>
-        steps.withIndex().each { pair ->
-            def step = pair[0] as String
-            def upto = steps.take((pair[1] as Integer) + 1)
-            def signature = signatureOf(upto, spec['params'] as Map<String, String>, stepKeys)
-            def known = (signatures[step] ?: []) as List
-            if (!(signature in known)) {
-                signatures = signatures + [(step): known + [signature]]
-            }
+}
+
+// Each step's engine, resolved to cpu or gpu: the run's <step>_engine, else --engine (resolveEngine). Engines are
+// parameters like any other, so a CPU run and a GPU run never share a task.
+//   [route: atac:lsi, values: [..., lsi_engine: auto]], --engine cpu  ->  values [..., lsi_engine: gpu]
+//   [route: atac:lsi, values: [...]],                    --engine cpu  ->  values [..., lsi_engine: cpu]
+def withEngines(point: Map, engine: String) -> Map {
+    def values = point['values'] as Map<String, String>
+    routeSteps()[point['route'].toString()].each { s ->
+        def key = "${s}_engine"
+        if (key in stepParams()[s]) {
+            values = values + [(key): resolveEngine(s, values[key] ?: engine)]
         }
     }
-    return specs.collect { spec ->
-        def steps = spec['steps'] as List<String>
-        def tasks = [:]
-        steps.withIndex().each { pair ->
-            def step = pair[0] as String
-            def upto = steps.take((pair[1] as Integer) + 1)
-            def known = signatures[step] as List
-            def index = known.indexOf(signatureOf(upto, spec['params'] as Map<String, String>, stepKeys))
-            def name = known.size() > 1 ? "${step}-${pad2(index + 1)}" : step
-            tasks = tasks + [(step): name]
+    return point + [values: values]
+}
+
+// The task of each step of each run. A step's signature is its parameters and those of the steps before it; runs
+// with the same signature share the task. A step with one signature among all runs is named after the step, one
+// with several <step>-01, -02, ... in order of first appearance.
+//   grid-01 [hvg_n_top_genes: 2000, pca_n_comps: 30]  ->  tasks [preprocess: preprocess-01, pca: pca-01]
+//   grid-02 [hvg_n_top_genes: 2000, pca_n_comps: 50]  ->  tasks [preprocess: preprocess-01, pca: pca-02]
+//   grid-03 [hvg_n_top_genes: 5000, pca_n_comps: 30]  ->  tasks [preprocess: preprocess-02, pca: pca-03]
+def nameTasks(points: List<Map>) -> List<RunSpec> {
+    def signatures = points.collect { p ->
+        stepSignatures(p['route'].toString(), p['values'] as Map<String, String>)
+    }.toList()
+    def steps = signatures.collectMany { sig -> sig.keySet() }.toUnique().toList()
+    def known = steps.inject([:]) { acc, step ->
+        acc + [(step): signatures.collect { sig -> sig[step] }.findAll { sig -> sig != null }.toUnique().toList()]
+    }
+    return points.withIndex().collect { pair ->
+        def p = pair[0] as Map
+        def tasks = signatures[pair[1] as Integer].entrySet().inject([:]) { acc, e ->
+            def options = known[e.key] as List
+            acc + [(e.key): options.size() > 1 ? "${e.key}-${pad2(options.indexOf(e.value) + 1)}" : e.key]
         }
-        spec + [tasks: tasks]
+        def route = p['route'].toString()
+        record(run: p['run'].toString(), route: route, modality: route.tokenize(':')[0],
+               datasets: p['datasets'] as List<String>, steps: routeSteps()[route],
+               params: p['values'] as Map<String, String>, tasks: tasks as Map<String, String>)
     }.toList()
 }
 
-def signatureOf(steps: List<String>, values: Map<String, String>, stepKeys: Map<String, List<String>>) -> String {
-    return steps.collect { s ->
-        s + '(' + stepKeys[s].collect { k -> "${k}=${values[k] ?: ''}" }.join(',') + ')'
-    }.join('>')
+// The signature of each step of a route: the step's parameters and those of the steps before it
+//   'rna:pca', [hvg_n_top_genes: 5000, pca_n_comps: 30, ...]
+//     -> [preprocess: 'preprocess(rna_counts_key=X,...,hvg_n_top_genes=5000,...)',
+//         pca: 'preprocess(...)>pca(pca_n_comps=30,...)']
+def stepSignatures(route: String, values: Map<String, String>) -> Map<String, String> {
+    def signature = ''
+    def signatures = [:]
+    routeSteps()[route].each { s ->
+        def own = s + '(' + stepParams()[s].collect { k -> "${k}=${values[k] ?: ''}" }.join(',') + ')'
+        signature = signature ? "${signature}>${own}" : own
+        signatures = signatures + [(s): signature]
+    }
+    return signatures
 }
 
+// An engine request (cpu, gpu or auto) resolved for one step: auto means the GPU for the steps in autoGpuSteps(),
+// and a step without a GPU path runs on the CPU
+//   resolveEngine('lsi', 'auto')            -> 'gpu'
+//   resolveEngine('pca', 'auto')            -> 'cpu'
+//   resolveEngine('selectfeatures', 'gpu')  -> 'cpu'
 def resolveEngine(step: String, requested: String) -> String {
     if (!(requested in ['cpu', 'gpu', 'auto'])) {
         error("Engine '${requested}' for ${step}: choose cpu, gpu or auto")
