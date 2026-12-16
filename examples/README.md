@@ -151,7 +151,7 @@ sequencing batch. They are checked at the end of every development phase, on top
 
 | Datasets | From | Shows |
 |---|---|---|
-| `HCA_SkO15716945.rna`, `.atac`, and the 3 other samples | each sample's cellranger-arc `.h5` file, with the cell types of `20251030_macs_broad.csv` | a 10x multiome input, shared metadata picked by `sample_id` |
+| `HCA_SkO15716945.rna`, `.atac`, and the 3 other samples | each sample's cellranger-arc raw `.h5` file, cut to the cells of `20251030_macs_broad.csv`, with their cell types | a 10x multiome input, shared metadata picked by `sample_id` |
 | `sko.rna` | the same 4 files, pooled | pooling with `--barcode_delimiter`, batch column `sample_id` |
 | `sko.atac` | the 4 samples' cells of nfatac_screen's combined object | an AnnData input used as it is (one peak set for every sample) |
 | `sko_split.<sample_id>.atac` | the same object, split by `sample_id` | `split_by` |
