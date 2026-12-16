@@ -27,7 +27,8 @@ include { Dataset; Embedding; RunCount; Scores; ScoreTable } from '../../../work
  * Example values below: examples/samplesheet.csv with examples/runs.yml, run with --scib. Only
  * atlas.rna (3 batches) and atlas.atac (2 batches) have two or more batches. On atlas.rna, 5 runs give 5 scoring
  * tasks, one per run (so pca and pca_grid-02, which share the PCA task pca-01, are scored separately), and one
- * table. The baseline of every RNA dataset is the run pca (baselines [rna: 'pca', atac: 'lsi']).
+ * table. The baseline of every RNA dataset is the run pca_baseline, which --scib adds and which shares pca's tasks
+ * (baselines [rna: 'pca_baseline', atac: 'lsi_baseline']).
  */
 workflow EVALUATE {
     take:
@@ -59,8 +60,8 @@ workflow EVALUATE {
     //   n_runs   Integer  5
     sizes: Channel<RunCount>
     // Values, the same for every item:
-    //   baselines       Map<String, String>  [rna: 'pca', atac: 'lsi']: modality -> the run whose embedding is the
-    //                                        unintegrated baseline (main.nf, baselineNames)
+    //   baselines       Map<String, String>  [rna: 'pca_baseline', atac: 'lsi_baseline']: modality -> the run whose
+    //                                        embedding is the unintegrated baseline (baselineRuns, workflows/routes.nf)
     //   benchmark_args  String               "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"
     //                                        (--batch_key, --label_key, --scib_fraction, --seed)
     //   scib_engine     String               'gpu': cpu or gpu, resolved from --scib_engine or --engine (auto: gpu)
@@ -79,11 +80,12 @@ workflow EVALUATE {
     //     adata    Path    d.adata  atlas.rna.h5ad
     eligible = datasets.filter { d -> d.n_batches > 1 }.map { d -> record(dataset: d.id, adata: d.adata) }
     // baseline: one per dataset (5 embeddings -> 1 on atlas.rna): the embedding of its modality's baseline run
-    //   filter  keep the embeddings whose run is baselines[modality]: pca on RNA datasets, lsi on ATAC ones
+    //   filter  keep the embeddings whose run is baselines[modality]: pca_baseline on RNA datasets, lsi_baseline on
+    //           ATAC ones
     //   map
     //     field         type    from         example
     //     dataset       String  e.dataset    'atlas.rna'
-    //     baseline      Path    e.embedding  atlas.rna.pca-01.pca.h5ad: the run pca's embedding
+    //     baseline      Path    e.embedding  atlas.rna.pca-01.pca.h5ad: the run pca_baseline's embedding (pca's task)
     //     baseline_key  String  e.key        'X_pca'
     baseline = embeddings.filter { e -> e.run == baselines[e.modality] }
         .map { e -> record(dataset: e.dataset, baseline: e.embedding, baseline_key: e.key) }

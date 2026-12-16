@@ -121,7 +121,8 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
   - Keys are the flat param names, so the command line and the sheet share one vocabulary and one schema.
   - Each entry expands to the cartesian product of its lists. Missing keys fall back to the flat params.
   - `datasets` limits an entry to some datasets, so a 96-run grid on a pooled dataset does not also run once per
-    sample. Routes given through params apply to every dataset.
+    sample.
+  - `--scib` adds the baseline runs `pca_baseline` and `lsi_baseline`.
   - The log prints the number of tasks per stage before any work starts.
 - **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `runs.csv` maps every run id to its route and
   every resolved value. Parameter values never appear in names.

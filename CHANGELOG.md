@@ -38,8 +38,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   `color`; a gene by id or symbol), per run and side by side.
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
   `--label_key` (default `celltype`), on a stratified subsample
-  (`--scib_fraction`), against an unintegrated baseline. Outputs are a table and scib-metrics' results figure,
-  both unscaled.
+  (`--scib_fraction`). PCR comparison scores against an unintegrated baseline, which `--scib` adds as a run of its
+  own: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), with the pipeline's parameters, sharing the tasks
+  of a run that has the same ones. Outputs are a table and scib-metrics' results figure, both unscaled.
 - **Outputs:** slim embedding objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's
   embedding and counts object, for nf-metacells). With `--assemble`, one object per dataset with every embedding.
   A dataset's figures, scores table and assembled object are made as soon as its own runs are done, whatever the

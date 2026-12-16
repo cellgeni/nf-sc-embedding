@@ -76,8 +76,8 @@ workflow SC_EMBEDDING {
     //   tasks     Map<String, String>  step -> task name                      [preprocess: 'preprocess-01',
     //                                                                          pca: 'pca-02']
     specs: List<Map>
-    // baselines: modality -> the run whose embedding scib-metrics' pcr_comparison compares every run against (main.nf's
-    // baselineNames): [rna: 'pca', atac: 'lsi']
+    // baselines: modality -> the run whose embedding scib-metrics' pcr_comparison compares every run against
+    // (baselineRuns in workflows/routes.nf): [rna: 'pca_baseline', atac: 'lsi_baseline']
     baselines: Map<String, String>
     // Settings and tool arguments, resolved by main.nf from the parameters (values on the running example):
     //   name_args          String    ''             ADATA_CONVERT's cell naming (--barcode_delimiter), less --key

@@ -91,6 +91,12 @@ def stringValues(values: Map) -> Map<String, String> {
     return kept
 }
 
+// The unintegrated baseline run of each modality, which --scib adds: scib-metrics' PCR comparison scores every run
+// of a dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
+def baselineRuns() -> Map<String, String> {
+    return [rna: 'pca_baseline', atac: 'lsi_baseline']
+}
+
 /*
  * Runs sheet entries, from the `--runs` rows. An entry is a map: route, optional name and datasets (glob patterns),
  * and step parameters whose list values are grid axes.

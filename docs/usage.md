@@ -120,9 +120,10 @@ colour with a panel per run.
 
 How it is run:
 - **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
-- **Baseline:** each dataset's plain `rna:pca` (or `atac:lsi`) run is its unintegrated baseline for PCR
-  comparison. One with default parameters, named `pca_baseline` (`lsi_baseline`), is added when the runs have none.
-  The baseline itself scores 0 on PCR comparison, as scib-metrics' "Unintegrated" row does.
+- **Baseline:** PCR comparison scores each run against an unintegrated baseline. `--scib` adds it as a run of its
+  own, with the pipeline's parameters: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), for each modality
+  the runs sheet has routes for. A run with the same parameters shares its tasks, so nothing is computed twice, and
+  the two names are taken. The baseline itself scores 0 on PCR comparison, as scib-metrics' "Unintegrated" row does.
 - **Subsample:** `--scib_fraction` scores a stratified, seeded subsample, the same cells for every run.
   tic-4101 used 0.2 for 1.3M cells.
 - **Engine:** scib defaults to the GPU (`auto`). A GPU task whose jax falls back to the CPU fails rather than run
