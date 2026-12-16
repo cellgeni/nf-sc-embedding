@@ -13,8 +13,10 @@ A *dataset* is a set of cells the embeddings are computed on. The samplesheet's 
 
 - **Ingest runs once per sample `id`,** whatever the number of datasets it is in, so a sample's rows must name the
   same files.
-- **10x inputs are converted to AnnData** with adata-cli. A row's `metadata` CSV is joined to obs.
+- **10x inputs are converted to AnnData** with adata-cli. RNA features are named by gene id, with the symbols in
+  `var['gene_symbols']`; `--plot_color_by` takes either. A row's `metadata` CSV is joined to obs.
 - **`--barcode_delimiter _`** renames barcodes to `<barcode>_<id>`, so samples that share barcodes can be pooled.
+  The original names stay in obs `barcode`, which the metadata is matched to.
   Pooling objects with duplicate cell names fails.
 - **Pooled datasets** are concatenated with adata-cli (`--concat_join outer|inner` for differing features).
 - **The batch column** `--batch_key` (default `sample`) gets the samplesheet ids, unless every pooled object

@@ -137,19 +137,22 @@ workflow {
     }
 
     // Tool arguments, from the parameters. Values on the running example, run with --scib:
-    //   attach_args  ''                                ADATA_ATTACHOBS: only the options that are set
-    //                                (--barcode_delimiter _ gives "--delimiter '_' --sample-column 'sample'")
+    //   name_args    ''                                ADATA_CONVERT, without the sample's --key: how cells are renamed
+    //                                with --barcode_delimiter (_ gives "--index-unique '_' --keep-obs-names barcode")
+    //   attach_args  ''                                ADATA_ATTACHOBS: the obs column matched to the metadata
+    //                                barcodes, when not the cell names (--barcode_column, or `barcode`, the original
+    //                                names, with --barcode_delimiter)
     //   concat_args  '--join outer'                    ADATA_CONCAT
     //   umap_args    '--n-neighbors 15 --min-dist 0.5 --seed 4'   SCANPY_UMAP
     //   plot_args    "--dpi 150 --counts-key 'X'"      SCANPY_PLOTEMBEDDING
     //   scib_args    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
-    def attach_args = [
-        params.barcode_delimiter
-            ? "--delimiter '${params.barcode_delimiter}' --sample-column '${params.batch_key}'"
-            : '',
-
-        params.barcode_column != 'obs_names' ? "--barcode-column '${params.barcode_column}'" : '',
-    ].findAll { a -> a }.join(' ')
+    def name_args = params.barcode_delimiter
+        ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names barcode"
+        : ''
+    def attach_on = params.barcode_column != 'obs_names'
+        ? params.barcode_column
+        : (params.barcode_delimiter ? 'barcode' : null)
+    def attach_args = attach_on ? "--on '${attach_on}'" : ''
     def concat_args = "--join ${params.concat_join}"
     def umap_args = "--n-neighbors ${params.umap_n_neighbors} --min-dist ${params.umap_min_dist} --seed ${params.seed}"
     def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.rna_counts_key}'"
@@ -168,7 +171,7 @@ workflow {
         groups,
         specs,
         baselines,
-        params.barcode_delimiter,
+        name_args,
         attach_args,
         concat_args,
         params.batch_key,

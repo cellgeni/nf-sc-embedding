@@ -172,7 +172,7 @@ What the code does today. Stages that are planned, not written, are marked with 
 main.nf        samplesheet → samples (one per id) and groups (one per dataset name and modality)
                --runs → entries → specs (grids expanded, task names) and baselines
 SC_EMBEDDING
- ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad) → ADATA_ATTACHOBS (cell metadata, cell names)
+ ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad, cell names) → ADATA_ATTACHOBS (cell metadata)
  ├ DATASETS    per dataset: one assay as it is | ADATA_CONCAT (several samples) | ADATA_SPLIT (split_by),
  │             then ANNDATA_INSPECT (cells, batches, stored values)
  ├ runs        per dataset: one Run per spec that applies to it (runsFor), and the dataset's run count

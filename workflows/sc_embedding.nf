@@ -80,7 +80,7 @@ workflow SC_EMBEDDING {
     // baselineNames): [rna: 'pca', atac: 'lsi']
     baselines: Map<String, String>
     // Settings and tool arguments, resolved by main.nf from the parameters (values on the running example):
-    //   barcode_delimiter  String?   null           set: barcodes become <barcode><delimiter><sample>
+    //   name_args          String    ''             ADATA_CONVERT's cell naming (--barcode_delimiter), less --key
     //   attach_args        String    ''             ADATA_ATTACHOBS's arguments
     //   concat_args        String    '--join outer' ADATA_CONCAT's arguments
     //   batch_key          String    'sample'       the obs column with the batch (pooled datasets: the sample)
@@ -94,7 +94,7 @@ workflow SC_EMBEDDING {
     //   scib_args          String    "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"
     //   scib_engine        String    'gpu'
     //   assemble           Boolean   true           one object per dataset with every embedding
-    barcode_delimiter: String?
+    name_args: String
     attach_args: String
     concat_args: String
     batch_key: String
@@ -117,7 +117,7 @@ workflow SC_EMBEDDING {
     //   modality  String                                                   'rna'
     //   adata     Path     converted and/or with metadata attached         S1.rna.h5ad
     //   produced  Boolean  written by INGEST; false for an input as it is  true (pbmc.rna: false)
-    ingest = INGEST(samples, barcode_delimiter, attach_args)
+    ingest = INGEST(samples, name_args, attach_args)
     // inspect_args: ANNDATA_INSPECT's arguments, "--batch-key 'sample' --label-key 'celltype'"
     inspect_args = "--batch-key '${batch_key}' --label-key '${label_key}'"
     // STEP 2: DATASETS. datasets: one Dataset per dataset (9)
