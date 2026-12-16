@@ -17,7 +17,7 @@ include { RunSpec } from './types'
 def routeSteps() -> Map<String, List<String>> {
     return [
         'rna:pca': ['preprocess', 'pca'],
-        'atac:lsi': ['lsi'],
+        'atac:lsi': ['selectfeatures', 'lsi'],
         'atac:spectral': ['selectfeatures', 'spectral'],
     ]
 }
@@ -74,9 +74,9 @@ def stringValues(values: Map) -> Map<String, String> {
 //              [route: rna:pca, name: pca_baseline], [route: atac:lsi, name: lsi_baseline]       (baselineRuns)
 //     -> RunSpec grid-01       rna:pca   tasks [preprocess: preprocess, pca: pca-01]
 //        RunSpec grid-02       rna:pca   tasks [preprocess: preprocess, pca: pca-02]
-//        RunSpec lsi           atac:lsi  tasks [lsi: lsi]
+//        RunSpec lsi           atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]
 //        RunSpec pca_baseline  rna:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
-//        RunSpec lsi_baseline  atac:lsi  tasks [lsi: lsi]                               the same parameters as lsi
+//        RunSpec lsi_baseline  atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]   the same as lsi
 def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
     def rows = samplesheetToList(runs, "${moduleDir}/../assets/schema_runs.json")
     def entries = rows.collect { row -> given((row as List)[0] as Map) }.toList()

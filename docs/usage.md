@@ -30,8 +30,14 @@ A *route* is a chain of steps; a *run* is a route with one set of parameters on 
 | Route | Steps |
 |---|---|
 | `rna:pca` | normalise total counts → log1p → highly variable genes → PCA |
-| `atac:lsi` | TF-IDF (muon's formula) → truncated SVD |
+| `atac:lsi` | snapATAC2 feature selection → TF-IDF (muon's formula) → truncated SVD |
 | `atac:spectral` | snapATAC2 feature selection → spectral embedding |
+
+The two ATAC routes start with the same step: the 100,000 most accessible features (`--select_n_features`) after
+leaving out the 0.5% most and least accessible (`--select_filter_upper_quantile`, `--select_filter_lower_quantile`).
+Runs that select with the same parameters share one selection task. LSI's TF-IDF divides each count by the cell's
+counts over every feature, as Signac does, and the SVD is of the selected features. To use every feature with counts,
+set both quantiles to 0 and `select_n_features` at least to the number of features.
 
 The runs sheet (`--runs runs.yml`, YAML or JSON, required) lists the runs, one route per entry. An entry runs on
 every dataset of its modality, with the pipeline parameters (`--pca_n_comps`, `--hvg_n_top_genes`, `--lsi_n_comps`,

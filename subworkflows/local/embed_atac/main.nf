@@ -8,30 +8,32 @@ include { lsiArgs; selectArgs; spectralArgs } from '../../../workflows/routes'
 
 /*
  * EMBED_ATAC: the ATAC routes, from runs to embeddings.
- *   atac:lsi       TF-IDF -> SVD (one module)
+ *   atac:lsi       feature selection -> TF-IDF -> SVD
  *   atac:spectral  feature selection -> spectral embedding
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
  *
- *   STEP 1   ATAC_LSI                  once per LSI task: a slim object with X_lsi
- *   STEP 2   SNAPATAC2_SELECTFEATURES  once per feature-selection task: a feature mask (var['selected'], no cells)
+ *   STEP 1   SNAPATAC2_SELECTFEATURES  once per feature-selection task: a feature mask (var['selected'], no cells)
+ *   STEP 2   ATAC_LSI                  once per LSI task, on the counts and its feature-selection task's mask: a slim
+ *                                      object with X_lsi
  *   STEP 3   SNAPATAC2_SPECTRAL        once per spectral task, on the counts and its feature-selection task's mask:
  *                                      a slim object with X_spectral
  *   STEP 4   back to runs              each run picks up the files of its route's last task
  *
  * Runs share tasks, as in EMBED_RNA. Two runs whose parameters agree on a step, and on every step before it, get the
  * same task name for that step (planned in workflows/routes.nf, `nameTasks`). So steps 1 to 3 first turn the runs
- * into tasks and drop the duplicates, and step 4 hands each task's output to every run that named it. Two spectral
- * runs that differ only in spectral parameters, for example, share one feature selection.
+ * into tasks and drop the duplicates, and step 4 hands each task's output to every run that named it. The two routes
+ * share their feature selection when they select with the same parameters, and two spectral runs that differ only in
+ * spectral parameters share one too.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.atac
  * (samples S1 and S2), where 3 runs need 1 task per step. The runs sheet limits spectral to atlas, so S1.atac and
  * S2.atac get lsi and lsi_baseline only.
  *
  *   run           route          step: task name                                     engine
- *   lsi           atac:lsi       lsi: lsi                                            gpu (--engine auto)
+ *   lsi           atac:lsi       selectfeatures: selectfeatures, lsi: lsi            CPU only, gpu (--engine auto)
  *   spectral      atac:spectral  selectfeatures: selectfeatures, spectral: spectral  CPU only, gpu (the runs sheet)
- *   lsi_baseline  atac:lsi       lsi: lsi, the same values as lsi                    gpu
+ *   lsi_baseline  atac:lsi       the same tasks as lsi                               CPU only, gpu
  *
  * Run names and task names are separate: the planner names a step's task after the step alone when the step has one
  * setting, so the run atlas.atac.lsi and the task atlas.atac.lsi read the same.
@@ -41,28 +43,34 @@ workflow EMBED_ATAC {
     runs: Channel<Run>  // 7: one per run and ATAC dataset, e.g. atlas.atac.spectral
 
     main:
-    // STEP 1: ATAC_LSI, once per LSI task
-    // lsi_tasks: record(id, adata, nnz, args, engine), 1 on atlas.atac: atlas.atac.lsi. unique keeps one per task.
-    lsi_tasks = runs.filter { r -> 'lsi' in r.steps }
-        .map { r -> record(id: taskId(r, 'lsi'), adata: r.adata, nnz: r.nnz, args: lsiArgs(r.params),
-                           engine: r.params['lsi_engine']) }
-        .unique()
-    // lsi: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.lsi (atlas.atac.lsi.lsi.h5ad)
-    lsi = ATAC_LSI(
-        lsi_tasks.map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
-                                    atac_lsi_args: t.args, output_prefix: t.id) }
-    )
-
-    // STEP 2: SNAPATAC2_SELECTFEATURES, once per feature-selection task
-    // select_tasks: record(id, adata, nnz, args), 1 on atlas.atac: atlas.atac.selectfeatures
+    // STEP 1: SNAPATAC2_SELECTFEATURES, once per feature-selection task
+    // select_tasks: record(id, adata, nnz, args), 1 on atlas.atac: atlas.atac.selectfeatures, which all 3 runs name.
+    // unique keeps one per task.
     select_tasks = runs.filter { r -> 'selectfeatures' in r.steps }
         .map { r -> record(id: taskId(r, 'selectfeatures'), adata: r.adata, nnz: r.nnz, args: selectArgs(r.params)) }
         .unique()
     // selected: record(id, meta, selected, summary), 1 on atlas.atac: atlas.atac.selectfeatures
-    // (atlas.atac.selectfeatures.selected.h5ad: var['selected'], no cells)
+    // (atlas.atac.selectfeatures.selectfeatures.h5ad: var['selected'], no cells)
     selected = SNAPATAC2_SELECTFEATURES(
         select_tasks.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata,
                                        snapatac2_selectfeatures_args: t.args, output_prefix: t.id) }
+    )
+    // masks: record(upstream, selected), 1 on atlas.atac: atlas.atac.selectfeatures, the mask each later task joins
+    // by its selection task's id (many tasks to one selection)
+    masks = selected.map { s -> record(upstream: s.id, selected: s.selected) }
+
+    // STEP 2: ATAC_LSI, once per LSI task
+    // lsi_tasks: record(id, upstream, adata, nnz, args, engine), 1 on atlas.atac: atlas.atac.lsi, whose upstream is
+    // atlas.atac.selectfeatures
+    lsi_tasks = runs.filter { r -> 'lsi' in r.steps }
+        .map { r -> record(id: taskId(r, 'lsi'), upstream: taskId(r, 'selectfeatures'), adata: r.adata, nnz: r.nnz,
+                           args: lsiArgs(r.params), engine: r.params['lsi_engine']) }
+        .unique()
+    // lsi: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.lsi (atlas.atac.lsi.lsi.h5ad)
+    lsi = ATAC_LSI(
+        lsi_tasks.join(masks, by: 'upstream')
+            .map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
+                               selected: t.selected, atac_lsi_args: t.args, output_prefix: t.id) }
     )
 
     // STEP 3: SNAPATAC2_SPECTRAL, once per spectral task
@@ -72,10 +80,9 @@ workflow EMBED_ATAC {
         .map { r -> record(id: taskId(r, 'spectral'), upstream: taskId(r, 'selectfeatures'), adata: r.adata,
                            nnz: r.nnz, args: spectralArgs(r.params), engine: r.params['spectral_engine']) }
         .unique()
-    // spectral: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.spectral. Each task gets its
-    // upstream's mask, joined by the selection task's id (many spectral tasks to one selection).
+    // spectral: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.spectral
     spectral = SNAPATAC2_SPECTRAL(
-        spectral_tasks.join(selected.map { s -> record(upstream: s.id, selected: s.selected) }, by: 'upstream')
+        spectral_tasks.join(masks, by: 'upstream')
             .map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.adata,
                                selected: t.selected, snapatac2_spectral_args: t.args, output_prefix: t.id) }
     )

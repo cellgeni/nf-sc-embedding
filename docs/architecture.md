@@ -89,7 +89,7 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
 | Route | Steps | CPU | GPU | Phase |
 |---|---|---|---|---|
 | `rna:pca` | Normalise → log1p → HVG → PCA | scanpy | rapids-singlecell | 1 |
-| `atac:lsi` | TF-IDF → SVD (muon's formula, ported) | scipy | CuPy | 1 |
+| `atac:lsi` | select_features → TF-IDF → SVD (muon's formula, ported) | snapATAC2, then scipy | CuPy | 1 |
 | `atac:spectral` | select_features → spectral (ported) | snapATAC2 | CuPy port | 1 |
 | `rna:pca_regress` | Normalise → log1p → HVG → `regress_out(--regress_keys)` → scale → PCA | scanpy | rapids-singlecell (regress_out gains most) | 3 |
 | `*:<reduction>+harmony` | A reduction → Harmony on the batch key | harmonypy | `rsc.pp.harmony_integrate` | 3 |
@@ -147,7 +147,12 @@ ingested sample ─ dataset counts object
      ├─ NMF  on the log-normalised X           +nmf_*        → rna:nmf(+harmony)
      ├─ SCVI  on layers['counts']              +scvi_*       → rna:scvi
      └─ RESOLVI  on layers['counts'] + spatial +resolvi_*    → rna:resolvi
-ATAC: dataset ─ LSI (TF-IDF → SVD) ─ HARMONY  |  SPECTRAL (select → spectral)  |  later SELECT shared with PEAKVI
+ATAC: dataset counts object
+ └─ SELECT  snapATAC2's select_features, shared by the routes     key: select_*
+     ├─ LSI  TF-IDF → SVD                      +lsi_*        → atac:lsi
+     │   └─ HARMONY                            +harmony_*    → atac:lsi+harmony
+     ├─ SPECTRAL                               +spectral_*   → atac:spectral
+     └─ PEAKVI  later                                        → atac:peakvi
 ```
 
 - **Example:** entries for `rna:pca`, `rna:pca+harmony`, `rna:nmf` and `rna:scvi` run one PREPROCESS, one PCA (used by both PCA routes), one
@@ -181,8 +186,8 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             and run count
  ├ EMBED_RNA   rna:pca       SCANPY_PREPROCESS → SCANPY_PCA                     one task per distinct setting
  │             rna:pca_regress, +harmony, rna:nmf [phase 3]; rna:scvi, rna:resolvi [phase 4]
- ├ EMBED_ATAC  atac:lsi      ATAC_LSI
- │             atac:spectral SNAPATAC2_SELECTFEATURES → SNAPATAC2_SPECTRAL
+ ├ EMBED_ATAC  atac:lsi      SNAPATAC2_SELECTFEATURES → ATAC_LSI                one selection task shared by
+ │             atac:spectral SNAPATAC2_SELECTFEATURES → SNAPATAC2_SPECTRAL      both routes
  │             +harmony [phase 3]; atac:peakvi [phase 4]
  ├ VISUALISE   --plot (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
  │             figure per run and colour, and one comparison figure per colour
@@ -284,7 +289,7 @@ process SCANPY_PCA {
 - **Ported and reshaped from nf-metacells** (none of these was published):
   - `scanpy/normalizetotal`, `log1p` and `hvg` become `scanpy/preprocess`; `scanpy/pca` stays.
   - `atac/tfidf` and `lsi` become one `atac/lsi`.
-  - `snapatac2/selectfeatures` and `spectral` become one `snapatac2/spectral`.
+  - `snapatac2/selectfeatures` and `spectral` stay two modules: the selection serves both ATAC routes.
   - `scanpy/neighbors` moves into VISUALISE.
   - Scripts read and write AnnData directly, without scio.py.
 

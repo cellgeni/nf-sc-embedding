@@ -45,8 +45,8 @@ The RNA runs on `atlas.rna`, and the tasks they share:
 | `pca_grid-03` | 5000 | 30 | `preprocess-02` | `pca-03` |
 | `pca_grid-04` | 5000 | 50 | `preprocess-02` | `pca-04` |
 
-On `atlas.atac`, `lsi` runs the task `lsi`, and `spectral` the tasks `selectfeatures` and `spectral`. A task name is
-numbered only when its step has more than one distinct setting in the runs sheet.
+On `atlas.atac`, `lsi` runs the tasks `selectfeatures` and `lsi`, and `spectral` the same `selectfeatures` and then
+`spectral`. A task name is numbered only when its step has more than one distinct setting in the runs sheet.
 
 | Item | Id | Example |
 |---|---|---|

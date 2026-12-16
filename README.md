@@ -10,7 +10,7 @@ object and an embedding of the same cells.
 | Modality | Routes (first release) | Later |
 |---|---|---|
 | rna | `pca` (normalise → log1p → highly variable genes → PCA) | `pca_regress`, `+harmony`, `nmf`, `scvi`, `resolvi` |
-| atac | `lsi` (TF-IDF → SVD), `spectral` (feature selection → snapATAC2 spectral) | `+harmony`, `peakvi` |
+| atac | `lsi` (feature selection → TF-IDF → SVD), `spectral` (feature selection → snapATAC2 spectral), sharing one selection | `+harmony`, `peakvi` |
 
 Design and roadmap: [docs/architecture.md](docs/architecture.md). Usage: [docs/usage.md](docs/usage.md).
 Outputs: [docs/output.md](docs/output.md).
