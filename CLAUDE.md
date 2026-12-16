@@ -36,12 +36,13 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 
 - **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
   defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
-  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Two warnings are expected: `collectFile` with static typing, and the right-wins join in
-  ingest.
+  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Three warnings are expected: `collectFile` and
+  `toList` with static typing (both in `main.nf`), and the right-wins join in ingest.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
 - **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
-  `--profile docker` (CI).
+  `--profile docker` (CI). nf-test scans the whole repository and stops on the placeholder files Claude's sandbox
+  leaves in `.claude/`; `.dev/run_nftest_copy.sh <paths>` runs the tests from a copy without them.
 - **Python tests:** `python -m pytest tests/python` in the scanpy image and `tests/python/test_snapatac2.py` in the
   snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
   no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
@@ -109,7 +110,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Runs:** a route is a chain of steps (`routeSteps()`); each step declares the parameters it reads
   (`stepParams()`). A task's id is its dataset plus the index of its distinct parameter signature, so runs that
   agree on a step and the steps before it share the task. Adding a route touches:
-  - `routeSteps`, `stepParams`, `stepDefaults`;
+  - `routeSteps`, `stepParams`, and the `defaults` map in `main.nf`;
   - an `*Args` builder;
   - a branch in `embed_<modality>`;
   - the params block, `nextflow_schema.json` and `assets/schema_runs.json`.
@@ -146,7 +147,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   of them.
 - **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
   Map items to `tuple(dataset, n, item)` and call `groupBy()`, which emits `[dataset, Bag]` as soon as n items
-  arrive. `RunCount` records carry n (`sizes` in `workflows/sc_embedding.nf`).
+  arrive. `Run`, `Embedding` and `Umap` records carry n as `n_runs` (set where `main.nf` makes the runs).
   - `groupBy()` ignores `groupKey(dataset, n)`: given `tuple(key, item)` it has no size and emits every group only
     when the channel ends. That made REQ-85978's figures and scib tables wait 2 h for one slow task in another
     dataset. `.dev/slow_stub.sh` (one task sleeps) shows the difference in a stub run.
@@ -154,6 +155,16 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **`join(by:)` works many-to-one on records**, which is how shared tasks fan out to their runs. It streams: each
   record is emitted as soon as its match on the other side has arrived. Its "Join fields … overwritten" warning is the
   intended right-wins update.
+- **`collect()` returns a Bag, which does not keep the channel's order;** `toList()` does (lint discourages it).
+  `main.nf` gathers the samplesheet rows with `toList()`: a pooled dataset is concatenated in samplesheet order.
+- **`error()` inside a `flatMap` closure** is reported only as "Unexpected error [UndeclaredThrowableException]";
+  inside `map` its message shows. Checks that stop the run go in a `map`.
+- **A function parameter typed as a record casts its argument:** a samplesheet row read from a file without some
+  columns is not a complete `Row` and fails the cast. Pass a `List<Row>` instead: lists are not cast element by
+  element.
+- **When `main.nf` is included, `projectDir` is the including pipeline's folder** and `params` are its params.
+  Pipeline files are found from `moduleDir`, and helpers in `workflows/` never read `params`: `main.nf` passes the
+  values in (the step `defaults`). `.dev/p4checks/compose/` includes `main.nf` from another script.
 - **Module scripts are part of the task hash:** editing a `resources/usr/bin` script reruns its module's tasks, and
   everything downstream, on `-resume`.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only

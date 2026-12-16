@@ -11,14 +11,16 @@ results/
   scib.csv          one row per dataset with scib scores
   assembled.csv     one row per assembled object (--assemble)
   <dataset>/
-    <dataset>.h5ad                  the dataset object, when the pipeline wrote it (pooled, split, converted)
+    <dataset>.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an
+                                    input .zarr store keeps its extension)
     <dataset>.inspect.json          cells, features, batch and label counts
     embeddings/<run>.h5ad           slim embedding
     embeddings/<run>.json           the step summary: dimensions, parameters, device, versions, runtime
     umap/<run>.h5ad                 slim UMAP (--plot)
     plots/<run>.<colour>.png        one UMAP per run and colour (--plot)
     plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--plot, two or more runs)
-    scib/runs/<run>.csv             scores of one run (--scib)
+    scib/runs/<run>.csv             scores of one run (--scib): those of its embedding task, scored once for
+                                    every run that shares it, so the run column holds the task id
     scib/<dataset>.scib.csv         every run's scores, with Bio conservation, Batch correction and Total
     scib/<dataset>.scib.svg         scib-metrics' results table
     <dataset>.assembled.h5ad        with --assemble: the dataset object plus every run's embedding (obsm
@@ -47,10 +49,11 @@ position.
 
 | File | Columns |
 |---|---|
-| `datasets.csv` | id, name, modality, samples (`;`-separated), n_obs, n_batches, adata (published object, when written), input (the input object, when used as it is), summary |
+| `datasets.csv` | id, name, modality, samples (`;`-separated), n_obs, n_batches, adata (the published object), summary |
 | `embeddings.csv` | id, run, dataset, modality, route, key, embedding, summary, adata (the dataset's counts object) |
 | `runs.csv` | run, route, datasets (filter), steps, then one column per parameter |
 | `scib.csv` | id, dataset, table, figure |
+| `assembled.csv` | id, dataset, assembled |
 
 `embeddings.csv` filtered to one run is what nf-metacells needs: the counts object (`adata`) and an embedding of the
 same cells (`embedding`, `key`). A pooled dataset's embedding is one object, assumed integrated; it is never split

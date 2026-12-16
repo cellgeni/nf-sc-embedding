@@ -171,13 +171,14 @@ Plots, scib, assembly and publishing need no change.
 What the code does today. Stages that are planned, not written, are marked with their phase.
 
 ```
-main.nf        samplesheet → samples (one per id) and groups (one per dataset name and modality)
-               --runs → specs (RunSpec: grids expanded, task names; runSpecs in workflows/routes.nf)
-SC_EMBEDDING
+main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs in workflows/routes.nf)
+               --input (a channel of Row records) → rows, checked against each other and the runs (checkRows)
+               → members (one per row and modality: membersOf)
  ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad, cell names) → ADATA_ATTACHOBS (cell metadata)
- ├ DATASETS    per dataset: one assay as it is | ADATA_CONCAT (several samples) | ADATA_SPLIT (split_by),
- │             then ANNDATA_INSPECT (cells, batches, stored values)
- ├ runs        per dataset: one Run per spec that applies to it (runsFor), and the dataset's run count
+ ├ DATASETS    per dataset, once its own members are ingested: one assay as it is | ADATA_CONCAT (several samples,
+ │             in samplesheet order) | ADATA_SPLIT (split_by), then ANNDATA_INSPECT (cells, batches, stored values)
+ ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count
+ │             and run count
  ├ EMBED_RNA   rna:pca       SCANPY_PREPROCESS → SCANPY_PCA                     one task per distinct setting
  │             rna:pca_regress, +harmony, rna:nmf [phase 3]; rna:scvi, rna:resolvi [phase 4]
  ├ EMBED_ATAC  atac:lsi      ATAC_LSI
@@ -185,15 +186,22 @@ SC_EMBEDDING
  │             +harmony [phase 3]; atac:peakvi [phase 4]
  ├ VISUALISE   --plot (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
  │             figure per run and colour, and one comparison figure per colour
- ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per run, against the modality's
- │             baseline run; SCIBMETRICS_COLLECT per dataset (table and figure)
- └ ANNDATA_ASSEMBLE  --assemble, per dataset: the dataset object plus every run's embedding and UMAP
-main.nf        output {}: a folder per dataset, and datasets.csv, runs.csv, embeddings.csv, scib.csv, assembled.csv
+ ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against the
+ │             modality's baseline run; SCIBMETRICS_COLLECT per dataset (table and figure, a row per run)
+ └ ASSEMBLE    --assemble, per dataset: ANNDATA_ASSEMBLE, the dataset object plus every run's embedding and UMAP
+main.nf        publish: and output {}: a folder per dataset, and datasets.csv, runs.csv, embeddings.csv, scib.csv,
+               assembled.csv
 ```
 
-- `main.nf` builds the plan (`groups`, `specs`, `baselines`) and every tool's arguments before any task starts.
-  `workflows/sc_embedding.nf` makes the runs and wires the subworkflows.
-- Subworkflows: `subworkflows/local/{ingest,datasets,embed_rna,embed_atac,visualise,evaluate}`.
+- `main.nf` is the pipeline and the workflow other pipelines include: its `params` block is the input (the
+  samplesheet as a channel of `Row` records), its `publish:` section the output, one channel per entry. Help,
+  `validateParameters()` and the parameter summary run only at launch. It plans the runs (`specs`, `baselines`)
+  and every tool's arguments before any task starts; everything derived from the samplesheet is computed with
+  channel operators.
+- Every record carries what the steps after it need, so each subworkflow takes one channel (with values for its
+  settings) and gathers a dataset's items as soon as its own count has arrived: a slow sample holds up only the
+  datasets it is in.
+- Subworkflows: `subworkflows/local/{ingest,datasets,embed_rna,embed_atac,visualise,evaluate,assemble}`.
 - Joint multiome routes come later, as `embed_joint`.
 - [docs/flow.md](flow.md) follows the channels through each workflow on one example, with a glossary and one
   sample traced from its samplesheet rows to its published files.
@@ -203,23 +211,25 @@ main.nf        output {}: a folder per dataset, and datasets.csv, runs.csv, embe
 `workflows/types.nf`, in pipeline order:
 
 ```groovy
-record Sample     { id; dataset; rna?; atac?; metadata?; split_by? }   // one sample id; dataset defaults to id
-record Assay      { id; sample; modality; adata; produced }           // one sample's ingested object
-record Dataset    { id; name; modality; samples; adata; produced; n_obs; n_batches; nnz; summary }
-record Run        { id; run; dataset; modality; route; steps; tasks; params }   // tasks: step -> task name
-record RunCount   { dataset; n_runs }                                 // how many runs a dataset has
-record Embedding  { id; run; dataset; modality; route; task; key; embedding; summary }   // key = X_<step>
-record Umap       { id; run; dataset; umap }                          // one run's UMAP
+record Row        { id; dataset?; rna?; atac?; metadata?; split_by? }   // one samplesheet row
+record RunSpec    { run; route; modality; datasets; steps; params; tasks }   // one run, before it meets a dataset
+record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position }
+record Assay      { id; adata }                                      // one sample's ingested object
+record Dataset    { id; name; modality; samples; adata; n_obs; n_batches; nnz; summary }
+record Run        { id; run; dataset; modality; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
+record Embedding  { id; run; dataset; modality; route; task; key; embedding; summary; adata; nnz; n_batches; n_runs }
+record Umap       { id; run; dataset; umap; adata; n_runs }           // one run's UMAP
 record Plots      { id; dataset; plots }                              // a dataset's figures
-record Scores     { id; run; dataset; scores }                        // one run's scib scores
+record Scores     { id; run; dataset; scores }                        // one run's scib scores (its task's)
 record ScoreTable { id; dataset; table; figure }                      // a dataset's scib table
 record Assembled  { id; dataset; assembled }
+record DatasetRow, EmbeddingRow                                       // the rows of datasets.csv, embeddings.csv
 ```
 
 | Item | id | Example |
 |---|---|---|
-| Sample | `<sample>` | `S1` |
-| Assay | `<sample>.<modality>` | `S1.rna` |
+| Row | `<sample>` | `S1` |
+| Member, Assay | `<sample>.<modality>` (a member's `assay`) | `S1.rna` |
 | Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.rna`, `pbmc.D1.rna` |
 | Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.rna.pca_grid-01` |
 | Task | `<dataset id>.<step>[-NN]` | `atlas.rna.pca-02` |
@@ -351,9 +361,9 @@ results/
 nf-core template shape, typed:
 
 ```
-main.nf                   params {}, entry workflow, output {} block
-workflows/sc_embedding.nf; workflows/types.nf
-subworkflows/local/…      ingest, datasets, embed_rna, embed_atac, visualise, evaluate
+main.nf                   params {}, entry workflow (includable), output {} block
+workflows/routes.nf; workflows/types.nf
+subworkflows/local/…      ingest, datasets, embed_rna, embed_atac, visualise, evaluate, assemble
 modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
 conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config

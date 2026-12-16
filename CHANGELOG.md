@@ -30,7 +30,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails.
 - **Runs:**
   - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters. It and the
-    samplesheet must name the same modalities: a route with no data, or data with no route, stops the run at launch;
+    samplesheet must agree, or the run stops before any task with every problem listed: a route with no data, data
+    with no route, a `datasets:` pattern that matches no dataset of its route's modality (a split dataset's parts are
+    `<name>.<value>`), a sample listed with different files, or `split_by` on a dataset of several rows;
   - defaults: 5,000 highly variable genes, 50 components for PCA, LSI and spectral, and seed 4;
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
@@ -41,11 +43,15 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   `--label_key` (default `celltype`), on a stratified subsample
   (`--scib_fraction`). PCR comparison scores against an unintegrated baseline, which `--scib` adds as a run of its
   own: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), with the pipeline's parameters, sharing the tasks
-  of a run that has the same ones. Outputs are a table and scib-metrics' results figure, both unscaled.
-- **Outputs:** slim embedding objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's
-  embedding and counts object, for nf-metacells). With `--assemble`, one object per dataset with every embedding.
-  A dataset's figures, scores table and assembled object are made as soon as its own runs are done, whatever the
-  other datasets' progress.
+  of a run that has the same ones. Each embedding is scored once, for every run that shares it. Outputs are a table
+  with a row per run and scib-metrics' results figure, both unscaled.
+- **Outputs:** every dataset's object as `<dataset>/<dataset>.h5ad` (an input used as it is too), slim embedding
+  objects (cell names and obsm), step summaries, and `embeddings.csv` (each run's embedding and counts object, for
+  nf-metacells). With `--assemble`, one object per dataset with every embedding. A dataset is built as soon as its
+  own samples are ingested, and its figures, scores table and assembled object are made as soon as its own runs
+  are done, whatever the other datasets' progress.
+- **Includable:** other pipelines include `main.nf` as a workflow. They pass the samplesheet as a channel of `Row`
+  records with the settings, and get every output back as a channel of typed records.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
   (`nnz` in each dataset's summary): 58 GB for LSI of 1.35e9 values, which peaked at 37 GB, where a request by file
   size asked for 178 GB. Module caches go to a per-user `/tmp` directory when the job has no `TMPDIR`.
