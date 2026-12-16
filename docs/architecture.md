@@ -370,7 +370,7 @@ Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs drive
 | scanpy (+ harmonypy, scikit-learn, scikit-misc, matplotlib) | CPU preprocess, pca, nmf, harmony, umap, plots | Wave, extended from nf-metacells' spec |
 | rapids-singlecell 0.18.1 | GPU preprocess, pca, harmony, neighbors/umap; CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
 | snapatac2 2.10.0 | spectral on CPU | Wave, exists |
-| adata-cli (newest 0.17.x, pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
+| adata-cli 0.18.1 (pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
 | scvi-tools | scvi, resolvi (later scanvi, peakvi, multivi) | `quay.io/cellgeni/scvi:1.3.2` exists; rebuilding on 1.5.x is still to be decided |
 | scib-metrics 0.6.3 (jax 0.7.1, CUDA 12) | evaluate | `community.wave.seqera.io/library/python_pip_scib-metrics_jaxcuda12_pruned:76f04a4c8c409e92`, a Wave build of `docker/scib-metrics/environment.yml` (the CUDA libraries come with the `jax[cuda12]` wheels). The existing 0.5.7 stays for tic-4101 only |
 

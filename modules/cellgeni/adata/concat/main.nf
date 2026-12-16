@@ -9,7 +9,7 @@ nextflow.enable.types = true
 process ADATA_CONCAT {
     tag id
     label 'process_medium'
-    container 'quay.io/cellgeni/adata-cli:0.17.11'
+    container 'quay.io/cellgeni/adata-cli:0.18.1'
 
     ext [
         prefix: { output_prefix ?: id },
