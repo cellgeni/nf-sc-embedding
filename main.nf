@@ -47,6 +47,7 @@ params {
     input: Channel<Row>
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
+    original_names_key: String = 'original_obs_names'
     concat_join: String = 'outer'
     rna_counts_key: String = 'X'
     atac_counts_key: String = 'X'
@@ -157,21 +158,21 @@ workflow {
 
     // Tool arguments, from the parameters (values on the running example):
     //   name_args     ''                ADATA_CONVERT's cell naming, less the sample's --key: with --barcode_delimiter
-    //                                   '_', "--index-unique '_' --keep-obs-names barcode"
+    //                                   '_', "--index-unique '_' --keep-obs-names 'original_obs_names'"
     //   attach_args   ''                ADATA_ATTACHOBS: the obs column matched to the metadata barcodes, when not the
-    //                                   cell names (--barcode_column, or `barcode`, the original names, with
-    //                                   --barcode_delimiter)
+    //                                   cell names (--barcode_column, or --original_names_key, the original
+    //                                   names, with --barcode_delimiter)
     //   concat_args   '--join outer'    ADATA_CONCAT
     //   inspect_args  "--batch-key 'sample' --label-key 'celltype'"   ANNDATA_INSPECT
     //   umap_args     '--n-neighbors 15 --min-dist 0.5 --seed 4'      SCANPY_UMAP
     //   plot_args     "--dpi 150 --counts-key 'X'"                    SCANPY_PLOTEMBEDDING
     //   scib_args     "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def name_args = params.barcode_delimiter
-        ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names barcode"
+        ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names '${params.original_names_key}'"
         : ''
     def attach_on = params.barcode_column != 'obs_names'
         ? params.barcode_column
-        : (params.barcode_delimiter ? 'barcode' : null)
+        : (params.barcode_delimiter ? params.original_names_key : null)
     def attach_args = attach_on ? "--on '${attach_on}'" : ''
     def concat_args = "--join ${params.concat_join}"
     def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}'"

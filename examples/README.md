@@ -137,7 +137,7 @@ AAACCCAAGAAACACT-1,S2,B
 
 - **Cells without a row are dropped.** Give every cell you want to keep a row.
 - **Barcodes are matched to the names as they are in the input,** which `--barcode_delimiter` keeps in obs
-  `barcode` when it renames the cells.
+  `original_obs_names` (`--original_names_key`) when it renames the cells.
   To match on an obs column instead of the cell names, give `--barcode_column <column>`.
 - **Without a `sample_id` column,** every row of the file is matched to every sample.
 - **A column obs already has** is added as `<column>_metadata`.

@@ -17,7 +17,8 @@ include { Member; Assay } from '../../../workflows/types'
  *                                     features; RNA features are named by gene id
  *            ADATA_CONVERT_RENAME     with --barcode_delimiter, an AnnData input too, only to rename its cells
  *            With --barcode_delimiter, every assay's cells are named <barcode><delimiter><sample>, with the original
- *            names in obs `barcode`. The --batch_key column is added later, when DATASETS pools samples.
+ *            names in obs --original_names_key (original_obs_names). The --batch_key column is added later, when
+ *            DATASETS pools samples.
  *   STEP 3   ADATA_ATTACHOBS          a sample's metadata CSV into obs; cells without a row are dropped
  *
  * Running example: examples/samplesheet.csv, without --barcode_delimiter. Its 11 members are 6 assays, of which
@@ -27,7 +28,7 @@ workflow INGEST {
     take:
     members: Channel<Member>  // 11: one per samplesheet row and modality, e.g. atlas.rna's S1.rna
     name_args: String         // '' (no --barcode_delimiter): ADATA_CONVERT's cell naming, less the sample's --key,
-                              // e.g. "--index-unique '_' --keep-obs-names barcode"
+                              // e.g. "--index-unique '_' --keep-obs-names 'original_obs_names'"
     attach_args: String       // '': ADATA_ATTACHOBS's --on, the obs column matched to the metadata barcodes
 
     main:

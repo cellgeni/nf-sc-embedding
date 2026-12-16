@@ -41,7 +41,14 @@
         "barcode_delimiter": {
           "type": "string",
           "description": "Rename barcodes to <barcode><delimiter><sample id> at ingest, and add the batch column.",
-          "help_text": "Makes barcodes unique across samples, so samples that share barcodes can be pooled. Barcodes change once, at ingest, so every dataset refers to the same cell names."
+          "help_text": "Makes barcodes unique across samples, so samples that share barcodes can be pooled. Barcodes change once, at ingest, so every dataset refers to the same cell names. The original names are kept in the obs column --original_names_key."
+        },
+        "original_names_key": {
+          "type": "string",
+          "default": "original_obs_names",
+          "pattern": "^\\S+$",
+          "description": "obs column that keeps each cell's original name when --barcode_delimiter renames the cells; metadata barcodes are matched to it.",
+          "help_text": "An input that already has a column of this name cannot be renamed: choose another name."
         },
         "concat_join": {
           "type": "string",

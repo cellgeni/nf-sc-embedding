@@ -15,7 +15,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     README.
 - **Ingest:** once per sample, with adata-cli 0.18. 10x `.h5`/mtx inputs are converted, cell metadata (the
   samplesheet's `metadata` column) attached and barcodes made unique (`--barcode_delimiter`, which keeps the original
-  names in obs `barcode`). RNA features are named by gene id, with the symbols in `var['gene_symbols']`.
+  names in obs `original_obs_names`, or the column `--original_names_key` names: objects often have a `barcode`
+  column already). RNA features are named by gene id, with the symbols in `var['gene_symbols']`.
 - **Routes:**
   - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
     counts is never selected (rapids-singlecell 0.18's cut-off let them through), and the GPU PCA leaves out any it is
