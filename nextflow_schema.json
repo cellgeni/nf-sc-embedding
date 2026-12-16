@@ -78,25 +78,14 @@
       "title": "Runs",
       "type": "object",
       "fa_icon": "fas fa-route",
+      "required": ["runs"],
       "properties": {
-        "rna_routes": {
-          "type": "string",
-          "default": "pca",
-          "pattern": "^(pca)(,(pca))*$",
-          "description": "RNA routes to run on every RNA dataset, comma-separated: pca."
-        },
-        "atac_routes": {
-          "type": "string",
-          "default": "lsi",
-          "pattern": "^(lsi|spectral)(,(lsi|spectral))*$",
-          "description": "ATAC routes to run on every ATAC dataset, comma-separated: lsi, spectral."
-        },
         "runs": {
           "type": "string",
           "format": "file-path",
           "exists": true,
           "pattern": "^\\S+\\.(ya?ml|json)$",
-          "description": "Runs sheet (YAML/JSON): routes with hyperparameter grids; replaces --rna_routes and --atac_routes.",
+          "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids.",
           "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See assets/schema_runs.json and docs/usage.md."
         }
       }

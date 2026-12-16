@@ -99,8 +99,9 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
 
 ### Choosing runs
 
-- **Simple case:** `--rna_routes pca --atac_routes lsi`, with the flat tool params (`--pca_n_comps 50`, …).
-- **Grids:** `--runs runs.yml`, validated against `assets/schema_runs.json`:
+- **The runs sheet** (`--runs runs.yml`, required) is validated against `assets/schema_runs.json`. An entry with
+  only `route` runs that route on every dataset of its modality with the flat tool params (`--pca_n_comps 50`, …).
+- **Grids:** a list value is an axis:
 
   ```yaml
   - route: rna:pca
@@ -147,7 +148,7 @@ ingested sample ─ dataset counts object
 ATAC: dataset ─ LSI (TF-IDF → SVD) ─ HARMONY  |  SPECTRAL (select → spectral)  |  later SELECT shared with PEAKVI
 ```
 
-- **Example:** `--rna_routes pca,pca+harmony,nmf,scvi` runs one PREPROCESS, one PCA (used by both PCA routes), one
+- **Example:** entries for `rna:pca`, `rna:pca+harmony`, `rna:nmf` and `rna:scvi` run one PREPROCESS, one PCA (used by both PCA routes), one
   HARMONY, one NMF and one SCVI per dataset.
 - **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs two PREPROCESS, two PCA and four HARMONY
   tasks.
@@ -169,7 +170,7 @@ What the code does today. Stages that are planned, not written, are marked with 
 
 ```
 main.nf        samplesheet → samples (one per id) and groups (one per dataset name and modality)
-               --runs or --rna_routes/--atac_routes → entries → specs (grids expanded, task names) and baselines
+               --runs → entries → specs (grids expanded, task names) and baselines
 SC_EMBEDDING
  ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad) → ADATA_ATTACHOBS (cell metadata, cell names)
  ├ DATASETS    per dataset: one assay as it is | ADATA_CONCAT (several samples) | ADATA_SPLIT (split_by),

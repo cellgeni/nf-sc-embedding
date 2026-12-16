@@ -47,10 +47,7 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 
 ## Choosing runs
 
-```bash
---rna_routes pca --atac_routes lsi,spectral     # every dataset of the modality, pipeline parameters
---runs runs.yml                                 # routes with hyperparameter grids
-```
+The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 
 ```yaml
 - route: rna:pca
@@ -62,6 +59,8 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
   lsi_n_comps: [30, 50]
 ```
 
+- **An entry runs on every dataset of its modality,** unless `datasets` limits it. A key it leaves out takes the
+  pipeline parameter of the same name.
 - **Grids:** each entry runs the cartesian product of its lists, as runs `<name>-01`, `<name>-02`, …. `runs.csv`
   maps each run to its parameters.
 - **Shared steps run once:** runs that resolve a step, and the steps before it, to the same values share that task.

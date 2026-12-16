@@ -1,0 +1,3 @@
+# PCA of every RNA dataset and LSI of every ATAC dataset, with the pipeline's parameters
+- route: rna:pca
+- route: atac:lsi

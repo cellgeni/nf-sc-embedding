@@ -31,11 +31,10 @@ A *route* is a chain of steps; a *run* is a route with one set of parameters on 
 | `atac:lsi` | TF-IDF (muon's formula) → truncated SVD |
 | `atac:spectral` | snapATAC2 feature selection → spectral embedding |
 
-**Without a runs sheet,** `--rna_routes` and `--atac_routes` (comma-separated) run on every dataset of their
-modality, with the pipeline parameters (`--pca_n_comps`, `--hvg_n_top_genes`, `--lsi_n_comps`, …).
-
-**With a runs sheet** (`--runs runs.yml`, YAML or JSON), each entry is one route. The schema is
-`assets/schema_runs.json`.
+The runs sheet (`--runs runs.yml`, YAML or JSON, required) lists the runs, one route per entry. An entry runs on
+every dataset of its modality, with the pipeline parameters (`--pca_n_comps`, `--hvg_n_top_genes`, `--lsi_n_comps`,
+…) for the keys it leaves out. The schema is `assets/schema_runs.json`; [examples/runs.yml](../examples/runs.yml) is
+a commented example.
 
 ```yaml
 - route: rna:pca                  # required

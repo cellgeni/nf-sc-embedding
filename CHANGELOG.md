@@ -28,7 +28,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     an eigenvalue-1 component of its own (6 of 27 components on a 115,503-cell object, which inflated scib's PCR
     comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails.
 - **Runs:**
-  - `--rna_routes`/`--atac_routes`, or a runs sheet (`--runs`, YAML/JSON) with hyperparameter grids and dataset
+  - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters;
     filters;
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.

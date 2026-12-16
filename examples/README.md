@@ -6,7 +6,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 | File | Given with | What it holds |
 |---|---|---|
 | [samplesheet.csv](samplesheet.csv) | `--input` | The input objects, and how they make datasets |
-| [runs.yml](runs.yml) | `--runs` (optional) | The embeddings to compute, with hyperparameter grids |
+| [runs.yml](runs.yml) | `--runs` | The embeddings to compute, with hyperparameter grids |
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
 | [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
 
@@ -61,9 +61,8 @@ file: the pipeline cuts the object by its values, and embeds each part rather th
 
 ## Runs sheet
 
-Without `--runs`, the pipeline computes `--rna_routes` (default `pca`) and `--atac_routes` (default `lsi`) on every
-dataset of their modality, with the pipeline parameters. A runs sheet, in YAML or JSON, sets the runs one entry at a
-time instead:
+The runs sheet, in YAML or JSON, sets the runs one entry at a time. An entry runs on every dataset of its modality,
+with the pipeline parameters for the keys it leaves out:
 
 ```yaml
 - route: rna:pca                  # PCA with the pipeline's parameters: run pca

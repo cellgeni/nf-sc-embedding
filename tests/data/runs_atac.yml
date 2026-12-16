@@ -1,0 +1,3 @@
+# LSI and the spectral embedding of every ATAC dataset, with the pipeline's parameters
+- route: atac:lsi
+- route: atac:spectral

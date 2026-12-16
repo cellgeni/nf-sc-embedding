@@ -10,7 +10,7 @@ nextflow.enable.types = true
 // IMPORT PLUGINS, SUBWORKFLOWS AND FUNCTIONS
 include { paramsHelp; paramsSummaryLog; samplesheetToList; validateParameters } from 'plugin/nf-schema'
 include { SC_EMBEDDING } from './workflows/sc_embedding'
-include { buildSpecs; entriesFromRows; entriesFromRoutes; resolveEngine } from './workflows/routes'
+include { buildSpecs; entriesFromRows; resolveEngine } from './workflows/routes'
 include { Assembled; Plots; Scores; ScoreTable; Umap } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
@@ -27,9 +27,7 @@ params {
     label_key: String = 'celltype'
 
     // Runs
-    rna_routes: String = 'pca'
-    atac_routes: String = 'lsi'
-    runs: Path?
+    runs: Path
 
     // Compute engine
     engine: String = 'auto'
@@ -88,7 +86,7 @@ workflow {
         exit(0, paramsHelp(
             parameter: !params.help || params.help == 'true' ? null : params.help,
             beforeText: helpBefore(),
-            command: 'nextflow run cellgeni/nf-sc-embedding --input samplesheet.csv --rna_routes pca --atac_routes lsi'
+            command: 'nextflow run cellgeni/nf-sc-embedding --input samplesheet.csv --runs runs.yml'
         ))
     }
 
@@ -407,10 +405,10 @@ def datasetGroups(rows: List<Map>) -> List<Map> {
 
 // RUNS
 
-// The runs: the --runs sheet's, or one per route of --rna_routes and --atac_routes, keeping those that apply to a
-// modality of the samplesheet. --scib adds the unintegrated baselines it needs.
+// The runs of the --runs sheet, keeping those that apply to a modality of the samplesheet. --scib adds the
+// unintegrated baselines it needs.
 //
-//   groups, runs sheet or routes -> [[route, run, datasets, steps, modality, params, tasks], ...]
+//   groups, runs sheet -> [[route, run, datasets, steps, modality, params, tasks], ...]
 //
 //   e.g. RNA groups only, --scib, and --runs with [route: rna:pca, pca_n_comps: [30, 50]] and [route: atac:lsi]
 //     entries  [rna:pca, pca_n_comps: [30, 50]]     atac:lsi is dropped: there is no ATAC group
@@ -423,9 +421,7 @@ def datasetGroups(rows: List<Map>) -> List<Map> {
 //   steps before it share that step's task: here all three share preprocess, and pca_baseline shares pca-02's PCA.
 def runSpecs(groups: List<Map>) -> List<Map> {
     def modalities = groups.collect { g -> g['modality'].toString() }.toUnique().toList()
-    def entries = params.runs
-        ? entriesFromRows(samplesheetToList(params.runs, "${projectDir}/assets/schema_runs.json"))
-        : entriesFromRoutes(params.rna_routes, params.atac_routes)
+    def entries = entriesFromRows(samplesheetToList(params.runs, "${projectDir}/assets/schema_runs.json"))
     entries = entries.findAll { e -> (e['route'].toString().tokenize(':')[0]) in modalities }.toList()
     if (params.scib) {
         entries = entries + baselineEntries(entries, modalities)

@@ -92,8 +92,8 @@ def stringValues(values: Map) -> Map<String, String> {
 }
 
 /*
- * Runs sheet entries, from `--runs` rows or from the route params. An entry is a map: route, optional name and
- * datasets (glob patterns), and step parameters whose list values are grid axes.
+ * Runs sheet entries, from the `--runs` rows. An entry is a map: route, optional name and datasets (glob patterns),
+ * and step parameters whose list values are grid axes.
  */
 def entriesFromRows(rows: List) -> List<Map> {
     def fields = runsSheetFields()
@@ -107,12 +107,6 @@ def entriesFromRows(rows: List) -> List<Map> {
         }
         entry
     }.toList()
-}
-
-def entriesFromRoutes(rna_routes: String?, atac_routes: String?) -> List<Map> {
-    def rna = (rna_routes ?: '').tokenize(',').collect { r -> [route: "rna:${r.trim()}"] }.toList()
-    def atac = (atac_routes ?: '').tokenize(',').collect { r -> [route: "atac:${r.trim()}"] }.toList()
-    return rna + atac
 }
 
 // The cartesian product of an entry's list values; `datasets` is a filter, not an axis
