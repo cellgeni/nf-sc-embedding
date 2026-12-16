@@ -74,13 +74,13 @@ params {
     pca_n_comps: Integer = 50
     pca_scale: Boolean = false
 
-    // ATAC: LSI, feature selection, spectral embedding
+    // ATAC: feature selection, LSI, spectral embedding
+    select_n_features: Integer = 100000
+    select_filter_lower_quantile: Float = 0.005
+    select_filter_upper_quantile: Float = 0.005
     tfidf_scale_factor: Float = 10000.0
     lsi_n_comps: Integer = 50
     lsi_drop_first: Boolean = false
-    select_n_features: Integer = 500000
-    select_filter_lower_quantile: Float = 0.005
-    select_filter_upper_quantile: Float = 0.005
     spectral_n_comps: Integer = 50
     spectral_distance_metric: String = 'cosine'
     spectral_sample_size: Float?

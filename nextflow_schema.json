@@ -136,16 +136,16 @@
       }
     },
     "atac_options": {
-      "title": "ATAC: LSI, feature selection, spectral embedding",
+      "title": "ATAC: feature selection, LSI, spectral embedding",
       "type": "object",
       "fa_icon": "fas fa-dna",
       "properties": {
+        "select_n_features": { "type": "integer", "default": 100000, "minimum": 2, "description": "Features LSI and the spectral embedding use: the most accessible, after the quantile filters (snapATAC2)." },
+        "select_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible features left out." },
+        "select_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible features left out." },
         "tfidf_scale_factor": { "type": "number", "default": 10000.0, "description": "TF scale factor before the log (muon's formula)." },
         "lsi_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "LSI components." },
         "lsi_drop_first": { "type": "boolean", "description": "Drop the first LSI component, which mostly tracks depth." },
-        "select_n_features": { "type": "integer", "default": 500000, "minimum": 2, "description": "Features snapATAC2 selects for the spectral embedding." },
-        "select_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible features left out." },
-        "select_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible features left out." },
         "spectral_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Spectral components." },
         "spectral_distance_metric": { "type": "string", "default": "cosine", "enum": ["cosine", "jaccard"], "description": "Similarity of the spectral embedding (the GPU path computes cosine only)." },
         "spectral_sample_size": { "type": "number", "description": "Nystrom landmark cells: a count, or a fraction <= 1 (CPU only)." },

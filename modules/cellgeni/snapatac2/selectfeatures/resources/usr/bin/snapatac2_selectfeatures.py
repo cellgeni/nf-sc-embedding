@@ -44,7 +44,7 @@ def main(argv=None):
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
     parser.add_argument("--prefix", required=True, help="output name prefix")
     parser.add_argument("--counts-key", default="X", help="element with the counts: X, layers/<name> or raw/X")
-    parser.add_argument("--n-features", type=int, default=500000)
+    parser.add_argument("--n-features", type=int, default=100000)
     parser.add_argument("--filter-lower-quantile", type=float, default=0.005)
     parser.add_argument("--filter-upper-quantile", type=float, default=0.005)
     parser.add_argument("--whitelist", help="BED file of regions to keep")
