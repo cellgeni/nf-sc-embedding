@@ -1,0 +1,67 @@
+nextflow_process {
+
+    name "Test Process SCANPY_NEIGHBORS"
+    script "../main.nf"
+    process "SCANPY_NEIGHBORS"
+
+    tag "modules"
+    tag "scanpy/neighbors"
+
+    test("kNN graph of a PCA embedding") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: "\${p.id}.neighbors", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                           scanpy_neighbors_args: '--n-neighbors 10', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.neighbors).name == 'S1.rna.neighbors.neighbors.h5ad' },
+                { assert snapshot(summary.subMap(['step', 'source_key', 'n_obs', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.neighbors', meta: null, embedding: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding_key: null, scanpy_neighbors_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

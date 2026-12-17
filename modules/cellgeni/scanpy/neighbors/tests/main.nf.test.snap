@@ -1,0 +1,23 @@
+{
+    "kNN graph of a PCA embedding": {
+        "content": [
+            {
+                "step": "neighbors",
+                "source_key": "X_pca",
+                "n_obs": 400,
+                "params": {
+                    "n_neighbors": 10,
+                    "metric": "euclidean",
+                    "method": "umap",
+                    "search": "sklearn"
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-17T19:41:00.517678046",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
