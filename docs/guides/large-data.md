@@ -17,9 +17,11 @@ object: 115,503 cells × 2.3M peaks, 1.35e9 stored values.
 
 Every step that loads a count matrix asks for 8 GB plus a number of bytes per stored value, and more on each retry.
 The stored values are counted once per dataset without loading the matrix (`nnz` in `<dataset>.inspect.json`), so a
-request follows the data, not the file size. LSI of the object above asks for 58 GB and peaked at 37 GB; a request
-by file size would have asked for 178 GB.
-<!-- REQ-85978: re-measure (37 GB was the single-step LSI on the counts; LSI now reads the TF-IDF of the selected peaks) -->
+request follows the data, not the file size. LSI of the object above asks for 58 GB; a request by file size would
+have asked for 178 GB.
+<!-- LSI peaked at 37 GB on it when it computed its own TF-IDF of the counts. Since phase 12 it reads the TF-IDF of the
+selected peaks; its CPU peak on this object is not re-measured (the phase 12 example run is a 4.1e8-value subset, on
+GPU). -->
 
 To change a step's request, set `memory` for its process in a config file:
 
