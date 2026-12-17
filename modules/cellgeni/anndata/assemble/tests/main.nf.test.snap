@@ -1,0 +1,84 @@
+{
+    "a slim object in groups, with fields, targets and several summaries per entry": {
+        "content": [
+            {
+                "S1.rna.embeddings.embeddings.csv": [
+                    "name,key,route,task,hvg_n_top_genes,n_dims,n_missing,device",
+                    "pca,X_pca,gex:pca,S1.rna.pca,300,20,0,cpu",
+                    "ext,X_ext,,,,20,0,"
+                ],
+                "S1.rna.embeddings.umap.csv": [
+                    "name,key,embedding,note,n_dims,n_missing,device",
+                    "pca,X_umap_pca,X_pca,it's quoted,20,0,cpu"
+                ]
+            },
+            {
+                "S1.rna.embeddings.embeddings.json": {
+                    "n_obs": 400,
+                    "slim": true,
+                    "entries": [
+                        {
+                            "name": "pca",
+                            "key": "X_pca",
+                            "route": "gex:pca",
+                            "task": "S1.rna.pca",
+                            "hvg_n_top_genes": "300",
+                            "n_dims": 20,
+                            "n_missing": 0,
+                            "device": "cpu",
+                            "source": "S1.rna.pca.h5ad",
+                            "source_key": "X_pca",
+                            "steps": [
+                                "preprocess",
+                                "pca"
+                            ]
+                        },
+                        {
+                            "name": "ext",
+                            "key": "X_ext",
+                            "n_dims": 20,
+                            "n_missing": 0,
+                            "device": null,
+                            "source": "S1.rna.pca.h5ad",
+                            "source_key": "X_pca",
+                            "steps": [
+                                
+                            ]
+                        }
+                    ]
+                },
+                "S1.rna.embeddings.umap.json": {
+                    "n_obs": 400,
+                    "slim": true,
+                    "entries": [
+                        {
+                            "name": "pca",
+                            "key": "X_umap_pca",
+                            "embedding": "X_pca",
+                            "note": "it's quoted",
+                            "n_dims": 20,
+                            "n_missing": 0,
+                            "device": "cpu",
+                            "source": "S1.rna.pca.h5ad",
+                            "source_key": "X_pca",
+                            "steps": [
+                                "pca"
+                            ]
+                        }
+                    ]
+                }
+            },
+            [
+                "embeddings/ext.npy",
+                "embeddings/pca.npy",
+                "obs_names.txt",
+                "umap/pca.npy"
+            ]
+        ],
+        "timestamp": "2026-12-17T19:53:43.375096467",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

@@ -40,61 +40,17 @@ nextflow_process {
             }
         }
         then {
-            assert process.success
-            assert file(process.out[0][0].assembled).name == 'S1.rna.h5ad'
-            assert file(process.out[0][0].table).readLines()[0] == 'name,key,step,n_dims,n_missing,device,runtime_s'
-        }
-    }
-
-    test("a slim object with the PCA and its summary") {
-        setup {
-            run("SCANPY_PREPROCESS") {
-                script "../../../scanpy/preprocess/main.nf"
-                process {
-                    """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
-                    """
-                }
-            }
-            run("SCANPY_PCA") {
-                script "../../../scanpy/pca/main.nf"
-                process {
-                    """
-                    input[0] = SCANPY_PREPROCESS.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
-                    }
-                    """
-                }
-            }
-        }
-        when {
-            process {
-                """
-                input[0] = SCANPY_PCA.out.map { p ->
-                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding, p.embedding],
-                           names: ['pca', 'pca_again'], summaries: [p.summary, p.summary], anndata_assemble_args: '--slim',
-                           output_prefix: 'S1.rna.embeddings')
-                }
-                """
-            }
-        }
-        then {
-            assert process.success
             def out = process.out[0][0]
-            assert file(out.assembled).name == 'S1.rna.embeddings.h5ad'
-            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
-            assert summary.slim == true
-            assert summary.n_obs == 400
-            assert summary.entries.collect { e -> [e.key, e.n_dims, e.n_missing, e.summary.step] } ==
-                [['X_pca', 20, 0, 'pca'], ['X_pca_again', 20, 0, 'pca']]
-            def rows = file(out.table).readLines()
-            assert rows.size() == 3
-            assert rows[1].startsWith('pca,X_pca,pca,20,0,cpu,')
+            assert process.success
+            assert file(out.assembled).name == 'S1.rna.h5ad'
+            assert out.tables.collect { t -> file(t).name } == ['S1.rna.csv']
+            assert file(out.tables[0]).readLines() == ['name,key,n_dims,n_missing,device,runtime_s', 'pca,X_pca,20,0,,']
+            def listing = new groovy.json.JsonSlurper().parse(file(out.listings[0]))
+            assert listing.entries.collect { e -> [e.name, e.key, e.source_key, e.steps] } == [['pca', 'X_pca', 'X_pca', []]]
         }
     }
 
-    test("numpy arrays of named obsm keys") {
+    test("a slim object in groups, with fields, targets and several summaries per entry") {
         setup {
             run("SCANPY_PREPROCESS") {
                 script "../../../scanpy/preprocess/main.nf"
@@ -119,20 +75,42 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PCA.out.map { p ->
-                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding, p.embedding],
-                           names: ['pca', 'X_umap_pca'], keys: ['X_pca', 'X_pca'], anndata_assemble_args: '--slim --arrays',
-                           output_prefix: 'S1.rna.embeddings')
-                }
+                input[0] = SCANPY_PCA.out
+                    .join(SCANPY_PREPROCESS.out.map { p -> record(id: p.id, preprocess: p.summary) }, by: 'id')
+                    .map { p ->
+                        record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"),
+                               embeddings: [p.embedding, p.embedding, p.embedding], names: ['pca', 'ext', 'pca'],
+                               keys: ['X_pca', 'X_pca', 'X_pca'], targets: ['X_pca', 'X_ext', 'X_umap_pca'],
+                               fields: ['route=gex:pca;task=S1.rna.pca;hvg_n_top_genes=300', '', "embedding=X_pca;note=it's quoted"],
+                               groups: ['embeddings', 'embeddings', 'umap'], summaries: [p.preprocess, p.summary, p.summary],
+                               summary_names: ['embeddings/pca', 'embeddings/pca', 'umap/pca'],
+                               anndata_assemble_args: '--slim --arrays', output_prefix: 'S1.rna.embeddings')
+                    }
                 """
             }
         }
         then {
-            assert process.success
-            def arrays = file(process.out[0][0].arrays)
-            assert arrays.name == 'S1.rna.embeddings.arrays'
-            assert arrays.list().toList().toSorted() == ['X_pca.npy', 'X_umap_pca.npy', 'obs_names.txt']
-            assert new File(arrays, 'obs_names.txt').readLines().size() == 400
+            def out = process.out[0][0]
+            def tables = out.tables.collect { t -> file(t) }.sort { t -> t.name }
+            def listings = out.listings.collect { l -> file(l) }.sort { l -> l.name }
+            def arrays = file(out.arrays)
+            def arrayFiles = []
+            arrays.eachFileRecurse(groovy.io.FileType.FILES) { f -> arrayFiles << arrays.toPath().relativize(f.toPath()).toString() }
+            assertAll(
+                { assert process.success },
+                { assert file(out.assembled).name == 'S1.rna.embeddings.h5ad' },
+                { assert new File(arrays, 'obs_names.txt').readLines().size() == 400 },
+                // runtime_s left out: it changes from run to run
+                { assert snapshot(
+                    tables.collectEntries { t -> [t.name, t.readLines().collect { l -> l.split(',', -1).toList().dropRight(1).join(',') }] },
+                    listings.collectEntries { l ->
+                        def listing = new groovy.json.JsonSlurper().parse(l)
+                        [l.name, [n_obs: listing.n_obs, slim: listing.slim,
+                                  entries: listing.entries.collect { e -> e.findAll { k, v -> !(k in ['runtime_s', 'steps']) } + [steps: e.steps.collect { s -> s.step }] }]]
+                    },
+                    arrayFiles.sort()
+                ).match() }
+            )
         }
     }
 
@@ -149,6 +127,35 @@ nextflow_process {
         }
         then {
             assert process.success
+            assert process.out[0][0].listings.collect { l -> file(l).name } == ['S1.rna.json']
+        }
+    }
+
+    test("stub in groups, with a graph and arrays") {
+        options "-stub"
+        when {
+            process {
+                """
+                def rna = file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true)
+                input[0] = record(id: 'S1.rna', meta: null, adata: rna, embeddings: [rna, rna, rna], names: ['pca', 'pca', 'pca'],
+                                  keys: ['X_pca', 'obsp', 'X_umap'], targets: ['X_pca', 'X_pca', 'X_umap_pca'],
+                                  groups: ['embeddings', 'neighbors', 'umap'], anndata_assemble_args: '--slim --arrays',
+                                  output_prefix: 'S1.rna.embeddings')
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def arrays = file(out.arrays)
+            def arrayFiles = []
+            arrays.eachFileRecurse(groovy.io.FileType.FILES) { f -> arrayFiles << arrays.toPath().relativize(f.toPath()).toString() }
+            assert process.success
+            assert out.listings.collect { l -> file(l).name }.sort() ==
+                ['S1.rna.embeddings.embeddings.json', 'S1.rna.embeddings.neighbors.json', 'S1.rna.embeddings.umap.json']
+            assert out.tables.collect { t -> file(t).name }.sort() ==
+                ['S1.rna.embeddings.embeddings.csv', 'S1.rna.embeddings.neighbors.csv', 'S1.rna.embeddings.umap.csv']
+            assert arrayFiles.sort() == ['embeddings/pca.npy', 'neighbors/pca.connectivities.npz', 'neighbors/pca.distances.npz',
+                                         'obs_names.txt', 'umap/pca.npy']
         }
     }
 }

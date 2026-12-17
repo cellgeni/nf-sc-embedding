@@ -3,8 +3,10 @@
     python -m pytest tests/python -q
 """
 
+import csv
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -217,12 +219,12 @@ def test_assemble_slim_keeps_obs_and_obsm_and_lists_the_entries(tmp_path, monkey
     assert sorted(out.obsm.keys()) == ["X_pca", "X_umap_pca"]
     summary = json.loads((tmp_path / "out.json").read_text())
     assert summary["slim"] and summary["n_obs"] == 3
-    assert [(e["key"], e["n_missing"], e["summary"]["step"]) for e in summary["entries"]] == [
-        ("X_pca", 1, "pca"), ("X_umap_pca", 0, "umap")]
+    assert [(e["key"], e["n_missing"], [s["step"] for s in e["steps"]]) for e in summary["entries"]] == [
+        ("X_pca", 1, ["pca"]), ("X_umap_pca", 0, ["umap"])], "without --summary-names, one summary per entry"
     table = pd.read_csv(tmp_path / "out.csv")
-    assert list(table.columns) == ["name", "key", "step", "n_dims", "n_missing", "device", "runtime_s"]
-    assert table.to_dict("records")[1] == {"name": "X_umap_pca", "key": "X_umap_pca", "step": "umap", "n_dims": 2,
-                                           "n_missing": 0, "device": "gpu", "runtime_s": 2.0}
+    assert list(table.columns) == ["name", "key", "n_dims", "n_missing", "device", "runtime_s"]
+    assert table.to_dict("records")[1] == {"name": "X_umap_pca", "key": "X_umap_pca", "n_dims": 2, "n_missing": 0,
+                                           "device": "gpu", "runtime_s": 2.0}
 
 
 @pytest.mark.parametrize("store", ["h5ad", "zarr"])
@@ -247,6 +249,145 @@ def test_assemble_takes_named_keys_and_writes_arrays_in_the_dataset_order(tmp_pa
     with pytest.raises(SystemExit, match="no obsm\\['X_c'\\]"):
         assemble.main(["--adata", "data.h5ad", "--embeddings", f"many.{store}", "--names", "c", "--keys", "X_c",
                        "--prefix", "missing"])
+
+
+def write_graph(path, cells, connectivities, distances, store="h5ad"):
+    graph = ad.AnnData(obs=pd.DataFrame(index=cells), obsm={"X_pca": np.ones((len(cells), 2))},
+                       obsp={"connectivities": sp.csr_matrix(connectivities), "distances": sp.csr_matrix(distances)})
+    getattr(graph, f"write_{store}")(path)
+
+
+def read_csv_rows(path):
+    with open(path, newline="") as f:
+        return list(csv.reader(f))
+
+
+def test_assemble_groups_fields_targets_and_several_summaries(tmp_path, monkeypatch):
+    ad.AnnData(X=sp.random(3, 4, density=0.5, format="csr", dtype=np.float32),
+               obs=pd.DataFrame(index=["c1", "c2", "c3"])).write_h5ad(tmp_path / "data.h5ad")
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2", "c3"]),
+               obsm={"X_pca": np.arange(6, dtype=np.float32).reshape(3, 2)}).write_h5ad(tmp_path / "pca.h5ad")
+    ad.AnnData(obs=pd.DataFrame(index=["c3", "c1"]), obsm={"X_umap": np.array([[3.0, 3.0], [1.0, 1.0]])}).write_h5ad(
+        tmp_path / "umap.h5ad")
+    write_graph(tmp_path / "graph.h5ad", ["c1", "c2", "c3"], np.eye(3, k=1), np.eye(3, k=1))
+    for step, device, runtime in [("preprocess", "cpu", 1.0), ("pca", "gpu", 2.0), ("umap", "cpu", 3.0),
+                                  ("neighbors", "gpu", 4.0)]:
+        (tmp_path / f"{step}.json").write_text(json.dumps({"step": step, "device": device, "runtime_s": runtime}))
+    monkeypatch.chdir(tmp_path)
+    assert assemble.main([
+        "--adata", "data.h5ad", "--embeddings", "pca.h5ad", "pca.h5ad", "umap.h5ad", "graph.h5ad",
+        "--names", "pca", "ext", "pca", "pca", "--keys", "X_pca", "X_pca", "X_umap", "obsp",
+        "--targets", "X_pca", "X_ext", "X_umap_pca", "X_pca",
+        "--fields", "route=gex:pca;task=pca-01;hvg_n_top_genes=2000", "route=external",
+        "embedding=X_pca;task=pca-01.umap", "embedding=X_pca;n_neighbors=15",
+        "--groups", "embeddings", "embeddings", "umap", "neighbors",
+        "--summaries", "umap.json", "preprocess.json", "pca.json", "neighbors.json",
+        "--summary-names", "umap/pca", "embeddings/pca", "embeddings/pca", "neighbors/pca",
+        "--slim", "--arrays", "--prefix", "out"]) == 0
+
+    out = ad.read_h5ad(tmp_path / "out.h5ad")
+    assert sorted(out.obsm.keys()) == ["X_ext", "X_pca", "X_umap_pca"], "a graph is not in the object"
+    assert len(out.obsp) == 0
+    assert sorted(p.name for p in tmp_path.glob("out*.csv")) == ["out.embeddings.csv", "out.neighbors.csv",
+                                                                 "out.umap.csv"]
+    assert sorted(p.name for p in tmp_path.glob("out*.json")) == ["out.embeddings.json", "out.neighbors.json",
+                                                                  "out.umap.json"]
+    assert read_csv_rows(tmp_path / "out.embeddings.csv") == [
+        ["name", "key", "route", "task", "hvg_n_top_genes", "n_dims", "n_missing", "device", "runtime_s"],
+        ["pca", "X_pca", "gex:pca", "pca-01", "2000", "2", "0", "gpu", "2.0"],
+        ["ext", "X_ext", "external", "", "", "2", "0", "", ""]]
+    assert read_csv_rows(tmp_path / "out.umap.csv") == [
+        ["name", "key", "embedding", "task", "n_dims", "n_missing", "device", "runtime_s"],
+        ["pca", "X_umap_pca", "X_pca", "pca-01.umap", "2", "1", "cpu", "3.0"]]
+    assert read_csv_rows(tmp_path / "out.neighbors.csv") == [
+        ["name", "embedding", "n_neighbors", "n_missing", "device", "runtime_s"],
+        ["pca", "X_pca", "15", "0", "gpu", "4.0"]]
+
+    listing = json.loads((tmp_path / "out.embeddings.json").read_text())
+    assert listing["n_obs"] == 3 and listing["slim"] is True
+    pca, ext = listing["entries"]
+    assert list(pca) == ["name", "key", "route", "task", "hvg_n_top_genes", "n_dims", "n_missing", "device",
+                         "runtime_s", "source", "source_key", "steps"]
+    assert (pca["source"], pca["source_key"]) == ("pca.h5ad", "X_pca")
+    assert [s["step"] for s in pca["steps"]] == ["preprocess", "pca"], "several summaries, in the order given"
+    assert ext["steps"] == [] and ext["device"] is None and ext["runtime_s"] is None, "an entry without summaries"
+    assert "task" not in ext, "a field only where the entry has it"
+    graph = json.loads((tmp_path / "out.neighbors.json").read_text())["entries"][0]
+    assert graph == {"name": "pca", "embedding": "X_pca", "n_neighbors": "15", "n_missing": 0, "device": "gpu",
+                     "runtime_s": 4.0, "source": "graph.h5ad", "source_key": "obsp",
+                     "steps": [{"step": "neighbors", "device": "gpu", "runtime_s": 4.0}]}
+
+    arrays = tmp_path / "out.arrays"
+    assert sorted(str(p.relative_to(arrays)) for p in arrays.rglob("*") if p.is_file()) == [
+        "embeddings/ext.npy", "embeddings/pca.npy", "neighbors/pca.connectivities.npz",
+        "neighbors/pca.distances.npz", "obs_names.txt", "umap/pca.npy"]
+    assert np.array_equal(np.load(arrays / "umap" / "pca.npy"), out.obsm["X_umap_pca"], equal_nan=True)
+    assert np.array_equal(np.load(arrays / "embeddings" / "ext.npy"), out.obsm["X_ext"])
+
+
+@pytest.mark.parametrize("store", ["h5ad", "zarr"])
+def test_assemble_aligns_a_graph_by_cell_name(tmp_path, monkeypatch, store):
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2", "c3", "c4"])).write_h5ad(tmp_path / "data.h5ad")
+    cells = ["c3", "c1", "c4"]
+    connectivities = np.array([[0, 0.5, 0], [0.5, 0, 0.25], [0, 0.25, 0]])
+    rows, cols = [0, 0, 1, 1, 2, 2], [1, 2, 0, 2, 0, 1]
+    distances = sp.csr_matrix(([1.0, 0.0, 1.0, 2.0, 0.0, 2.0], (rows, cols)), shape=(3, 3))
+    assert distances.nnz == 6, "two stored zeros: neighbours at distance 0"
+    write_graph(tmp_path / f"graph.{store}", cells, connectivities, distances, store)
+    monkeypatch.chdir(tmp_path)
+    assert assemble.main(["--adata", "data.h5ad", "--embeddings", f"graph.{store}", "--names", "pca",
+                          "--keys", "obsp", "--slim", "--arrays", "--prefix", "out"]) == 0
+    arrays = tmp_path / "out.arrays"
+    assert sorted(p.name for p in arrays.iterdir()) == ["obs_names.txt", "pca.connectivities.npz",
+                                                        "pca.distances.npz"], "without groups, a flat folder"
+    positions = [2, 0, 3]
+    for kind, given in [("connectivities", sp.csr_matrix(connectivities)), ("distances", distances)]:
+        graph = sp.load_npz(arrays / f"pca.{kind}.npz")
+        assert graph.format == "csr" and graph.dtype == np.float32 and graph.shape == (4, 4)
+        assert graph.nnz == given.nnz, "stored zeros stay stored"
+        expected = np.zeros((4, 4))
+        expected[np.ix_(positions, positions)] = given.toarray()
+        assert np.array_equal(graph.toarray(), expected), "rows and columns in the dataset's cell order"
+        assert graph[1].nnz == 0 and graph[:, 1].nnz == 0, "a cell without the graph: an empty row and column"
+    assert read_csv_rows(tmp_path / "out.csv") == [["name", "n_missing", "device", "runtime_s"], ["pca", "1", "", ""]]
+
+    write_graph(tmp_path / f"extra.{store}", ["c1", "c9"], np.eye(2), np.eye(2), store)
+    with pytest.raises(SystemExit, match="pca: 1 cells are not in the dataset \\(e.g. c9\\)"):
+        assemble.main(["--adata", "data.h5ad", "--embeddings", f"extra.{store}", "--names", "pca",
+                       "--keys", "obsp", "--arrays", "--prefix", "extra"])
+
+
+@pytest.mark.parametrize("extra, message", [
+    (["--keys", "X_pca", "obsp"], "it needs --arrays"),
+    (["--keys", "X_pca", "obsp", "--arrays", "--embeddings", "pca.h5ad", "pca.h5ad"], "has no obsp['connectivities']"),
+    (["--fields", "route", ""], "a: malformed field 'route'"),
+    (["--fields", "route=gex:pca;", ""], "a: malformed field ''"),
+    (["--fields", "=gex:pca", ""], "a: malformed field '=gex:pca'"),
+    (["--fields", "", "n_dims=3"], "b: field 'n_dims' is named like a fixed column"),
+    (["--fields", "steps=x", ""], "a: field 'steps' is named like a fixed column"),
+    (["--fields", "task=a;task=b", ""], "a: field 'task' is given twice"),
+    (["--fields", ""], "2 names but 1 fields"),
+    (["--groups", "g"], "2 names but 1 groups"),
+    (["--targets", "X_t", "X_t"], "target X_t is given to more than one entry"),
+    (["--names", "a", "a"], "name a is given twice"),
+    (["--names", "a", "a", "--groups", "g", "g"], "name a is given twice in group g"),
+    (["--names", "a/x", "b"], "names and groups are not empty and contain no '/'"),
+    (["--groups", "g/h", "g"], "names and groups are not empty and contain no '/'"),
+    (["--summaries", "a.json", "--summary-names", "c"], "a.json is for c, which is not an entry"),
+    (["--groups", "g", "h", "--summaries", "a.json", "--summary-names", "a"], "is for a, which is not an entry"),
+    (["--groups", "g", "h", "--summaries", "a.json", "--summary-names", "h/a"], "is for h/a, which is not an entry"),
+    (["--summary-names", "a"], "0 summaries but 1 summary names"),
+    (["--summaries", "a.json"], "2 names but 1 summaries"),
+])
+def test_assemble_refusals(tmp_path, monkeypatch, extra, message):
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2"])).write_h5ad(tmp_path / "data.h5ad")
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2"]), obsm={"X_pca": np.ones((2, 2))}).write_h5ad(tmp_path / "pca.h5ad")
+    write_graph(tmp_path / "graph.h5ad", ["c1", "c2"], np.eye(2), np.eye(2))
+    (tmp_path / "a.json").write_text(json.dumps({"step": "pca", "device": "cpu", "runtime_s": 1.0}))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match=re.escape(message)):
+        assemble.main(["--adata", "data.h5ad", "--embeddings", "pca.h5ad", "graph.h5ad", "--names", "a", "b",
+                       "--prefix", "out"] + extra)
 
 
 def test_plot_file_names_are_safe():
