@@ -37,7 +37,7 @@ nf-metacells then only builds metacells from embeddings it is given.
 | Seen in | Lesson | Design consequence |
 |---|---|---|
 | tic-4101 | Embeddings were subset by row position against a different object; graph_connectivity was 0.19 instead of about 0.80, with no error | Every embedding file carries obs_names. Steps align by name and fail on any mismatch |
-| tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs. One assembled object per dataset, on request |
+| tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs. One assembled object per dataset (`--assemble`, on by default) |
 | tic-3970 | ResolVI reads `obsm['X_spatial']`. One spatial graph spanned slides with separate coordinate frames | `--spatial_key` and `--slice_key`; ResolVI fails early when coordinates are missing |
 | tic-3970 | X was log-normalised a second time | Recipes read an explicit counts key and check for integer counts. X is never assumed to hold counts |
 | tic-4101 | scvi-tools 1.1.2 → 1.3.2 reordered the scib ranking; scib-metrics 0.5.7 replaced `silhouette_batch` with `bras` | Tool versions are pinned per image and recorded in every run's JSON and in `scib.csv` |
@@ -193,7 +193,7 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             figure per run and colour, and one comparison figure per colour
  ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against the
  │             modality's baseline run; SCIBMETRICS_COLLECT per dataset (table and figure, a row per run)
- └ ASSEMBLE    --assemble, per dataset: ANNDATA_ASSEMBLE, the dataset object plus every run's embedding and UMAP
+ └ ASSEMBLE    --assemble (default), per dataset: ANNDATA_ASSEMBLE, the dataset object with every embedding and UMAP
 main.nf        publish: and output {}: a folder per dataset, and datasets.csv, runs.csv, embeddings.csv, scib.csv,
                assembled.csv
 ```

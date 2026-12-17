@@ -99,7 +99,7 @@ params {
     scib_fraction: Float = 1.0
 
     // One object per dataset with every embedding
-    assemble: Boolean = false
+    assemble: Boolean = true
 
     // --help, --help <param>, --helpFull
     help: String?
@@ -233,7 +233,7 @@ workflow {
     )
     // ev.scores: Scores, 9, e.g. atlas.rna.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.rna
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, baselines, scib_args, scib_engine)
-    // assembled: Assembled, 9, e.g. atlas.rna (none without --assemble)
+    // assembled: Assembled, 9, e.g. atlas.rna (none with --assemble false)
     assembled = ASSEMBLE(
         embeddings.filter { _e -> params.assemble }, vis.umaps.filter { _u -> params.assemble }, params.plot
     )

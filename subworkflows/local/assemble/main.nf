@@ -17,7 +17,7 @@ include { Embedding; Umap; Assembled } from '../../../workflows/types'
  */
 workflow ASSEMBLE {
     take:
-    embeddings: Channel<Embedding>  // 45: one per run and dataset, e.g. atlas.rna.pca_grid-01; none without --assemble
+    embeddings: Channel<Embedding>  // 45: one per run and dataset, e.g. atlas.rna.pca_grid-01; none if --assemble false
     umaps: Channel<Umap>            // 45: the runs' UMAPs, e.g. atlas.rna.pca_grid-01; none with --plot false
     with_umaps: Boolean             // true (--plot): every run also gives a UMAP
 

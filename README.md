@@ -78,7 +78,7 @@ The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 | `--engine` | `auto` | `cpu`, `gpu` or `auto`; per tool `--preprocess_engine`, `--pca_engine`, `--lsi_engine`, `--spectral_engine`, `--umap_engine`, `--scib_engine` |
 | `--plot`, `--plot_color_by` | `true` | UMAP of every run, coloured by obs columns and genes, by id or symbol (scanpy's `color`) |
 | `--scib`, `--scib_fraction` | `false`, `1.0` | scib-metrics for datasets with two or more batches |
-| `--assemble` | `false` | One object per dataset with every run's embedding and UMAP |
+| `--assemble` | `true` | One object per dataset with every run's embedding and UMAP |
 
 `nextflow run cellgeni/nf-sc-embedding --help` lists them all; `--help <parameter>` explains one.
 
@@ -102,7 +102,7 @@ Run from the repository root (the test samplesheets use paths relative to it):
 ```bash
 nextflow run . -profile test,docker          # two RNA samples on their own and pooled
 nextflow run . -profile test_atac,docker     # ATAC: LSI and spectral
-nextflow run . -profile test_paired,docker   # RNA + ATAC of one sample, with metadata, assembled
+nextflow run . -profile test_paired,docker   # RNA + ATAC of one sample, with metadata
 nextflow run . -profile test_10x,docker      # 10x .h5 (multiome) and mtx inputs
 nextflow run . -profile test_split,docker    # one object split by an obs column
 nextflow run . -profile test_grid,docker     # a runs sheet with a grid and a dataset filter

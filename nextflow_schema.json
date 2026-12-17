@@ -195,6 +195,7 @@
       "properties": {
         "assemble": {
           "type": "boolean",
+          "default": true,
           "description": "Write one object per dataset: its counts object with every run's embedding and UMAP in obsm."
         }
       }

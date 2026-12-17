@@ -9,7 +9,7 @@ results/
   runs.csv          one row per run name: route, steps and every resolved parameter
   embeddings.csv    one row per run on a dataset: the embedding and the counts object it was computed from
   scib.csv          one row per dataset with scib scores
-  assembled.csv     one row per assembled object (--assemble)
+  assembled.csv     one row per assembled object (unless --assemble false)
   <dataset>/
     <dataset>.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an
                                     input .zarr store keeps its extension)
@@ -23,7 +23,7 @@ results/
                                     every run that shares it, so the run column holds the task id
     scib/<dataset>.scib.csv         every run's scores, with Bio conservation, Batch correction and Total
     scib/<dataset>.scib.svg         scib-metrics' results table
-    <dataset>.assembled.h5ad        with --assemble: the dataset object plus every run's embedding (obsm
+    <dataset>.assembled.h5ad        unless --assemble false: the dataset object plus every run's embedding (obsm
                                     X_<run>) and UMAP (obsm X_umap_<run>)
   pipeline_info/                    versions.csv, execution report, timeline, trace, DAG
 ```
