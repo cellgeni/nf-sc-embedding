@@ -1,0 +1,151 @@
+{
+  "atac": {
+    "lsi": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/atac.lsi.png",
+      "key": "X_lsi",
+      "n_dims": 50,
+      "n_obs": 10849,
+      "params": {
+        "counts_key": "X",
+        "drop_first": false,
+        "n_comps": 50,
+        "n_features": 100000,
+        "scale_embeddings": true,
+        "scale_factor": 10000.0,
+        "seed": 4
+      },
+      "route": "atac:lsi",
+      "runtime_s": 343.3,
+      "step": "lsi",
+      "versions": {
+        "anndata": "0.13.4",
+        "numba": "0.68.1",
+        "numpy": "2.5.5",
+        "python": "3.12.16",
+        "scipy": "1.18.1"
+      }
+    },
+    "lsi_drop_first": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/atac.lsi_drop_first.png",
+      "key": "X_lsi_drop_first",
+      "n_dims": 50,
+      "n_obs": 10849,
+      "params": {
+        "counts_key": "X",
+        "drop_first": true,
+        "n_comps": 50,
+        "n_features": 100000,
+        "scale_embeddings": true,
+        "scale_factor": 10000.0,
+        "seed": 4
+      },
+      "route": "atac:lsi",
+      "runtime_s": 178.2,
+      "step": "lsi",
+      "versions": {
+        "anndata": "0.13.4",
+        "numba": "0.68.1",
+        "numpy": "2.5.5",
+        "python": "3.12.16",
+        "scipy": "1.18.1"
+      }
+    },
+    "spectral": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/atac.spectral.png",
+      "key": "X_spectral",
+      "n_dims": 44,
+      "n_obs": 10849,
+      "params": {
+        "counts_key": "X",
+        "distance_metric": "cosine",
+        "n_comps": 50,
+        "n_features": 100000,
+        "sample_size": null,
+        "seed": 4,
+        "weighted_by_sd": true
+      },
+      "route": "atac:spectral",
+      "runtime_s": 173.8,
+      "step": "spectral",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "snapatac2": "2.10.0"
+      }
+    }
+  },
+  "gex": {
+    "pca": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/gex.pca.png",
+      "key": "X_pca",
+      "n_dims": 50,
+      "n_obs": 10849,
+      "params": {
+        "n_comps": 50,
+        "scale": false,
+        "scale_max_value": null,
+        "seed": 4,
+        "svd_solver": null,
+        "zero_center": true
+      },
+      "route": "gex:pca",
+      "runtime_s": 46.3,
+      "step": "pca",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scanpy": "1.12.6"
+      }
+    },
+    "pca_cell_ranger": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/gex.pca_cell_ranger.png",
+      "key": "X_pca_cell_ranger",
+      "n_dims": 50,
+      "n_obs": 10849,
+      "params": {
+        "n_comps": 50,
+        "scale": false,
+        "scale_max_value": null,
+        "seed": 4,
+        "svd_solver": null,
+        "zero_center": true
+      },
+      "route": "gex:pca",
+      "runtime_s": 140.5,
+      "step": "pca",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scanpy": "1.12.6"
+      }
+    },
+    "pca_seurat_v3": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/gex.pca_seurat_v3.png",
+      "key": "X_pca_seurat_v3",
+      "n_dims": 50,
+      "n_obs": 10849,
+      "params": {
+        "n_comps": 50,
+        "scale": false,
+        "scale_max_value": null,
+        "seed": 4,
+        "svd_solver": null,
+        "zero_center": true
+      },
+      "route": "gex:pca",
+      "runtime_s": 12.5,
+      "step": "pca",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scanpy": "1.12.6"
+      }
+    }
+  }
+}

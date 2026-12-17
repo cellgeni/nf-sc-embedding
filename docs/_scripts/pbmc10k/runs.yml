@@ -1,0 +1,15 @@
+# PBMC10K: the runs behind the method pages' figures
+# gex: PCA at the pipeline's defaults (seurat highly variable genes), and with the two other gene selections
+- route: gex:pca
+- route: gex:pca
+  name: pca_seurat_v3
+  hvg_flavor: seurat_v3
+- route: gex:pca
+  name: pca_cell_ranger
+  hvg_flavor: cell_ranger
+# atac: LSI with and without its first component, and the spectral embedding (they share one feature selection)
+- route: atac:lsi
+- route: atac:lsi
+  name: lsi_drop_first
+  lsi_drop_first: true
+- route: atac:spectral
