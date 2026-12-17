@@ -275,9 +275,18 @@ workflow {
     scib = ev.tables
     master = asm.master
     assembled = asm.assembled
-    // versions: every module sends record(process, tool, version) to the 'versions' topic once per task; unique
-    // keeps one of each, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy', version: ...)
-    versions = channel.topic('versions').unique()
+    // versions: software_versions.yml, nf-core's collated versions file: every module sends record(process, tool,
+    // version) to the 'versions' topic once per task, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy',
+    // version: '1.12.6'); they are gathered once the run ends and written by process (versionsYaml, below)
+    versions = channel.topic('versions')
+        .map { v -> "${v.process}\t${v.tool}\t${v.version}" }
+        .unique()
+        .collect()
+        .flatMap { lines ->
+            [versionsYaml(lines.toList(), "${workflow.manifest.name}", "${workflow.manifest.version}",
+                          "${nextflow.version}")]
+        }
+        .collectFile(name: 'software_versions.yml')
 }
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/output.md).
@@ -349,12 +358,9 @@ output {
             header true
         }
     }
-    // pipeline_info/versions.csv only: columns process, tool, version
-    versions {
-        index {
-            path 'pipeline_info/versions.csv'
-            header true
-        }
+    // software_versions.yml, at the top
+    versions: Channel<Path> {
+        path '.'
     }
 }
 
@@ -478,6 +484,30 @@ def runRows(specs: List<RunSpec>) -> List<Map<String, String>> {
         def fixed = [run: s.run, route: s.route, datasets: s.datasets.join(';'), steps: s.steps.join('>')]
         fixed + keys.inject([:]) { acc, k -> acc + [(k): s.params[k] ?: ''] }
     }.toList()
+}
+
+// software_versions.yml, as nf-core pipelines write it: each process (the name after the last ':') with its tools'
+// versions, then the pipeline's and Nextflow's under Workflow
+//
+//   ['EMBED_GEX:SCANPY_PCA\tscanpy\t1.12.6', 'INGEST:ADATA_ATTACHOBS\tduckdb\tv1.1.3',
+//    'INGEST:ADATA_ATTACHOBS\tadata-cli\t0.18.1'], 'cellgeni/nf-sc-embedding', '26-342', '26.10.7'
+//     -> ADATA_ATTACHOBS:
+//          adata-cli: 0.18.1
+//          duckdb: v1.1.3
+//        SCANPY_PCA:
+//          scanpy: 1.12.6
+//        Workflow:
+//          cellgeni/nf-sc-embedding: 26-342
+//          Nextflow: 26.10.7
+def versionsYaml(lines: List<String>, pipeline: String, version: String, nextflowVersion: String) -> String {
+    def entries = lines.collect { line -> line.tokenize('\t') }.toList()
+    def processes = entries.collect { e -> e[0].tokenize(':').last() }.toUnique().toSorted().toList()
+    def blocks = processes.collect { p ->
+        def tools = entries.findAll { e -> e[0].tokenize(':').last() == p }
+            .collect { e -> "  ${e[1]}: ${e[2]}" }.toUnique().toSorted().toList()
+        "${p}:\n" + tools.join('\n')
+    }.toList()
+    return (blocks + ["Workflow:\n  ${pipeline}: ${version}\n  Nextflow: ${nextflowVersion}"]).join('\n') + '\n'
 }
 
 // The runs as the log shows them at the start, the baselines (scib's references) last
