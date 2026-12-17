@@ -233,7 +233,7 @@ record ScoreTable { id; dataset; dir; table; figure }                 // a datas
 record Master     { id; dataset; dir; embeddings; table; summary; obs_names }   // a dataset's slim object, listing
 record Arrays     { id; embedding_npy; umap_npy? }                    // one run's numpy files
 record Assembled  { id; dataset; dir; assembled }                     // --assemble
-record DatasetRow, EmbeddingRow, UmapFile                             // index rows; a run's UMAP numpy file
+record DatasetRow, EmbeddingRow                                      // index rows
 ```
 
 | Item | id | Example |

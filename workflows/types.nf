@@ -194,9 +194,10 @@ record DatasetRow {
     summary: Path
 }
 
-// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key without --umap null) in its
-// dataset's slim object (embeddings) and as numpy files (embedding_npy, and where umap_npy is published), and where
-// its dataset's counts object is published (adata, for nf-metacells, which reads the counts from there)
+// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
+// dataset's slim object (embeddings) and as numpy files, published with the row (embedding_npy, and umap_npy, null
+// without --umap), and where its dataset's counts object is published (adata, for nf-metacells, which reads the
+// counts from there)
 record EmbeddingRow {
     id: String
     run: String
@@ -208,14 +209,7 @@ record EmbeddingRow {
     umap_key: String?
     embeddings: String
     embedding_npy: Path
-    umap_npy: String?
+    umap_npy: Path?
     adata: String
 }
 
-// One run's UMAP as a numpy file (--umap), published in its dataset's umap/ folder
-record UmapFile {
-    id: String
-    run: String
-    dir: String
-    umap: Path
-}

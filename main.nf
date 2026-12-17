@@ -38,7 +38,7 @@ include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
 include { baselineRuns; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
-include { Assembled; DatasetRow; EmbeddingRow; Master; Member; Plots; UmapFile } from './workflows/types'
+include { Assembled; DatasetRow; EmbeddingRow; Master; Member; Plots } from './workflows/types'
 include { Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
@@ -262,19 +262,15 @@ workflow {
     }
     // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
-    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy files (embedding_npy, published with this row, and
-    // where umaps publishes its UMAP's) and where the counts object is ('.../atlas.gex.h5ad')
+    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy files (published with this row, so the index names
+    // their copies) and where the counts object is ('.../atlas.gex.h5ad')
     embeddings = with_arrays.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
                key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
                embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
-               embedding_npy: e.embedding_npy,
-               umap_npy: params.umap ? "${workflow.outputDir}/${e.dir}/umap/${e.run}.npy" : null,
+               embedding_npy: e.embedding_npy, umap_npy: e.umap_npy,
                adata: "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
     }
-    // umaps: UmapFile, 36 with --umap, else none, e.g. atlas.gex.pca_grid-01 (X_umap_pca_grid-01.npy)
-    umaps = with_arrays.filter { e -> e.umap_npy != null }
-        .map { e -> record(id: e.id, run: e.run, dir: e.dir, umap: e.umap_npy) }
     // runs: Map, 10, e.g. pca_grid-01, the rows of index/runs.csv: one per run name, with every resolved parameter
     // (runRows, below); the baselines are left out
     runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
@@ -316,9 +312,13 @@ output {
             header true
         }
     }
-    // each run's embedding as a numpy file, gex/atlas/embeddings/pca_grid-01.npy, and index/embeddings.csv
+    // index/embeddings.csv, and each run's embedding and UMAP as numpy files, gex/atlas/embeddings/pca_grid-01.npy
+    // and gex/atlas/umap/pca_grid-01.npy (none without --umap: a null path is not published)
     embeddings: Channel<EmbeddingRow> {
-        path { e -> e.embedding_npy >> "${e.dir}/embeddings/${e.run}.npy" }
+        path { e ->
+            e.embedding_npy >> "${e.dir}/embeddings/${e.run}.npy"
+            e.umap_npy >> "${e.dir}/umap/${e.run}.npy"
+        }
         index {
             path 'index/embeddings.csv'
             header true
@@ -330,11 +330,6 @@ output {
             path 'index/runs.csv'
             header true
         }
-    }
-    // with --umap: each run's UMAP as a numpy file, gex/atlas/umap/pca_grid-01.npy
-    umaps: Channel<UmapFile> {
-        enabled params.umap
-        path { u -> u.umap >> "${u.dir}/umap/${u.run}.npy" }
     }
     // every figure of a dataset, in its folder's plots/: gex/atlas/plots/pca_grid-01.celltype.png,
     // gex/atlas/plots/compare.celltype.png, ...
