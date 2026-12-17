@@ -21,7 +21,11 @@ Outputs (all small enough to commit):
     metadata.csv          barcode,sample_id,annotation,cluster for S1/S2; drops ~10% of S1 cells,
                           adds 3 barcodes absent from the data
     metadata_S2.csv       the S2 rows of metadata.csv without the sample_id column (per-sample metadata)
+    embeddings.h5ad       S1's cells with two embeddings and no matrix: obsm X_pca (30 components of S1's log
+                          counts) and X_scvi (10 noisy dimensions set by cell type), and S1's obs
+    embeddings_s2.zarr    the same for S2's cells, as a .zarr store
     samplesheet_*.csv     inputs for the test profiles (paths relative to the repository root)
+    embeddings_gex.csv    the embeddings sheet of test_embeddings: both embeddings of S1 and of S2
 """
 
 import gzip
@@ -114,6 +118,21 @@ def write_10x_mtx(folder: Path, obs_names, gene_ids, genes, counts: sp.csr_matri
         fh.write("".join(f"{i}\t{n}\tGene Expression\n" for i, n in zip(gene_ids, genes)))
 
 
+def embeddings_of(counts: sp.csr_matrix, types: np.ndarray, obs: pd.DataFrame, rng: np.random.Generator) -> ad.AnnData:
+    """A slim object of two embeddings of a sample: 30 principal components of its log-normalised counts (X_pca), and
+    10 dimensions set by cell type plus noise (X_scvi, standing in for an embedding computed elsewhere)."""
+    x = counts.astype(np.float64).multiply(1e4 / np.asarray(counts.sum(axis=1)).clip(min=1)).toarray()
+    x = np.log1p(x)
+    x -= x.mean(axis=0)
+    u, s, _ = np.linalg.svd(x, full_matrices=False)
+    centres = rng.normal(0, 3, size=(N_TYPES, 10))
+    scvi = centres[types] + rng.normal(0, 1, size=(types.size, 10))
+    return ad.AnnData(
+        obs=obs.copy(),
+        obsm={"X_pca": (u[:, :30] * s[:30]).astype(np.float32), "X_scvi": scvi.astype(np.float32)},
+    )
+
+
 def make_obs(obs_names, types: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -160,6 +179,12 @@ def main(out: Path) -> None:
     ad.AnnData(rna2, obs=make_obs(bc2, t2, rng), var=var_rna).write_h5ad(out / "rna_s2.h5ad", compression="gzip")
     write_10x_mtx(out / "rna_mtx", bc2, gene_ids, genes, rna2)
 
+    # Existing embeddings of S1 and S2 (their own generator, so the files above stay as they were)
+    erng = np.random.default_rng(2)
+    embeddings_of(rna1, t1, obs1, erng).write_h5ad(out / "embeddings.h5ad", compression="gzip")
+    obs2 = ad.read_h5ad(out / "rna_s2.h5ad").obs
+    embeddings_of(rna2, t2, obs2, erng).write_zarr(out / "embeddings_s2.zarr")
+
     # Cell metadata: drop ~10% of S1 cells, add 3 unknown barcodes, keep all S2 cells
     keep1 = np.sort(rng.choice(n1, size=int(n1 * 0.9), replace=False))
     meta = pd.concat(
@@ -183,6 +208,14 @@ def main(out: Path) -> None:
         "samplesheet_metadata.csv": "id,gex,metadata\nS1,{d}/rna.h5ad,\nS2,{d}/rna_s2.h5ad,{d}/metadata_S2.csv\n",
         # One object cut into one dataset per value of its `batch` column
         "samplesheet_split.csv": "id,gex,split_by\nS1,{d}/rna.h5ad,batch\n",
+        # Existing embeddings: S1's from an .h5ad, with its PCA's route given; S2's from a .zarr, in a folder of its own
+        "embeddings_gex.csv": (
+            "dataset,modality,run,key,embeddings,adata,route,dir\n"
+            "S1.gex,gex,pca,X_pca,{d}/embeddings.h5ad,{d}/rna.h5ad,gex:pca,\n"
+            "S1.gex,gex,scvi,X_scvi,{d}/embeddings.h5ad,{d}/rna.h5ad,,\n"
+            "S2.gex,gex,pca,X_pca,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2\n"
+            "S2.gex,gex,scvi,X_scvi,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2\n"
+        ),
     }
     for name, text in sheets.items():
         (out / name).write_text(text.format(d=rel))

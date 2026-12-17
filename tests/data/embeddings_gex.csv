@@ -1,0 +1,5 @@
+dataset,modality,run,key,embeddings,adata,route,dir
+S1.gex,gex,pca,X_pca,tests/data/embeddings.h5ad,tests/data/rna.h5ad,gex:pca,
+S1.gex,gex,scvi,X_scvi,tests/data/embeddings.h5ad,tests/data/rna.h5ad,,
+S2.gex,gex,pca,X_pca,tests/data/embeddings_s2.zarr,tests/data/rna_s2.h5ad,,second/S2
+S2.gex,gex,scvi,X_scvi,tests/data/embeddings_s2.zarr,tests/data/rna_s2.h5ad,,second/S2
