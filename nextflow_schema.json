@@ -13,7 +13,8 @@
       "properties": {
         "input": {
           "type": "string",
-          "format": "path",
+          "format": "file-path",
+          "schema": "assets/schema_input.json",
           "exists": true,
           "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
           "description": "Samplesheet: id, dataset, gex, atac, metadata, split_by.",

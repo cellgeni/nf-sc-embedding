@@ -89,3 +89,5 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   tables.
 - `--assemble` is off by default.
 - `--plot` is `--umap`: one flag computes the UMAPs and draws their figures.
+- The samplesheet is checked against `assets/schema_input.json` again (since the samplesheet became a channel of
+  records, it was not, so a sample id with a `.` passed).
