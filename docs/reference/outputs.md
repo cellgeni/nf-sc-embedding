@@ -1,7 +1,18 @@
-# nf-sc-embedding outputs
+---
+title: Outputs
+parent: Reference
+nav_order: 6
+---
+
+# Outputs
+{: .no_toc }
 
 Everything goes under `--outdir` (default `results`). A dataset is named `<name>.<modality>`, for example
-`S1.gex` or `atlas.atac`. A run is named after its runs-sheet entry (or route), with `-NN` for grid points.
+`S1.gex` or `atlas.atac`. A run is named after its runs-sheet entry (or route), with `-NN` for grid points
+([Runs sheet](runs-sheet.md#run-names)). [Using the outputs](../guides/using-outputs.md) shows how to load them.
+
+1. TOC
+{:toc}
 
 ## Folders
 

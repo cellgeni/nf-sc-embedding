@@ -1,0 +1,62 @@
+---
+title: Embeddings sheet
+parent: Reference
+nav_order: 4
+---
+
+# Embeddings sheet
+{: .no_toc }
+
+`--embeddings`, in place of `--input` and `--runs`: one row per existing embedding, as CSV, TSV, YAML or JSON. The
+schema is
+[`assets/schema_embeddings.json`](https://github.com/cellgeni/nf-sc-embedding/blob/main/assets/schema_embeddings.json);
+[Starting from embeddings](../guides/from-embeddings.md) shows how to use it.
+
+1. TOC
+{:toc}
+
+## Columns
+
+| Column | Required | Value |
+|---|---|---|
+| `dataset` | yes | `<name>.<modality>`, e.g. `atlas.gex`, or `pbmc.D1.gex` for a part of a split dataset. Names of letters, digits, `_` or `-`, joined by `.` |
+| `modality` | yes | `gex` or `atac`, the end of `dataset` |
+| `run` | yes | The embedding's name in the outputs: letters, digits, `_` or `-` |
+| `key` | yes | Its obsm entry in `embeddings` |
+| `embeddings` | yes | An `.h5ad` file or `.zarr` store holding that entry. Only its cell names and that entry are read |
+| `adata` | yes | The dataset's counts object (`.h5ad` or `.zarr`), with the obs columns `--batch_key` and `--label_key` name |
+| `route` | no | How the embedding was made, copied to the outputs' `route` column. Default `external` |
+| `dir` | no | The dataset's folder under `--outdir`, such as `gex/atlas`: names of letters, digits, `_` or `-`, joined by `/`. Default: the dataset's name with each `.` a level (`pbmc.D1` → `pbmc/D1`), under `gex/` or `atac/` when the sheet has both modalities |
+
+Other columns are ignored, so a previous run's `index/embeddings.csv` is an embeddings sheet as it is: its `route`
+and `dir` are kept, and the outputs land in the same folders.
+
+```csv
+dataset,modality,run,key,embeddings,adata
+atlas.gex,gex,scvi,X_scVI,/data/atlas_scvi.h5ad,/data/atlas.h5ad
+atlas.gex,gex,harmony,X_pca_harmony,/data/atlas.h5ad,/data/atlas.h5ad
+atlas.atac,atac,peakvi,X_peakvi,/data/atlas_atac.h5ad,/data/atlas_atac.h5ad
+```
+
+## Checks
+
+At launch, before any task runs, the pipeline lists every problem it finds and stops:
+
+- a value that does not fit its column, or a path that does not exist;
+- a `dataset` that does not end with `.<modality>`;
+- a dataset whose rows name different counts objects or different folders;
+- two datasets with the same folder, or a folder that is `index` or inside it;
+- two embeddings of one dataset with the same `run`, or a run named `pca_baseline` or `lsi_baseline`.
+
+When the embeddings are read, each must hold exactly the cells of its counts object, matched by name in any order.
+An embedding that lacks some of them, or has cells the counts object lacks, stops the run with the run's name and
+the number of cells.
+
+## What the outputs say
+
+- **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
+  points.
+- **No `index/runs.csv`** is written, and `index/datasets.csv` lists no samples.
+- **`embeddings/embeddings.csv`** has no step, device or runtime: the pipeline did not compute the embeddings.
+
+[Outputs](outputs.md#starting-from-embeddings) has the rest.
