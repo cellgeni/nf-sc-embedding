@@ -70,7 +70,6 @@ params {
 
     // Compute engine
     engine: String = 'auto'
-    preprocess_engine: String?
     pca_engine: String?
     lsi_engine: String?
     spectral_engine: String?
@@ -79,23 +78,21 @@ params {
     scib_engine: String?
 
     // gex: normalisation, highly variable genes, PCA
-    normalize_target_sum: Float = 10000.0
+    log1pnorm_target_sum: Float = 10000.0
     hvg_flavor: String = 'seurat'
     hvg_n_top_genes: Integer = 5000
     hvg_batch_key: String?
     pca_n_comps: Integer = 50
     pca_scale: Boolean = false
 
-    // ATAC: feature selection, LSI, spectral embedding
-    select_n_features: Integer = 100000
-    select_filter_lower_quantile: Float = 0.005
-    select_filter_upper_quantile: Float = 0.005
+    // ATAC: accessible peaks, TF-IDF, LSI, spectral embedding
+    accessible_n_features: Integer = 100000
+    accessible_filter_lower_quantile: Float = 0.005
+    accessible_filter_upper_quantile: Float = 0.005
     tfidf_scale_factor: Float = 10000.0
     lsi_n_comps: Integer = 50
     lsi_drop_first: Boolean = false
     spectral_n_comps: Integer = 50
-    spectral_distance_metric: String = 'cosine'
-    spectral_sample_size: Float?
     spectral_weighted_by_sd: Boolean = true
     seed: Integer = 4
 
@@ -144,18 +141,18 @@ workflow {
     }
 
     // The runs (workflows/routes.nf): 10 RunSpecs, one per run name, e.g. RunSpec(run: 'pca_grid-01', route:
-    // 'gex:pca', modality: 'gex', datasets: [], steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', ...],
-    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']); from the embeddings sheet, the baselines only (none
-    // without --scib). baselines: [gex: 'pca_baseline', atac: 'lsi_baseline'].
+    // 'gex:pca', modality: 'gex', datasets: [], steps: ['log1pnorm', 'hvg', 'pca'], params: [normalize: 'log1pnorm',
+    // ..., hvg_n_top_genes: '2000', ...], tasks: [log1pnorm: 'log1pnorm', hvg: 'hvg-02', pca: 'pca-02']); from the
+    // embeddings sheet, the baselines only (none without --scib). baselines: [gex: 'pca_baseline', atac:
+    // 'lsi_baseline'].
     // defaults: every step parameter's pipeline-wide value (stepParams in workflows/routes.nf lists which step reads
     // which), the value a run takes when its runs-sheet entry leaves the parameter out; unset ones are left out
     def defaults = [
         gex_counts_key: params.gex_counts_key,
-        normalize_target_sum: params.normalize_target_sum,
+        log1pnorm_target_sum: params.log1pnorm_target_sum,
         hvg_flavor: params.hvg_flavor,
         hvg_n_top_genes: params.hvg_n_top_genes,
         hvg_batch_key: params.hvg_batch_key,
-        preprocess_engine: params.preprocess_engine,
         pca_n_comps: params.pca_n_comps,
         pca_scale: params.pca_scale,
         pca_engine: params.pca_engine,
@@ -164,12 +161,10 @@ workflow {
         lsi_n_comps: params.lsi_n_comps,
         lsi_drop_first: params.lsi_drop_first,
         lsi_engine: params.lsi_engine,
-        select_n_features: params.select_n_features,
-        select_filter_lower_quantile: params.select_filter_lower_quantile,
-        select_filter_upper_quantile: params.select_filter_upper_quantile,
+        accessible_n_features: params.accessible_n_features,
+        accessible_filter_lower_quantile: params.accessible_filter_lower_quantile,
+        accessible_filter_upper_quantile: params.accessible_filter_upper_quantile,
         spectral_n_comps: params.spectral_n_comps,
-        spectral_distance_metric: params.spectral_distance_metric,
-        spectral_sample_size: params.spectral_sample_size,
         spectral_weighted_by_sd: params.spectral_weighted_by_sd,
         spectral_engine: params.spectral_engine,
         seed: params.seed,
@@ -631,9 +626,10 @@ def checkEmbeddingRows(rows: List<EmbeddingInput>) -> List<String> {
 //
 //   [RunSpec, ...] -> [[run:, route:, datasets:, steps:, <every parameter, in alphabetical order>], ...]
 //
-//   e.g. [run: pca-01, route: gex:pca, datasets: '', steps: 'preprocess>pca', ..., lsi_n_comps: '', ...,
-//         pca_n_comps: '30', ...]                         a parameter the route does not read is empty
-//        [run: lsi_wide, route: atac:lsi, datasets: 'atlas', steps: 'selectfeatures>lsi', ..., lsi_n_comps: '100', ...]
+//   e.g. [run: pca-01, route: gex:pca, datasets: '', steps: 'log1pnorm>hvg>pca', ..., lsi_n_comps: '', ...,
+//         pca_n_comps: '30', ...]                         a parameter the run does not read is empty
+//        [run: lsi_wide, route: atac:lsi, datasets: 'atlas', steps: 'accessible>tfidf>lsi', ..., lsi_n_comps: '100',
+//         ...]
 def runRows(specs: List<RunSpec>) -> List<Map<String, String>> {
     def keys = specs.collectMany { s -> s.params.keySet() }.toUnique().toSorted().toList()
     return specs.collect { s ->
@@ -672,10 +668,10 @@ def versionsYaml(lines: List<String>, pipeline: String, version: String, nextflo
 //   [RunSpec, ...] -> log text, one line per run
 //
 //   e.g. 2 run(s):
-//          pca: gex:pca = preprocess-01 > pca-01
-//          lsi_wide: atac:lsi = lsi (datasets atlas)
+//          pca: gex:pca = log1pnorm > hvg-01 > pca-01
+//          lsi_wide: atac:lsi = accessible > tfidf > lsi (datasets atlas)
 //        scib baseline(s), on the datasets scib scores:
-//          pca_baseline: gex:pca = preprocess-01 > pca-01
+//          pca_baseline: gex:pca = log1pnorm > hvg-01 > pca-01
 def specsSummary(specs: List<RunSpec>, baselines: Map<String, String>) -> String {
     def runs = specs.findAll { s -> !(s.run in baselines.values()) }.toList()
     def refs = specs.findAll { s -> s.run in baselines.values() }.toList()

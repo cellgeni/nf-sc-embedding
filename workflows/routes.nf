@@ -4,35 +4,57 @@ include { samplesheetToList } from 'plugin/nf-schema'
 include { RunSpec } from './types'
 
 /*
- * The route catalogue, the run specs built from it, and each step's arguments (docs/developers/architecture.md, "Routes and
- * runs").
+ * The route catalogue, the run specs built from it, and each step's arguments (docs/developers/architecture.md,
+ * "Routes and runs").
  *
- * A route is a chain of steps. A run spec is one route with one resolved set of parameters, before it meets a
- * dataset. Each step reads the parameters listed in stepParams(); a step's task name is shared by every spec that
- * resolves those parameters, and those of the steps before it, to the same values, so shared steps run once.
- * All parameter values are kept as strings: they only ever reach a command line.
+ * A route names an embedding. Each of its runs chains up to three steps: a feature selection and a normalisation,
+ * which the runs sheet's normalize, select and select_on choose and place, then the embedding. A run spec is one
+ * route with one chain and one resolved set of parameters, before it meets a dataset. Each step reads the parameters
+ * listed in stepParams(); a step's task name is shared by every spec that resolves those parameters, and those of
+ * the steps before it, to the same values, so shared steps run once. All parameter values are kept as strings: they
+ * only ever reach a command line.
  */
 
-// Steps of each route, in order
-def routeSteps() -> Map<String, List<String>> {
+// The embedding step of each route, the last step of its runs
+def routeEmbedding() -> Map<String, String> {
     return [
-        'gex:pca': ['preprocess', 'pca'],
-        'atac:lsi': ['selectfeatures', 'lsi'],
-        'atac:spectral': ['selectfeatures', 'spectral'],
+        'gex:pca': 'pca',
+        'atac:lsi': 'lsi',
+        'atac:spectral': 'spectral',
+    ]
+}
+
+// The steps a run of each modality can put before its embedding: the runs sheet's normalize: and select: take one of
+// these, or none
+def modalitySteps() -> Map<String, Map<String, List<String>>> {
+    return [
+        gex: [normalize: ['log1pnorm'], select: ['hvg']],
+        atac: [normalize: ['tfidf'], select: ['accessible']],
+    ]
+}
+
+// Each route's normalize, select and select_on when the runs sheet leaves them out. Without a normalize step,
+// select_on defaults to counts, its only order.
+def routeDefaults() -> Map<String, Map<String, String>> {
+    return [
+        'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized'],
+        'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts'],
+        'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts'],
     ]
 }
 
 // Parameters each step reads. Engine params are resolved to cpu or gpu, so a CPU and a GPU run never share a task.
+// An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises.
 def stepParams() -> Map<String, List<String>> {
     return [
-        preprocess: ['gex_counts_key', 'normalize_target_sum', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key',
-                     'preprocess_engine'],
-        pca: ['pca_n_comps', 'pca_scale', 'seed', 'pca_engine'],
-        lsi: ['atac_counts_key', 'tfidf_scale_factor', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
-        selectfeatures: ['atac_counts_key', 'select_n_features', 'select_filter_lower_quantile',
-                         'select_filter_upper_quantile'],
-        spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_distance_metric', 'spectral_sample_size',
-                   'spectral_weighted_by_sd', 'seed', 'spectral_engine'],
+        log1pnorm: ['gex_counts_key', 'log1pnorm_target_sum'],
+        hvg: ['gex_counts_key', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key'],
+        pca: ['gex_counts_key', 'pca_n_comps', 'pca_scale', 'seed', 'pca_engine'],
+        tfidf: ['atac_counts_key', 'tfidf_scale_factor'],
+        accessible: ['atac_counts_key', 'accessible_n_features', 'accessible_filter_lower_quantile',
+                     'accessible_filter_upper_quantile'],
+        lsi: ['atac_counts_key', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
+        spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_weighted_by_sd', 'seed', 'spectral_engine'],
     ]
 }
 
@@ -43,7 +65,36 @@ def autoGpuSteps() -> List<String> {
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['preprocess', 'pca', 'lsi', 'spectral', 'neighbors', 'umap', 'scib']
+    return ['pca', 'lsi', 'spectral', 'neighbors', 'umap', 'scib']
+}
+
+// A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, then
+// the route's embedding. `none` leaves a step out, and select_on places the selection.
+//   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: normalized]         ->  [log1pnorm, hvg, pca]
+//   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: counts]             ->  [hvg, log1pnorm, pca]
+//   'atac:spectral', [normalize: none, select: accessible, select_on: counts]     ->  [accessible, spectral]
+//   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
+def runSteps(route: String, chain: Map<String, String>) -> List<String> {
+    def selecting = chain['select'] != 'none'
+    def steps = []
+    if (selecting && chain['select_on'] == 'counts') {
+        steps = steps + [chain['select']]
+    }
+    if (chain['normalize'] != 'none') {
+        steps = steps + [chain['normalize']]
+    }
+    if (selecting && chain['select_on'] == 'normalized') {
+        steps = steps + [chain['select']]
+    }
+    return (steps + [routeEmbedding()[route]]).collect { s -> "${s}" }.toList()
+}
+
+// The step before a run's step, whose output it reads, or null for its first step (which reads the counts object)
+//   [hvg, log1pnorm, pca], 'pca'  ->  'log1pnorm'
+//   [hvg, log1pnorm, pca], 'hvg'  ->  null
+def stepBefore(steps: List<String>, step: String) -> String? {
+    def i = steps.indexOf(step)
+    return i > 0 ? steps[i - 1] : null
 }
 
 def stringValues(values: Map) -> Map<String, String> {
@@ -59,9 +110,10 @@ def stringValues(values: Map) -> Map<String, String> {
 /*
  * RUN PLANNING: from the runs sheet to the run specs, worked out once before any task starts. runSpecs() reads the
  * sheet and calls the functions below in order, each with an example:
- *   checkEntry    the route exists and reads every parameter the entry sets
- *   gridPoints    one point per grid combination, named, with every parameter its route reads
- *   checkNames    run names are unique within a modality
+ *   checkEntry    the route exists, its normalize, select and select_on values fit, and some run of the entry reads
+ *                 every parameter it sets
+ *   gridPoints    one point per grid combination, named, with its steps and every parameter they read
+ *   checkPoints   each point's selection can read what select_on gives it; run names are unique within a modality
  *   withEngines   each step's engine resolved to cpu or gpu
  *   nameTasks     the task of each step: runs that agree on a step and the steps before it share it
  */
@@ -73,11 +125,11 @@ def stringValues(values: Map) -> Map<String, String> {
 //   e.g. --runs [route: gex:pca, name: grid, pca_n_comps: [30, 50]] and [route: atac:lsi], with --scib
 //     entries  [route: gex:pca, name: grid, pca_n_comps: [30, 50]], [route: atac:lsi],
 //              [route: gex:pca, name: pca_baseline], [route: atac:lsi, name: lsi_baseline]       (baselineRuns)
-//     -> RunSpec grid-01       gex:pca   tasks [preprocess: preprocess, pca: pca-01]
-//        RunSpec grid-02       gex:pca   tasks [preprocess: preprocess, pca: pca-02]
-//        RunSpec lsi           atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]
-//        RunSpec pca_baseline  gex:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
-//        RunSpec lsi_baseline  atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]   the same as lsi
+//     -> RunSpec grid-01       gex:pca   tasks [log1pnorm: log1pnorm, hvg: hvg, pca: pca-01]
+//        RunSpec grid-02       gex:pca   tasks [log1pnorm: log1pnorm, hvg: hvg, pca: pca-02]
+//        RunSpec lsi           atac:lsi  tasks [accessible: accessible, tfidf: tfidf, lsi: lsi]
+//        RunSpec pca_baseline  gex:pca   tasks [log1pnorm: log1pnorm, hvg: hvg, pca: pca-02]   50 is the default
+//        RunSpec lsi_baseline  atac:lsi  tasks [accessible: accessible, tfidf: tfidf, lsi: lsi]   the same as lsi
 def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
     def rows = samplesheetToList(runs, "${moduleDir}/../assets/schema_runs.json")
     def entries = rows.collect { row -> given((row as List)[0] as Map) }.toList()
@@ -92,21 +144,22 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
         entries = entries + routed.collect { m -> baselineEntry(m) }.toList()
     }
     def points = entries.collectMany { e -> gridPoints(e, defaults) }.toList()
-    checkNames(points)
+    checkPoints(points)
     return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
 }
 
 // The baselines alone, for a launch that starts from existing embeddings (--embeddings, no runs sheet): with --scib,
 // one per modality, with the pipeline's parameters, as runSpecs makes them; main.nf gives each to the datasets scib
 // scores of its modality. No run shares their tasks, so they are named after their steps.
-//   --scib       -> RunSpec pca_baseline  gex:pca   tasks [preprocess: preprocess, pca: pca]
-//                   RunSpec lsi_baseline  atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]
+//   --scib       -> RunSpec pca_baseline  gex:pca   tasks [log1pnorm: log1pnorm, hvg: hvg, pca: pca]
+//                   RunSpec lsi_baseline  atac:lsi  tasks [accessible: accessible, tfidf: tfidf, lsi: lsi]
 //   no --scib    -> []
 def baselineSpecs(scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
     if (!scib) {
         return []
     }
     def points = baselineRuns().keySet().collectMany { m -> gridPoints(baselineEntry(m), defaults) }.toList()
+    checkPoints(points)
     return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
 }
 
@@ -127,55 +180,136 @@ def given(row: Map) -> Map {
     return row.subMap(row.keySet().findAll { k -> row[k] != null && row[k] != [] })
 }
 
-// The route exists, and one of its steps reads every parameter the entry sets
-//   [route: gex:pca, pca_n_comps: 30]  ->  ok
-//   [route: gex:pca, lsi_n_comps: 30]  ->  error: Route gex:pca does not read lsi_n_comps
+// The route exists, normalize and select name steps of its modality (or none), select_on is counts or normalized,
+// and some run of the entry reads every parameter the entry sets (select_on is read by the runs that select)
+//   [route: gex:pca, pca_n_comps: 30]                      ->  ok
+//   [route: gex:pca, lsi_n_comps: 30]                      ->  error: Route gex:pca does not read lsi_n_comps
+//   [route: gex:pca, normalize: tfidf]                     ->  error: ... normalize takes log1pnorm or none ...
+//   [route: gex:pca, normalize: none, log1pnorm_target_sum: 1e4]  ->  error: ... does not read log1pnorm_target_sum
 def checkEntry(entry: Map) {
     def route = entry['route'].toString()
-    if (!routeSteps().containsKey(route)) {
-        error("Unknown route '${route}': choose from ${routeSteps().keySet().join(', ')}")
+    if (!routeEmbedding().containsKey(route)) {
+        error("Unknown route '${route}': choose from ${routeEmbedding().keySet().join(', ')}")
     }
-    def unused = entry.keySet().findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in routeParams(route)) }
+    def modality = route.tokenize(':')[0]
+    def allowed = [
+        normalize: modalitySteps()[modality]['normalize'] + ['none'],
+        select: modalitySteps()[modality]['select'] + ['none'],
+        select_on: ['counts', 'normalized'],
+    ]
+    allowed.entrySet().each { a ->
+        def bad = valuesOf(entry, a.key).findAll { v -> !(v in a.value) }
+        if (bad) {
+            error("Route ${route}: ${a.key} takes ${a.value.join(' or ')}, not ${bad.join(', ')}")
+        }
+    }
+    def chains = chainPoints(entry)
+    def read = chains.collectMany { c -> runSteps(route, c).collectMany { s -> stepParams()[s] } }.toList() +
+        ['normalize', 'select'] + (chains.any { c -> c['select'] != 'none' } ? ['select_on'] : [])
+    def unused = entry.keySet().collect { k -> "${k}" }.findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in read) }
+        .toList()
     if (unused) {
-        error("Route ${route} does not read ${unused.join(', ')}")
+        def why = unused.contains('select_on') ? ' (select_on places a selection, and its runs select nothing)' : ''
+        error("Route ${route} with these steps does not read ${unused.join(', ')}${why}")
     }
 }
 
-// The parameters a route's steps read, in step order
-//   'gex:pca'  ->  [gex_counts_key, normalize_target_sum, ..., preprocess_engine, pca_n_comps, pca_scale, seed,
-//                   pca_engine]
-def routeParams(route: String) -> List<String> {
-    return routeSteps()[route].collectMany { s -> stepParams()[s] }.toUnique().toList()
+// An entry's values of one key, as a list of strings (a grid axis gives several, a missing key none)
+//   [normalize: [log1pnorm, none]], 'normalize'  ->  [log1pnorm, none]
+//   [select: hvg], 'select'                      ->  [hvg]
+def valuesOf(entry: Map, key: String) -> List<String> {
+    def v = entry[key]
+    if (v == null) {
+        return []
+    }
+    if (v instanceof List) {
+        return (v as List).collect { x -> "${x}" }.toList()
+    }
+    return ["${v}"]
+}
+
+// Each combination of an entry's normalize, select and select_on, the route's defaults filling those it leaves out.
+// Without a normalize step select_on defaults to counts, and select_on normalized is refused; with select none,
+// select_on is left out (nothing is placed). Duplicates are dropped.
+//   [route: gex:pca]                                 ->  [[normalize: log1pnorm, select: hvg, select_on: normalized]]
+//   [route: gex:pca, select_on: counts]              ->  [[normalize: log1pnorm, select: hvg, select_on: counts]]
+//   [route: gex:pca, normalize: [log1pnorm, none]]   ->  [[normalize: log1pnorm, ..., select_on: normalized],
+//                                                         [normalize: none, select: hvg, select_on: counts]]
+//   [route: atac:lsi, select: none]                  ->  [[normalize: tfidf, select: none]]
+//   [route: gex:pca, normalize: none, select_on: normalized]  ->  error: select_on normalized needs a normalize step
+def chainPoints(entry: Map) -> List<Map<String, String>> {
+    def route = entry['route'].toString()
+    def defaults = routeDefaults()[route]
+    def normalizes = valuesOf(entry, 'normalize') ?: ["${defaults['normalize']}"]
+    def selects = valuesOf(entry, 'select') ?: ["${defaults['select']}"]
+    def ons = valuesOf(entry, 'select_on')
+    def chains = normalizes.collectMany { n ->
+        selects.collectMany { s ->
+            def places = ons ?: [n == 'none' ? 'counts' : "${defaults['select_on']}"]
+            places.collect { o ->
+                if (s != 'none' && o == 'normalized' && n == 'none') {
+                    error("Route ${route}: select_on normalized needs a normalize step, and this run has normalize none" +
+                          " (without one, the selection reads the counts: leave select_on out, or give the" +
+                          " combination its own entry)")
+                }
+                s == 'none' ? [normalize: n, select: s] : [normalize: n, select: s, select_on: o]
+            }
+        }
+    }.toList()
+    def keys = chains.collect { c -> "${c}" }.toList()
+    return (0..<chains.size()).findAll { i -> keys.indexOf(keys[i]) == i }
+        .collect { i -> chains[i] as Map<String, String> }.toList()
 }
 
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
-// `name`, or else the route's method, plus -01, -02, ... in a grid. Its values are every parameter the route reads:
-// the entry's, else the pipeline's (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
+// `name`, or else the route's method, plus -01, -02, ... in a grid. normalize, select and select_on are expanded
+// first (chainPoints); each of their combinations has its own steps, which give its parameter axes. Its values are
+// normalize, select and select_on, then every parameter its steps read: the entry's, else the pipeline's
+// (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
 //   [route: gex:pca, name: grid, pca_n_comps: [30, 50]]
-//     -> [route: gex:pca, run: grid-01, datasets: [], values: [gex_counts_key: X, ..., pca_n_comps: 30, ...]]
-//        [route: gex:pca, run: grid-02, datasets: [], values: [gex_counts_key: X, ..., pca_n_comps: 50, ...]]
-//   [route: atac:spectral, datasets: [atlas]]
-//     -> [route: atac:spectral, run: spectral, datasets: [atlas], values: [atac_counts_key: X, ...]]
+//     -> [route: gex:pca, run: grid-01, steps: [log1pnorm, hvg, pca], datasets: [],
+//         values: [normalize: log1pnorm, select: hvg, select_on: normalized, gex_counts_key: X, ..., pca_n_comps: 30,
+//                  ...]]
+//        [route: gex:pca, run: grid-02, ..., values: [..., pca_n_comps: 50, ...]]
+//   [route: atac:spectral, normalize: none, datasets: [atlas]]
+//     -> [route: atac:spectral, run: spectral, steps: [accessible, spectral], datasets: [atlas],
+//         values: [normalize: none, select: accessible, select_on: counts, atac_counts_key: X, ...]]
 def gridPoints(entry: Map, defaults: Map) -> List<Map> {
     def route = entry['route'].toString()
-    def used = routeParams(route)
-    def axes = entry.keySet().findAll { k -> k in used && entry[k] instanceof List }.toList()
-    def grid = axes.inject([[:]]) { acc, k ->
-        acc.collectMany { m -> (entry[k] as List).collect { v -> m + [(k): v] } }.toList()
-    }
+    def points = chainPoints(entry).collectMany { chain ->
+        def steps = runSteps(route, chain)
+        def used = steps.collectMany { s -> stepParams()[s] }.toUnique().toList()
+        def axes = entry.keySet().findAll { k -> k in used && entry[k] instanceof List }.toList()
+        def grid = axes.inject([[:]]) { acc, k ->
+            acc.collectMany { m -> (entry[k] as List).collect { v -> m + [(k): v] } }.toList()
+        }
+        def pipeline = stringValues(defaults).subMap(used)
+        grid.collect { g -> [steps: steps, values: chain + pipeline + stringValues(entry.subMap(used) + (g as Map))] }
+    }.toList()
     def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1]
-    def pipeline = stringValues(defaults).subMap(used)
-    return grid.withIndex().collect { pair ->
-        def name = grid.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
-        def point = entry.subMap(used) + (pair[0] as Map)
-        [route: route, run: name, datasets: entry['datasets'] ?: [], values: pipeline + stringValues(point)]
+    return points.withIndex().collect { pair ->
+        def name = points.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
+        def point = pair[0] as Map
+        [route: route, run: name, steps: point['steps'], datasets: entry['datasets'] ?: [], values: point['values']]
     }.toList()
 }
 
-// Run names are unique within a modality: a run's id is <dataset>.<run>, and a dataset has one modality
+// Each point's selection reads what select_on gives it: hvg's seurat and cell_ranger flavours select on
+// log-normalised values, so they cannot select on the counts. Run names are unique within a modality: a run's id is
+// <dataset>.<run>, and a dataset has one modality.
+//   [run: pca, steps: [hvg, log1pnorm, pca], values: [hvg_flavor: seurat, ...]]
+//     ->  error: Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts ...
 //   [gex:pca, run: pca], [atac:lsi, run: pca]                    ->  ok
 //   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name gex:pca
-def checkNames(points: List<Map>) {
+def checkPoints(points: List<Map>) {
+    points.each { p ->
+        def steps = p['steps'] as List<String>
+        def values = p['values'] as Map<String, String>
+        if ('hvg' in steps && stepBefore(steps, 'hvg') == null && values['hvg_flavor'] in ['seurat', 'cell_ranger']) {
+            error("Run ${p['run']}: hvg_flavor ${values['hvg_flavor']} selects on log-normalised values, but select_on" +
+                  " counts selects on the counts: use seurat_v3 or seurat_v3_paper, or select_on normalized")
+        }
+    }
     def names = points.collect { p -> "${p['route'].toString().tokenize(':')[0]}:${p['run']}" }.toList()
     def repeated = names.findAll { n -> names.findAll { m -> m == n }.size() > 1 }.toUnique().toList()
     if (repeated) {
@@ -185,11 +319,11 @@ def checkNames(points: List<Map>) {
 
 // Each step's engine, resolved to cpu or gpu: the run's <step>_engine, else --engine (resolveEngine). Engines are
 // parameters like any other, so a CPU run and a GPU run never share a task.
-//   [route: atac:lsi, values: [..., lsi_engine: auto]], --engine cpu  ->  values [..., lsi_engine: gpu]
-//   [route: atac:lsi, values: [...]],                    --engine cpu  ->  values [..., lsi_engine: cpu]
+//   [steps: [accessible, tfidf, lsi], values: [..., lsi_engine: auto]], --engine cpu  ->  values [..., lsi_engine: gpu]
+//   [steps: [accessible, tfidf, lsi], values: [...]],                    --engine cpu  ->  values [..., lsi_engine: cpu]
 def withEngines(point: Map, engine: String) -> Map {
     def values = point['values'] as Map<String, String>
-    routeSteps()[point['route'].toString()].each { s ->
+    (point['steps'] as List<String>).each { s ->
         def key = "${s}_engine"
         if (key in stepParams()[s]) {
             values = values + [(key): resolveEngine(s, values[key] ?: engine)]
@@ -198,15 +332,15 @@ def withEngines(point: Map, engine: String) -> Map {
     return point + [values: values]
 }
 
-// The task of each step of each run. A step's signature is its parameters and those of the steps before it; runs
-// with the same signature share the task. A step with one signature among all runs is named after the step, one
-// with several <step>-01, -02, ... in order of first appearance.
-//   grid-01 [hvg_n_top_genes: 2000, pca_n_comps: 30]  ->  tasks [preprocess: preprocess-01, pca: pca-01]
-//   grid-02 [hvg_n_top_genes: 2000, pca_n_comps: 50]  ->  tasks [preprocess: preprocess-01, pca: pca-02]
-//   grid-03 [hvg_n_top_genes: 5000, pca_n_comps: 30]  ->  tasks [preprocess: preprocess-02, pca: pca-03]
+// The task of each step of each run. A step's signature is its parameters and those of the steps before it, in
+// order; runs with the same signature share the task. A step with one signature among all runs is named after the
+// step, one with several <step>-01, -02, ... in order of first appearance.
+//   grid-01 [hvg_n_top_genes: 2000, pca_n_comps: 30]  ->  tasks [log1pnorm: log1pnorm, hvg: hvg-01, pca: pca-01]
+//   grid-02 [hvg_n_top_genes: 2000, pca_n_comps: 50]  ->  tasks [log1pnorm: log1pnorm, hvg: hvg-01, pca: pca-02]
+//   grid-03 [hvg_n_top_genes: 5000, pca_n_comps: 30]  ->  tasks [log1pnorm: log1pnorm, hvg: hvg-02, pca: pca-03]
 def nameTasks(points: List<Map>) -> List<RunSpec> {
     def signatures = points.collect { p ->
-        stepSignatures(p['route'].toString(), p['values'] as Map<String, String>)
+        stepSignatures(p['steps'] as List<String>, p['values'] as Map<String, String>)
     }.toList()
     def steps = signatures.collectMany { sig -> sig.keySet() }.toUnique().toList()
     def known = steps.inject([:]) { acc, step ->
@@ -220,19 +354,21 @@ def nameTasks(points: List<Map>) -> List<RunSpec> {
         }
         def route = p['route'].toString()
         record(run: p['run'].toString(), route: route, modality: route.tokenize(':')[0],
-               datasets: p['datasets'] as List<String>, steps: routeSteps()[route],
+               datasets: p['datasets'] as List<String>, steps: p['steps'] as List<String>,
                params: p['values'] as Map<String, String>, tasks: tasks as Map<String, String>)
     }.toList()
 }
 
-// The signature of each step of a route: the step's parameters and those of the steps before it
-//   'gex:pca', [hvg_n_top_genes: 5000, pca_n_comps: 30, ...]
-//     -> [preprocess: 'preprocess(gex_counts_key=X,...,hvg_n_top_genes=5000,...)',
-//         pca: 'preprocess(...)>pca(pca_n_comps=30,...)']
-def stepSignatures(route: String, values: Map<String, String>) -> Map<String, String> {
+// The signature of each step of a run: the step's parameters and those of the steps before it, in order, so two
+// runs that place the selection differently never share a task
+//   [log1pnorm, hvg, pca], [hvg_n_top_genes: 5000, pca_n_comps: 30, ...]
+//     -> [log1pnorm: 'log1pnorm(gex_counts_key=X,log1pnorm_target_sum=10000.0)',
+//         hvg: 'log1pnorm(...)>hvg(gex_counts_key=X,...,hvg_n_top_genes=5000,...)',
+//         pca: 'log1pnorm(...)>hvg(...)>pca(gex_counts_key=X,pca_n_comps=30,...)']
+def stepSignatures(steps: List<String>, values: Map<String, String>) -> Map<String, String> {
     def signature = ''
     def signatures = [:]
-    routeSteps()[route].each { s ->
+    steps.each { s ->
         def own = s + '(' + stepParams()[s].collect { k -> "${k}=${values[k] ?: ''}" }.join(',') + ')'
         signature = signature ? "${signature}>${own}" : own
         signatures = signatures + [(s): signature]
@@ -244,7 +380,7 @@ def stepSignatures(route: String, values: Map<String, String>) -> Map<String, St
 // and a step without a GPU path runs on the CPU
 //   resolveEngine('lsi', 'auto')            -> 'gpu'
 //   resolveEngine('pca', 'auto')            -> 'cpu'
-//   resolveEngine('selectfeatures', 'gpu')  -> 'cpu'
+//   resolveEngine('hvg', 'gpu')             -> 'cpu'
 def resolveEngine(step: String, requested: String) -> String {
     if (!(requested in ['cpu', 'gpu', 'auto'])) {
         error("Engine '${requested}' for ${step}: choose cpu, gpu or auto")
@@ -277,14 +413,43 @@ def globToRegex(glob: String) -> String {
 /*
  * Command-line arguments of each step, from a run's resolved parameters
  */
-def preprocessArgs(values: Map<String, String>) -> String {
+def log1pnormArgs(values: Map<String, String>) -> String {
     return [
         "--counts-key '${values['gex_counts_key']}'",
-        values['normalize_target_sum'] ? "--target-sum ${values['normalize_target_sum']}" : '',
+        values['log1pnorm_target_sum'] ? "--target-sum ${values['log1pnorm_target_sum']}" : '',
+    ].findAll { a -> a }.join(' ')
+}
+
+// Before or after the normalisation alike: HVG reads the counts, and SCANPY_HVG_AFTER also gets the normalised object
+def hvgArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
         "--flavor ${values['hvg_flavor']}",
         "--n-top-genes ${values['hvg_n_top_genes']}",
         values['hvg_batch_key'] ? "--batch-key '${values['hvg_batch_key']}'" : '',
     ].findAll { a -> a }.join(' ')
+}
+
+def tfidfArgs(values: Map<String, String>) -> String {
+    return "--counts-key '${values['atac_counts_key']}' --scale-factor ${values['tfidf_scale_factor']}"
+}
+
+// On the counts, a feature mask; on the normalised values (select_on normalized), the selected features of TF-IDF's
+// output, whose matrix is X
+def accessibleArgs(values: Map<String, String>) -> String {
+    return [
+        values['select_on'] == 'normalized' ? '--counts-key X --subset' : "--counts-key '${values['atac_counts_key']}'",
+        "--n-features ${values['accessible_n_features']}",
+        "--filter-lower-quantile ${values['accessible_filter_lower_quantile']}",
+        "--filter-upper-quantile ${values['accessible_filter_upper_quantile']}",
+    ].join(' ')
+}
+
+// The matrix an embedding reads: X of the normalised object when the run normalises, else the counts
+//   [normalize: log1pnorm, gex_counts_key: layers/counts], 'gex_counts_key'  ->  'X'
+//   [normalize: none, gex_counts_key: layers/counts], 'gex_counts_key'       ->  'layers/counts'
+def matrixKey(values: Map<String, String>, countsKey: String) -> String {
+    return values['normalize'] == 'none' ? "${values[countsKey]}" : 'X'
 }
 
 // The kNN graph and the UMAP take the pipeline's parameters, the same for every run (as main.nf passes them)
@@ -298,6 +463,7 @@ def umapArgs(values: Map<String, String>) -> String {
 
 def pcaArgs(values: Map<String, String>) -> String {
     return [
+        "--matrix-key '${matrixKey(values, 'gex_counts_key')}'",
         "--n-comps ${values['pca_n_comps']}",
         values['pca_scale'] == 'true' ? '--scale --scale-max-value 10' : '',
         "--seed ${values['seed']}",
@@ -306,29 +472,17 @@ def pcaArgs(values: Map<String, String>) -> String {
 
 def lsiArgs(values: Map<String, String>) -> String {
     return [
-        "--counts-key '${values['atac_counts_key']}'",
-        "--scale-factor ${values['tfidf_scale_factor']}",
+        "--matrix-key '${matrixKey(values, 'atac_counts_key')}'",
         "--n-comps ${values['lsi_n_comps']}",
         values['lsi_drop_first'] == 'true' ? '--drop-first' : '',
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }
 
-def selectArgs(values: Map<String, String>) -> String {
-    return [
-        "--counts-key '${values['atac_counts_key']}'",
-        "--n-features ${values['select_n_features']}",
-        "--filter-lower-quantile ${values['select_filter_lower_quantile']}",
-        "--filter-upper-quantile ${values['select_filter_upper_quantile']}",
-    ].join(' ')
-}
-
 def spectralArgs(values: Map<String, String>) -> String {
     return [
-        "--counts-key '${values['atac_counts_key']}'",
+        "--matrix-key '${matrixKey(values, 'atac_counts_key')}'",
         "--n-comps ${values['spectral_n_comps']}",
-        "--distance-metric ${values['spectral_distance_metric']}",
-        values['spectral_sample_size'] ? "--sample-size ${values['spectral_sample_size']}" : '',
         values['spectral_weighted_by_sd'] == 'false' ? '--no-weighted-by-sd' : '',
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')

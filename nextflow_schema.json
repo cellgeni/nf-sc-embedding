@@ -102,7 +102,7 @@
           "exists": true,
           "pattern": "^\\S+\\.(ya?ml|json)$",
           "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids. Needed with --input.",
-          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See https://cellgeni.github.io/nf-sc-embedding/reference/runs-sheet/."
+          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), `normalize`, `select` and `select_on` (the steps before the embedding, defaults per route), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See https://cellgeni.github.io/nf-sc-embedding/reference/runs-sheet/."
         }
       }
     },
@@ -116,9 +116,8 @@
           "default": "auto",
           "enum": ["cpu", "gpu", "auto"],
           "description": "Where GPU-capable steps run: cpu, gpu, or auto (per tool, the measured winner).",
-          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU, preprocess and pca on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
+          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU and pca on the CPU. Normalisation and feature selection always run on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
         },
-        "preprocess_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of RNA normalisation and HVG selection." },
         "pca_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PCA." },
         "lsi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ATAC LSI." },
         "spectral_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the ATAC spectral embedding." },
@@ -132,12 +131,12 @@
       "type": "object",
       "fa_icon": "fas fa-dna",
       "properties": {
-        "normalize_target_sum": { "type": "number", "default": 10000.0, "description": "Total counts per cell after normalisation." },
+        "log1pnorm_target_sum": { "type": "number", "default": 10000.0, "description": "Total counts per cell after normalisation (log1pnorm)." },
         "hvg_flavor": {
           "type": "string",
           "default": "seurat",
           "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"],
-          "description": "Highly variable gene flavour (seurat_v3 flavours rank genes on counts)."
+          "description": "Highly variable gene flavour: seurat and cell_ranger select on log-normalised values, the seurat_v3 flavours on counts (the only ones select_on counts takes)."
         },
         "hvg_n_top_genes": { "type": "integer", "default": 5000, "minimum": 2, "description": "Number of highly variable genes." },
         "hvg_batch_key": { "type": "string", "description": "obs column: select genes within each batch, then merge." },
@@ -146,19 +145,17 @@
       }
     },
     "atac_options": {
-      "title": "ATAC: feature selection, LSI, spectral embedding",
+      "title": "ATAC: accessible peaks, TF-IDF, LSI, spectral embedding",
       "type": "object",
       "fa_icon": "fas fa-dna",
       "properties": {
-        "select_n_features": { "type": "integer", "default": 100000, "minimum": 2, "description": "Features LSI and the spectral embedding use: the most accessible, after the quantile filters (snapATAC2)." },
-        "select_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible features left out." },
-        "select_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible features left out." },
+        "accessible_n_features": { "type": "integer", "default": 100000, "minimum": 2, "description": "Peaks the accessible selection keeps: the most accessible, after the quantile filters (snapATAC2)." },
+        "accessible_filter_lower_quantile": { "type": "number", "default": 0.005, "description": "Least accessible peaks left out." },
+        "accessible_filter_upper_quantile": { "type": "number", "default": 0.005, "description": "Most accessible peaks left out." },
         "tfidf_scale_factor": { "type": "number", "default": 10000.0, "description": "TF scale factor before the log (muon's formula)." },
         "lsi_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "LSI components." },
         "lsi_drop_first": { "type": "boolean", "description": "Drop the first LSI component, which mostly tracks depth." },
         "spectral_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Spectral components." },
-        "spectral_distance_metric": { "type": "string", "default": "cosine", "enum": ["cosine", "jaccard"], "description": "Similarity of the spectral embedding (the GPU path computes cosine only)." },
-        "spectral_sample_size": { "type": "number", "description": "Nystrom landmark cells: a count, or a fraction <= 1 (CPU only)." },
         "spectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots." },
         "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
       }

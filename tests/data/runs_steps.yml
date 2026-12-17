@@ -1,0 +1,29 @@
+# Every place a normalisation and a feature selection can take (test_steps), on one paired sample
+# gex: the default chain, log1pnorm > hvg > pca
+- route: gex:pca
+# select_on as a grid axis: hvg > log1pnorm > pca (seurat_v3 selects on the counts), then log1pnorm > hvg > pca
+- route: gex:pca
+  name: pca_v3
+  hvg_flavor: seurat_v3
+  select_on: [counts, normalized]
+# normalize as a grid axis: log1pnorm > hvg > pca (pca_v3-02's tasks), then hvg > pca, which shares pca_v3-01's
+# selection on the counts
+- route: gex:pca
+  name: pca_norm
+  hvg_flavor: seurat_v3
+  normalize: [log1pnorm, none]
+# PCA of the counts of every gene
+- route: gex:pca
+  name: pca_raw
+  normalize: none
+  select: none
+# ATAC: the default chain, accessible > tfidf > lsi
+- route: atac:lsi
+# The selection on TF-IDF: tfidf > accessible > lsi
+- route: atac:lsi
+  name: lsi_after
+  select_on: normalized
+# Spectral embedding of the counts of the accessible peaks: accessible > spectral, sharing lsi's selection
+- route: atac:spectral
+  name: spectral_raw
+  normalize: none

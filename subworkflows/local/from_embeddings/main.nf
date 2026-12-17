@@ -82,8 +82,9 @@ workflow FROM_EMBEDDINGS {
         .join(datasets.map { d -> record(dataset: d.id, nnz: d.nnz, n_batches: d.n_batches) }, by: 'dataset')
         .join(slim.map { s -> record(dataset: s.id, slim: s.assembled) }, by: 'dataset')
         .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, modality: i.modality, dir: i.dir, route: i.route,
-                           task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [], params: [:],
-                           adata: i.adata, nnz: i.nnz, n_batches: i.n_batches, n_runs: i.n_runs) }
+                           steps: [], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
+                           processed: null, processed_task: null, params: [:], adata: i.adata, nnz: i.nnz,
+                           n_batches: i.n_batches, n_runs: i.n_runs) }
 }
 
 // The embeddings of a dataset's slim object of imported embeddings that lack some of its cells, as messages, from the

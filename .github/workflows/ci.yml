@@ -95,6 +95,7 @@ jobs:
           - { profile: test_grid, stub: true }
           - { profile: test_scib }
           - { profile: test_embeddings }
+          - { profile: test_steps }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
