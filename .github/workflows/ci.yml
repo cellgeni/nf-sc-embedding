@@ -121,3 +121,17 @@ jobs:
           assert datasets and not missing, f"datasets without embeddings: {missing}"
           print(f"{len(datasets)} datasets, all embedded")
           PY
+      - name: Every processed matrix is published
+        run: |
+          python3 - <<'PY'
+          import csv, os
+          # an embeddings sheet has no processing, so no processed.csv
+          path = "results/index/processed.csv"
+          rows = list(csv.DictReader(open(path))) if os.path.exists(path) else []
+          assert rows or "${{ matrix.profile }}" == "test_embeddings", "no processed matrices"
+          missing = [r["h5ad"] for r in rows if not os.path.exists(r["h5ad"])]
+          assert not missing, f"processed matrices not published: {missing}"
+          if "${{ matrix.profile }}" == "test_steps":
+              assert len(rows) == 5, f"test_steps makes 5 processed matrices, not {len(rows)}"
+          print(f"{len(rows)} processed matrices")
+          PY

@@ -47,7 +47,7 @@ include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
 include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
 include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Plots } from './workflows/types'
-include { Row; RunSpec; Scores; ScoreTable } from './workflows/types'
+include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
 // and the Sanger GPU settings) are declared in nextflow.config.
@@ -295,7 +295,8 @@ workflow {
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
     // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 36,
     // e.g. atlas.gex.pca_grid-01 (its numpy and npz files); asm.assembled: Assembled, 9 with --assemble, else none,
-    // e.g. atlas.gex (atlas.gex.assembled.h5ad)
+    // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.processed: ProcessedRow, 19, e.g. atlas.gex.hvg-01 (the matrix
+    // pca-01 and pca-04 read); asm.processed_listings: ProcessedListing, 9, e.g. atlas.gex
     asm = ASSEMBLE(embeddings, graphs, vis.umaps, params.umap, params.assemble)
     // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 36, e.g.
     // atlas.gex.pca_grid-01: each run with its numpy and npz files (asm.arrays, joined back by id)
@@ -333,6 +334,11 @@ workflow {
     scib = ev.tables
     master = asm.master
     assembled = asm.assembled
+    // processed: ProcessedRow, 19, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
+    // read, once per task that wrote it (none for a run that reads the counts object, or from the embeddings sheet);
+    // processed_listings: ProcessedListing, 9, e.g. atlas.gex, each dataset's listing of them
+    processed = asm.processed
+    processed_listings = asm.processed_listings
     // versions: software_versions.yml, nf-core's collated versions file: every module sends record(process, tool,
     // version) to the 'versions' topic once per task, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy',
     // version: '1.12.6'); they are gathered once the run ends and written by process (versionsYaml, below)
@@ -432,6 +438,19 @@ output {
             path 'index/assembled.csv'
             header true
         }
+    }
+    // index/processed.csv, and each matrix an embedding read in its folder's processed/, named after the task that
+    // wrote it: gex/atlas/processed/hvg-01.h5ad
+    processed: Channel<ProcessedRow> {
+        path { p -> p.h5ad >> "${p.dir}/processed/${p.task}.h5ad" }
+        index {
+            path 'index/processed.csv'
+            header true
+        }
+    }
+    // each dataset's listing of its processed matrices: gex/atlas/processed/processed.csv
+    processed_listings: Channel<ProcessedListing> {
+        path { l -> l.table >> "${l.dir}/processed/processed.csv" }
     }
     // software_versions.yml, at the top
     versions: Channel<Path> {

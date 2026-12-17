@@ -270,6 +270,26 @@ record DatasetRow {
     copy: Path?
 }
 
+// One processed matrix, the matrix an embedding read (X only: float32 CSR, the cell names, var with the selection's
+// statistics), once per task that wrote it: id <dataset>.<task name>, task its name within the dataset (hvg-01,
+// the file's name in processed/), steps the steps that made it (log1pnorm>hvg)
+record ProcessedRow {
+    id: String
+    dataset: String
+    dir: String
+    task: String
+    steps: String
+    h5ad: Path
+}
+
+// The listing of one dataset's processed matrices (processed/processed.csv): name, steps, then the parameters of
+// those steps, empty where a matrix's steps do not read one
+record ProcessedListing {
+    id: String
+    dir: String
+    table: Path
+}
+
 // One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
 // dataset's slim object (embeddings) and as numpy and npz files, published with the row (embedding_npy, its kNN graph
 // as connectivities_npz and distances_npz, and umap_npy, null without --umap), and where its dataset's counts object
