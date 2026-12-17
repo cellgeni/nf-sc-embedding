@@ -20,7 +20,7 @@ include { lsiArgs; selectArgs; spectralArgs } from '../../../workflows/routes'
  *                                      a slim object with X_spectral
  *   STEP 4   back to runs              each run picks up the files of its route's last task
  *
- * Runs share tasks, as in EMBED_RNA. Two runs whose parameters agree on a step, and on every step before it, get the
+ * Runs share tasks, as in EMBED_GEX. Two runs whose parameters agree on a step, and on every step before it, get the
  * same task name for that step (planned in workflows/routes.nf, `nameTasks`). So steps 1 to 3 first turn the runs
  * into tasks and drop the duplicates, and step 4 hands each task's output to every run that named it. The two routes
  * share their feature selection when they select with the same parameters, and two spectral runs that differ only in

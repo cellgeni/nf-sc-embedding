@@ -16,7 +16,7 @@ include { RunSpec } from './types'
 // Steps of each route, in order
 def routeSteps() -> Map<String, List<String>> {
     return [
-        'rna:pca': ['preprocess', 'pca'],
+        'gex:pca': ['preprocess', 'pca'],
         'atac:lsi': ['selectfeatures', 'lsi'],
         'atac:spectral': ['selectfeatures', 'spectral'],
     ]
@@ -25,7 +25,7 @@ def routeSteps() -> Map<String, List<String>> {
 // Parameters each step reads. Engine params are resolved to cpu or gpu, so a CPU and a GPU run never share a task.
 def stepParams() -> Map<String, List<String>> {
     return [
-        preprocess: ['rna_counts_key', 'normalize_target_sum', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key',
+        preprocess: ['gex_counts_key', 'normalize_target_sum', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key',
                      'preprocess_engine'],
         pca: ['pca_n_comps', 'pca_scale', 'seed', 'pca_engine'],
         lsi: ['atac_counts_key', 'tfidf_scale_factor', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
@@ -69,13 +69,13 @@ def stringValues(values: Map) -> Map<String, String> {
 // The run specs: one per run name, from the --runs sheet, and with --scib the baseline of each modality the sheet
 // has routes for
 //
-//   e.g. --runs [route: rna:pca, name: grid, pca_n_comps: [30, 50]] and [route: atac:lsi], with --scib
-//     entries  [route: rna:pca, name: grid, pca_n_comps: [30, 50]], [route: atac:lsi],
-//              [route: rna:pca, name: pca_baseline], [route: atac:lsi, name: lsi_baseline]       (baselineRuns)
-//     -> RunSpec grid-01       rna:pca   tasks [preprocess: preprocess, pca: pca-01]
-//        RunSpec grid-02       rna:pca   tasks [preprocess: preprocess, pca: pca-02]
+//   e.g. --runs [route: gex:pca, name: grid, pca_n_comps: [30, 50]] and [route: atac:lsi], with --scib
+//     entries  [route: gex:pca, name: grid, pca_n_comps: [30, 50]], [route: atac:lsi],
+//              [route: gex:pca, name: pca_baseline], [route: atac:lsi, name: lsi_baseline]       (baselineRuns)
+//     -> RunSpec grid-01       gex:pca   tasks [preprocess: preprocess, pca: pca-01]
+//        RunSpec grid-02       gex:pca   tasks [preprocess: preprocess, pca: pca-02]
 //        RunSpec lsi           atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]
-//        RunSpec pca_baseline  rna:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
+//        RunSpec pca_baseline  gex:pca   tasks [preprocess: preprocess, pca: pca-02]    50 is the default pca_n_comps
 //        RunSpec lsi_baseline  atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]   the same as lsi
 def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
     def rows = samplesheetToList(runs, "${moduleDir}/../assets/schema_runs.json")
@@ -93,23 +93,23 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
 // The unintegrated baseline run of each modality, which --scib adds: scib-metrics' PCR comparison scores every run
 // of a dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
 def baselineRuns() -> Map<String, String> {
-    return [rna: 'pca_baseline', atac: 'lsi_baseline']
+    return [gex: 'pca_baseline', atac: 'lsi_baseline']
 }
 
 def baselineEntry(modality: String) -> Map {
-    def routes = [rna: 'rna:pca', atac: 'atac:lsi']
+    def routes = [gex: 'gex:pca', atac: 'atac:lsi']
     return [route: routes[modality], name: baselineRuns()[modality]]
 }
 
 // The keys a runs-sheet entry gives (samplesheetToList returns the missing ones as [])
-//   [route: rna:pca, name: [], pca_n_comps: [30, 50], seed: []]  ->  [route: rna:pca, pca_n_comps: [30, 50]]
+//   [route: gex:pca, name: [], pca_n_comps: [30, 50], seed: []]  ->  [route: gex:pca, pca_n_comps: [30, 50]]
 def given(row: Map) -> Map {
     return row.subMap(row.keySet().findAll { k -> row[k] != null && row[k] != [] })
 }
 
 // The route exists, and one of its steps reads every parameter the entry sets
-//   [route: rna:pca, pca_n_comps: 30]  ->  ok
-//   [route: rna:pca, lsi_n_comps: 30]  ->  error: Route rna:pca does not read lsi_n_comps
+//   [route: gex:pca, pca_n_comps: 30]  ->  ok
+//   [route: gex:pca, lsi_n_comps: 30]  ->  error: Route gex:pca does not read lsi_n_comps
 def checkEntry(entry: Map) {
     def route = entry['route'].toString()
     if (!routeSteps().containsKey(route)) {
@@ -122,7 +122,7 @@ def checkEntry(entry: Map) {
 }
 
 // The parameters a route's steps read, in step order
-//   'rna:pca'  ->  [rna_counts_key, normalize_target_sum, ..., preprocess_engine, pca_n_comps, pca_scale, seed,
+//   'gex:pca'  ->  [gex_counts_key, normalize_target_sum, ..., preprocess_engine, pca_n_comps, pca_scale, seed,
 //                   pca_engine]
 def routeParams(route: String) -> List<String> {
     return routeSteps()[route].collectMany { s -> stepParams()[s] }.toUnique().toList()
@@ -131,9 +131,9 @@ def routeParams(route: String) -> List<String> {
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
 // `name`, or else the route's method, plus -01, -02, ... in a grid. Its values are every parameter the route reads:
 // the entry's, else the pipeline's (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
-//   [route: rna:pca, name: grid, pca_n_comps: [30, 50]]
-//     -> [route: rna:pca, run: grid-01, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 30, ...]]
-//        [route: rna:pca, run: grid-02, datasets: [], values: [rna_counts_key: X, ..., pca_n_comps: 50, ...]]
+//   [route: gex:pca, name: grid, pca_n_comps: [30, 50]]
+//     -> [route: gex:pca, run: grid-01, datasets: [], values: [gex_counts_key: X, ..., pca_n_comps: 30, ...]]
+//        [route: gex:pca, run: grid-02, datasets: [], values: [gex_counts_key: X, ..., pca_n_comps: 50, ...]]
 //   [route: atac:spectral, datasets: [atlas]]
 //     -> [route: atac:spectral, run: spectral, datasets: [atlas], values: [atac_counts_key: X, ...]]
 def gridPoints(entry: Map, defaults: Map) -> List<Map> {
@@ -153,8 +153,8 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 }
 
 // Run names are unique within a modality: a run's id is <dataset>.<run>, and a dataset has one modality
-//   [rna:pca, run: pca], [atac:lsi, run: pca]                    ->  ok
-//   [rna:pca, run: pca], [rna:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name rna:pca
+//   [gex:pca, run: pca], [atac:lsi, run: pca]                    ->  ok
+//   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name gex:pca
 def checkNames(points: List<Map>) {
     def names = points.collect { p -> "${p['route'].toString().tokenize(':')[0]}:${p['run']}" }.toList()
     def repeated = names.findAll { n -> names.findAll { m -> m == n }.size() > 1 }.toUnique().toList()
@@ -206,8 +206,8 @@ def nameTasks(points: List<Map>) -> List<RunSpec> {
 }
 
 // The signature of each step of a route: the step's parameters and those of the steps before it
-//   'rna:pca', [hvg_n_top_genes: 5000, pca_n_comps: 30, ...]
-//     -> [preprocess: 'preprocess(rna_counts_key=X,...,hvg_n_top_genes=5000,...)',
+//   'gex:pca', [hvg_n_top_genes: 5000, pca_n_comps: 30, ...]
+//     -> [preprocess: 'preprocess(gex_counts_key=X,...,hvg_n_top_genes=5000,...)',
 //         pca: 'preprocess(...)>pca(pca_n_comps=30,...)']
 def stepSignatures(route: String, values: Map<String, String>) -> Map<String, String> {
     def signature = ''
@@ -259,7 +259,7 @@ def globToRegex(glob: String) -> String {
  */
 def preprocessArgs(values: Map<String, String>) -> String {
     return [
-        "--counts-key '${values['rna_counts_key']}'",
+        "--counts-key '${values['gex_counts_key']}'",
         values['normalize_target_sum'] ? "--target-sum ${values['normalize_target_sum']}" : '',
         "--flavor ${values['hvg_flavor']}",
         "--n-top-genes ${values['hvg_n_top_genes']}",

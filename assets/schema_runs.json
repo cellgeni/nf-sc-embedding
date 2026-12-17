@@ -9,10 +9,10 @@
     "additionalProperties": false,
     "required": ["route"],
     "properties": {
-      "route": { "type": "string", "enum": ["rna:pca", "atac:lsi", "atac:spectral"], "meta": ["route"] },
+      "route": { "type": "string", "enum": ["gex:pca", "atac:lsi", "atac:spectral"], "meta": ["route"] },
       "name": { "type": "string", "pattern": "^[A-Za-z0-9_]+$", "errorMessage": "name must be letters, digits or '_'", "meta": ["name"] },
       "datasets": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_.*?-]+$" }, "meta": ["datasets"] },
-      "rna_counts_key": { "type": ["string", "array"], "items": { "type": "string" }, "meta": ["rna_counts_key"] },
+      "gex_counts_key": { "type": ["string", "array"], "items": { "type": "string" }, "meta": ["gex_counts_key"] },
       "normalize_target_sum": { "type": ["number", "array"], "items": { "type": "number" }, "meta": ["normalize_target_sum"] },
       "hvg_flavor": { "type": ["string", "array"], "items": { "type": "string", "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"] }, "meta": ["hvg_flavor"] },
       "hvg_n_top_genes": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 2 }, "meta": ["hvg_n_top_genes"] },

@@ -1,2 +1,2 @@
-id,rna,split_by
+id,gex,split_by
 S1,tests/data/rna.h5ad,batch

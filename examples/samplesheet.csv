@@ -1,4 +1,4 @@
-id,dataset,rna,atac,metadata,split_by
+id,dataset,gex,atac,metadata,split_by
 S1,,/data/S1/gex.h5ad,/data/S1/atac.h5ad,/data/S1/cells.csv,
 S2,,/data/S2/filtered_feature_bc_matrix.h5,/data/S2/filtered_feature_bc_matrix.h5,,
 S3,,/data/S3/filtered_feature_bc_matrix,,,

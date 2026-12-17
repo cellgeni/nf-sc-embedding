@@ -19,7 +19,7 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger \
 ## Samplesheet
 
 ```csv
-id,dataset,rna,atac,metadata,split_by
+id,dataset,gex,atac,metadata,split_by
 S1,,/data/S1/gex.h5ad,/data/S1/atac.h5ad,/data/S1/cells.csv,
 S2,,/data/S2/filtered_feature_bc_matrix.h5,/data/S2/filtered_feature_bc_matrix.h5,,
 S3,,/data/S3/filtered_feature_bc_matrix,,,
@@ -34,11 +34,11 @@ dataset.
 
 | Rows | Input | Datasets |
 |---|---|---|
-| `S1` | Multiome sample as two `.h5ad` files, with a cell-metadata CSV | `S1.rna`, `S1.atac` |
-| `S2` | Multiome sample as one Cell Ranger ARC `.h5` file, given in both columns | `S2.rna`, `S2.atac` |
-| `S3` | RNA sample as a 10x mtx folder (`matrix.mtx.gz`, `barcodes.tsv.gz`, `features.tsv.gz`) | `S3.rna` |
-| `S1`, `S2`, `S3` with `dataset` `atlas` | The same samples again, pooled | `atlas.rna` (S1, S2, S3), `atlas.atac` (S1, S2) |
-| `pbmc` | One object with every donor's cells | One dataset per value of obs `donor`: `pbmc.D1.rna`, `pbmc.D2.rna`, … |
+| `S1` | Multiome sample as two `.h5ad` files, with a cell-metadata CSV | `S1.gex`, `S1.atac` |
+| `S2` | Multiome sample as one Cell Ranger ARC `.h5` file, given in both columns | `S2.gex`, `S2.atac` |
+| `S3` | RNA sample as a 10x mtx folder (`matrix.mtx.gz`, `barcodes.tsv.gz`, `features.tsv.gz`) | `S3.gex` |
+| `S1`, `S2`, `S3` with `dataset` `atlas` | The same samples again, pooled | `atlas.gex` (S1, S2, S3), `atlas.atac` (S1, S2) |
+| `pbmc` | One object with every donor's cells | One dataset per value of obs `donor`: `pbmc.D1.gex`, `pbmc.D2.gex`, … |
 
 S3 has no ATAC file, so `atlas.atac` pools only S1 and S2. `donor` is a column of the `pbmc` object's obs, not a
 file: the pipeline cuts the object by its values, and embeds each part rather than the whole object.
@@ -47,8 +47,8 @@ file: the pipeline cuts the object by its values, and embeds each part rather th
 |---|---|---|
 | `id` | yes | Sample name: letters, digits, `_` or `-` |
 | `dataset` | no | Rows that share it are pooled into one dataset. Empty: the sample is a dataset of its own, named by its `id` |
-| `rna` | `rna` or `atac` | `.h5ad` or `.zarr` store, 10x `.h5` file or 10x mtx folder |
-| `atac` | `rna` or `atac` | Same formats as `rna` |
+| `gex` | `gex` or `atac` | `.h5ad` or `.zarr` store, 10x `.h5` file or 10x mtx folder |
+| `atac` | `gex` or `atac` | Same formats as `gex` |
 | `metadata` | no | CSV of cell annotations to add to obs (see [Cell metadata](#cell-metadata)) |
 | `split_by` | no | An obs column: the object is cut into one dataset per value of that column |
 
@@ -66,14 +66,14 @@ The runs sheet, in YAML or JSON, sets the runs one entry at a time. An entry run
 with the pipeline parameters for the keys it leaves out:
 
 ```yaml
-- route: rna:pca                  # PCA with the pipeline's parameters: run pca
+- route: gex:pca                  # PCA with the pipeline's parameters: run pca
 
-- route: rna:pca                  # a grid: each list is an axis, 2 x 2 = 4 runs, pca_grid-01 to pca_grid-04
+- route: gex:pca                  # a grid: each list is an axis, 2 x 2 = 4 runs, pca_grid-01 to pca_grid-04
   name: pca_grid
   hvg_n_top_genes: [2000, 5000]
   pca_n_comps: [30, 50]
 
-- route: rna:pca                  # fixed values, on pbmc's donor datasets only
+- route: gex:pca                  # fixed values, on pbmc's donor datasets only
   name: pca_scaled
   datasets: ['pbmc.*']
   pca_scale: true
@@ -90,14 +90,14 @@ With the example samplesheet, that makes:
 
 | Datasets | Runs |
 |---|---|
-| `S1.rna`, `S2.rna`, `S3.rna`, `atlas.rna` | `pca`, `pca_grid-01` … `pca_grid-04` |
-| `pbmc.D1.rna`, `pbmc.D2.rna`, … | `pca`, `pca_grid-01` … `pca_grid-04`, `pca_scaled` |
+| `S1.gex`, `S2.gex`, `S3.gex`, `atlas.gex` | `pca`, `pca_grid-01` … `pca_grid-04` |
+| `pbmc.D1.gex`, `pbmc.D2.gex`, … | `pca`, `pca_grid-01` … `pca_grid-04`, `pca_scaled` |
 | `S1.atac`, `S2.atac` | `lsi` |
 | `atlas.atac` | `lsi`, `spectral` |
 
 | Key | Value |
 |---|---|
-| `route` | Required: `rna:pca`, `atac:lsi` or `atac:spectral` |
+| `route` | Required: `gex:pca`, `atac:lsi` or `atac:spectral` |
 | `name` | The run name (letters, digits, `_`). Default: the route without its modality, e.g. `pca` |
 | `datasets` | Glob patterns of dataset names (`atlas`, `pbmc.*`, `S?`). Default: every dataset of the route's modality |
 | any parameter the route reads | A value is fixed; a list is a grid axis. Left out, it takes the pipeline parameter |
@@ -151,8 +151,8 @@ sequencing batch. They are checked at the end of every development phase, on top
 
 | Datasets | From | Shows |
 |---|---|---|
-| `HCA_SkO15716945.rna`, `.atac`, and the 3 other samples | each sample's cellranger-arc raw `.h5` file, cut to the cells of `20251030_macs_broad.csv`, with their cell types | a 10x multiome input, shared metadata picked by `sample_id` |
-| `sko.rna` | the same 4 files, pooled | pooling with `--barcode_delimiter`, batch column `sample_id` |
+| `HCA_SkO15716945.gex`, `.atac`, and the 3 other samples | each sample's cellranger-arc raw `.h5` file, cut to the cells of `20251030_macs_broad.csv`, with their cell types | a 10x multiome input, shared metadata picked by `sample_id` |
+| `sko.gex` | the same 4 files, pooled | pooling with `--barcode_delimiter`, batch column `sample_id` |
 | `sko.atac` | the 4 samples' cells of nfatac_screen's combined object | an AnnData input used as it is (one peak set for every sample) |
 | `sko_split.<sample_id>.atac` | the same object, split by `sample_id` | `split_by` |
 

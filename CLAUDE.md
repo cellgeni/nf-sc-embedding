@@ -171,7 +171,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   when no input has it, keeps theirs when every input has it, and fails on a mix.
 - **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
 - **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. Properties marked
-  `meta` come back as one map, the row's first element (`[[route: 'rna:pca', name: [], ...]]`), still with `[]` for
+  `meta` come back as one map, the row's first element (`[[route: 'gex:pca', name: [], ...]]`), still with `[]` for
   missing keys. A runs-sheet list value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`

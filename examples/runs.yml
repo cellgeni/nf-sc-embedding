@@ -1,18 +1,18 @@
 # Runs sheet for --runs: one entry per route, for the datasets of samplesheet.csv. A key left out takes the pipeline
 # parameter of the same name (--pca_n_comps, --lsi_n_comps, ...). Schema: assets/schema_runs.json.
 
-# PCA with the pipeline's parameters on every RNA dataset. Run name: pca
-- route: rna:pca
+# PCA with the pipeline's parameters on every gex dataset. Run name: pca
+- route: gex:pca
 
 # A grid: each list is an axis, so this entry makes 2 x 2 = 4 runs, pca_grid-01 to pca_grid-04.
 # runs.csv in the output folder lists the values of each.
-- route: rna:pca
+- route: gex:pca
   name: pca_grid
   hvg_n_top_genes: [2000, 5000]
   pca_n_comps: [30, 50]
 
 # Fixed values on some datasets only: datasets takes glob patterns of dataset names, here pbmc's donors
-- route: rna:pca
+- route: gex:pca
   name: pca_scaled
   datasets: ['pbmc.*']
   pca_scale: true

@@ -1,0 +1,2 @@
+# PCA of every gex dataset, with the pipeline's parameters
+- route: gex:pca

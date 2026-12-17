@@ -13,17 +13,17 @@ nextflow.enable.types = true
  *   STEP 2   INGEST            one AnnData per sample and modality
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
- *   STEP 5   EMBED_RNA, EMBED_ATAC   one embedding per run
+ *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
  *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (--assemble)
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
- * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 45 runs (38 RNA, 7 ATAC) -> 45 embeddings -> 45 UMAPs and 9
+ * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 45 runs (38 gex, 7 atac) -> 45 embeddings -> 45 UMAPs and 9
  * figure sets, 9 scored runs and 2 score tables, 9 assembled objects.
  *
  *   dataset                    batches  runs                                                    scored
- *   S1.rna, S2.rna, S3.rna     1        pca, pca_grid-01 ... pca_grid-04, pca_baseline (6 each)  no: a single batch
- *   atlas.rna                  3        the same 6                                              yes
- *   pbmc.D1.rna, pbmc.D2.rna   1        the same 6 and pca_scaled (7 each)                      no
+ *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04, pca_baseline (6 each)  no: a single batch
+ *   atlas.gex                  3        the same 6                                              yes
+ *   pbmc.D1.gex, pbmc.D2.gex   1        the same 6 and pca_scaled (7 each)                      no
  *   S1.atac, S2.atac           1        lsi, lsi_baseline (2 each)                              no
  *   atlas.atac                 2        lsi, spectral, lsi_baseline                             yes
  */
@@ -31,7 +31,7 @@ nextflow.enable.types = true
 include { paramsHelp; paramsSummaryLog; validateParameters } from 'plugin/nf-schema'
 include { INGEST } from './subworkflows/local/ingest'
 include { DATASETS } from './subworkflows/local/datasets'
-include { EMBED_RNA } from './subworkflows/local/embed_rna'
+include { EMBED_GEX } from './subworkflows/local/embed_gex'
 include { EMBED_ATAC } from './subworkflows/local/embed_atac'
 include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
@@ -49,7 +49,7 @@ params {
     barcode_delimiter: String?
     original_names_key: String = 'original_obs_names'
     concat_join: String = 'outer'
-    rna_counts_key: String = 'X'
+    gex_counts_key: String = 'X'
     atac_counts_key: String = 'X'
     batch_key: String = 'sample'
     label_key: String = 'celltype'
@@ -66,7 +66,7 @@ params {
     umap_engine: String?
     scib_engine: String?
 
-    // RNA: normalisation, highly variable genes, PCA
+    // gex: normalisation, highly variable genes, PCA
     normalize_target_sum: Float = 10000.0
     hvg_flavor: String = 'seurat'
     hvg_n_top_genes: Integer = 5000
@@ -123,12 +123,12 @@ workflow {
     }
 
     // The runs (workflows/routes.nf): 10 RunSpecs, one per run name, e.g. RunSpec(run: 'pca_grid-01', route:
-    // 'rna:pca', modality: 'rna', datasets: [], steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', ...],
-    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']). baselines: [rna: 'pca_baseline', atac: 'lsi_baseline'].
+    // 'gex:pca', modality: 'gex', datasets: [], steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', ...],
+    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']). baselines: [gex: 'pca_baseline', atac: 'lsi_baseline'].
     // defaults: every step parameter's pipeline-wide value (stepParams in workflows/routes.nf lists which step reads
     // which), the value a run takes when its runs-sheet entry leaves the parameter out; unset ones are left out
     def defaults = [
-        rna_counts_key: params.rna_counts_key,
+        gex_counts_key: params.gex_counts_key,
         normalize_target_sum: params.normalize_target_sum,
         hvg_flavor: params.hvg_flavor,
         hvg_n_top_genes: params.hvg_n_top_genes,
@@ -177,7 +177,7 @@ workflow {
     def concat_args = "--join ${params.concat_join}"
     def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}'"
     def umap_args = "--n-neighbors ${params.umap_n_neighbors} --min-dist ${params.umap_min_dist} --seed ${params.seed}"
-    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.rna_counts_key}'"
+    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}'"
     def scib_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--fraction ${params.scib_fraction} --seed ${params.seed}"
     // Engines of UMAP and scib-metrics (a route step's engine is a run parameter, resolved in runSpecs); with
@@ -197,20 +197,20 @@ workflow {
         }
         list
     }
-    // members: Member, 11, e.g. atlas.rna's S1.rna: one per row and modality it names, with the row's place in the
+    // members: Member, 11, e.g. atlas.gex's S1.gex: one per row and modality it names, with the row's place in the
     // samplesheet
     members = rows.flatMap { rs -> membersOf(rs) }
 
-    // STEP 2: INGEST. assays: Assay, 6, e.g. S1.rna
+    // STEP 2: INGEST. assays: Assay, 6, e.g. S1.gex
     assays = INGEST(members, name_args, attach_args)
 
-    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.rna
+    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.gex
     datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args)
 
     // STEP 4: runs
-    // runs: Run, 45, e.g. atlas.rna.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
+    // runs: Run, 45, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
     // patterns match its name (an empty list matches every name), with what later steps need from the dataset and
-    // its run count: atlas.rna has 6 runs, pbmc.D1.rna 7 (pca_scaled's 'pbmc.*' matches it), atlas.atac 3.
+    // its run count: atlas.gex has 6 runs, pbmc.D1.gex 7 (pca_scaled's 'pbmc.*' matches it), atlas.atac 3.
     runs = datasets.flatMap { d ->
         def mine = specs.findAll { s -> s.modality == d.modality && matchesAny(d.name, s.datasets) }.toList()
         mine.collect { s ->
@@ -220,32 +220,32 @@ workflow {
         }.toList()
     }
 
-    // STEP 5: the embeddings. embeddings: Embedding, 45 (38 RNA, 7 ATAC), e.g. atlas.rna.pca_grid-01
-    embeddings = EMBED_RNA(runs.filter { r -> r.modality == 'rna' })
+    // STEP 5: the embeddings. embeddings: Embedding, 45 (38 gex, 7 atac), e.g. atlas.gex.pca_grid-01
+    embeddings = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
         .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
 
     // STEP 6: figures, scores and assembled objects, each turned on by its flag: `filter { _e -> params.plot }`
     // passes every embedding or none, so no task of that subworkflow starts when the flag is off.
-    // vis.umaps: Umap, 45, e.g. atlas.rna.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.rna
+    // vis.umaps: Umap, 45, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
     vis = VISUALISE(
         embeddings.filter { _e -> params.plot }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
         params.label_key, plot_args
     )
-    // ev.scores: Scores, 9, e.g. atlas.rna.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.rna
+    // ev.scores: Scores, 9, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, baselines, scib_args, scib_engine)
-    // assembled: Assembled, 9, e.g. atlas.rna (none with --assemble false)
+    // assembled: Assembled, 9, e.g. atlas.gex (none with --assemble false)
     assembled = ASSEMBLE(
         embeddings.filter { _e -> params.assemble }, vis.umaps.filter { _u -> params.assemble }, params.plot
     )
 
     publish:
-    // datasets: DatasetRow, 9, e.g. atlas.rna (samples 'S1;S2;S3'), the rows of datasets.csv
+    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of datasets.csv
     datasets = datasets.map { d ->
         record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), n_obs: d.n_obs,
                n_batches: d.n_batches, adata: d.adata, summary: d.summary)
     }
-    // embeddings: EmbeddingRow, 45, e.g. atlas.rna.pca_grid-01, the rows of embeddings.csv: the task is left out,
-    // and adata is where the dataset's counts object is published ('<outdir>/atlas.rna/atlas.rna.h5ad')
+    // embeddings: EmbeddingRow, 45, e.g. atlas.gex.pca_grid-01, the rows of embeddings.csv: the task is left out,
+    // and adata is where the dataset's counts object is published ('<outdir>/atlas.gex/atlas.gex.h5ad')
     embeddings = embeddings.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, key: e.key,
                embedding: e.embedding, summary: e.summary,
@@ -261,15 +261,15 @@ workflow {
     scib = ev.tables
     assembled = assembled
     // versions: every module sends record(process, tool, version) to the 'versions' topic once per task; unique
-    // keeps one of each, e.g. record(process: 'EMBED_RNA:SCANPY_PCA', tool: 'scanpy', version: ...)
+    // keeps one of each, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy', version: ...)
     versions = channel.topic('versions').unique()
 }
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file (docs/output.md). Example
-// paths are for the run pca_grid-01 on atlas.rna.
+// paths are for the run pca_grid-01 on atlas.gex.
 output {
-    // datasets.csv, and each dataset's counts object and summary in <dataset>/: atlas.rna/atlas.rna.h5ad,
-    // atlas.rna/atlas.rna.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
+    // datasets.csv, and each dataset's counts object and summary in <dataset>/: atlas.gex/atlas.gex.h5ad,
+    // atlas.gex/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
     datasets: Channel<DatasetRow> {
         path { d ->
             d.adata >> "${d.id}/${d.id}.${d.adata.extension}"
@@ -280,7 +280,7 @@ output {
             header true
         }
     }
-    // embeddings.csv, and each run's embedding and summary, named after the run: atlas.rna/embeddings/pca_grid-01.h5ad
+    // embeddings.csv, and each run's embedding and summary, named after the run: atlas.gex/embeddings/pca_grid-01.h5ad
     // and .json. Runs that share a task get a copy each (pca.h5ad and pca_grid-04.h5ad are the same file).
     embeddings: Channel<EmbeddingRow> {
         path { e ->
@@ -296,20 +296,20 @@ output {
     runs: Channel<Path> {
         path '.'
     }
-    // atlas.rna/umap/pca_grid-01.h5ad
+    // atlas.gex/umap/pca_grid-01.h5ad
     umaps: Channel<Umap> {
         path { u -> u.umap >> "${u.dataset}/umap/${u.run}.h5ad" }
     }
-    // every figure of a dataset, in <dataset>/plots/: atlas.rna/plots/pca_grid-01.celltype.png,
-    // atlas.rna/plots/compare.celltype.png, ...
+    // every figure of a dataset, in <dataset>/plots/: atlas.gex/plots/pca_grid-01.celltype.png,
+    // atlas.gex/plots/compare.celltype.png, ...
     plots: Channel<Plots> {
         path { p -> "${p.dataset}/" }
     }
-    // atlas.rna/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
+    // atlas.gex/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
     scores: Channel<Scores> {
         path { s -> s.scores >> "${s.dataset}/scib/runs/${s.run}.csv" }
     }
-    // scib.csv, and each table and figure in <dataset>/scib/: atlas.rna/scib/atlas.rna.scib.csv and .svg
+    // scib.csv, and each table and figure in <dataset>/scib/: atlas.gex/scib/atlas.gex.scib.csv and .svg
     scib: Channel<ScoreTable> {
         path { t -> "${t.dataset}/scib/" }
         index {
@@ -317,7 +317,7 @@ output {
             header true
         }
     }
-    // assembled.csv, and atlas.rna/atlas.rna.assembled.h5ad
+    // assembled.csv, and atlas.gex/atlas.gex.assembled.h5ad
     assembled: Channel<Assembled> {
         path { a -> a.assembled >> "${a.dataset}/${a.dataset}.assembled.h5ad" }
         index {
@@ -341,15 +341,15 @@ output {
 // rows come as a list: a row read from a samplesheet without some columns is not a complete Row, so it cannot be
 // passed as one.)
 //
-//   [..., Row(id: 'S1', dataset: 'atlas', rna: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
-//     -> [..., Member(dataset: 'atlas.rna', name: 'atlas', assay: 'S1.rna', sample: 'S1', modality: 'rna',
+//   [..., Row(id: 'S1', dataset: 'atlas', gex: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
+//     -> [..., Member(dataset: 'atlas.gex', name: 'atlas', assay: 'S1.gex', sample: 'S1', modality: 'gex',
 //                     source: gex.h5ad, position: 3, ...),
 //              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad, ...), ...]
 def membersOf(rows: List<Row>) -> List<Member> {
     return (0..<rows.size()).collectMany { i ->
         def row = rows[i]
         def name = row.dataset ?: row.id
-        [rna: row.rna, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
+        [gex: row.gex, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
             record(dataset: "${name}.${e.key}", name: name, assay: "${row.id}.${e.key}", sample: row.id,
                    modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i)
         }.toList()
@@ -364,8 +364,8 @@ def membersOf(rows: List<Row>) -> List<Member> {
 //   - the runs sheet and the samplesheet name the same modalities
 //   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality
 //
-//   rows S1 (rna a.h5ad), S1 (rna b.h5ad)           -> ['Sample S1 is listed with different rna files: a.h5ad, b.h5ad']
-//   runs of rna:pca and atac:lsi, rows of RNA only   -> ['The runs sheet has atac routes, but no samplesheet row has an
+//   rows S1 (gex a.h5ad), S1 (gex b.h5ad)           -> ['Sample S1 is listed with different gex files: a.h5ad, b.h5ad']
+//   runs of gex:pca and atac:lsi, rows of gex only   -> ['The runs sheet has atac routes, but no samplesheet row has an
 //                                                        atac input']
 //   spectral's datasets: [atlsa]                     -> ["Run spectral: no atac dataset matches 'atlsa' in its
 //                                                        datasets"]
@@ -375,7 +375,7 @@ def membersOf(rows: List<Row>) -> List<Member> {
 def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
     def files = rows.groupBy { r -> r.id }.entrySet().collectMany { e ->
         def given = [
-            rna: e.value.collect { r -> r.rna }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
+            gex: e.value.collect { r -> r.gex }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
             atac: e.value.collect { r -> r.atac }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
             metadata: e.value.collect { r -> r.metadata }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList()
         ]
@@ -386,14 +386,14 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
         .findAll { e -> e.value.size() > 1 && e.value.any { r -> r.split_by } }
         .collect { e -> "Dataset ${e.key}: split_by applies to a dataset of one row, but it has ${e.value.size()}" }
         .toList()
-    def given = ['rna', 'atac'].findAll { m -> rows.any { r -> m == 'rna' ? r.rna : r.atac } }.toList()
+    def given = ['gex', 'atac'].findAll { m -> rows.any { r -> m == 'gex' ? r.gex : r.atac } }.toList()
     def routed = specs.collect { s -> s.modality }.toUnique().toList()
     def unrouted = routed.findAll { m -> !(m in given) }
         .collect { m -> "The runs sheet has ${m} routes, but no samplesheet row has an ${m} input" }.toList()
     def unused = given.findAll { m -> !(m in routed) }
         .collect { m -> "The samplesheet has ${m} inputs, but the runs sheet has no ${m} route" }.toList()
     def unmatched = specs.collectMany { s ->
-        def named = rows.findAll { r -> s.modality == 'rna' ? r.rna : r.atac }.toList()
+        def named = rows.findAll { r -> s.modality == 'gex' ? r.gex : r.atac }.toList()
         s.datasets.findAll { p -> !named.any { r -> couldMatch("${p}", r.dataset ?: r.id, r.split_by != null) } }
             .collect { p ->
                 def split = named.find { r -> r.split_by && matchesAny(r.dataset ?: r.id, ["${p}"]) }
@@ -431,7 +431,7 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
 //   [RunSpec, ...] -> CSV text, parameters in alphabetical order
 //
 //   e.g. run,route,datasets,steps,...,lsi_n_comps,...,pca_n_comps,...
-//        pca-01,rna:pca,,preprocess>pca,...,,...,30,...         a parameter the route does not read is empty
+//        pca-01,gex:pca,,preprocess>pca,...,,...,30,...         a parameter the route does not read is empty
 //        lsi_wide,atac:lsi,atlas,lsi,...,100,...,,...
 def runsTable(specs: List<RunSpec>) -> String {
     def keys = specs.collectMany { s -> s.params.keySet() }.toUnique().toSorted().toList()
@@ -448,7 +448,7 @@ def runsTable(specs: List<RunSpec>) -> String {
 //   [RunSpec, ...] -> log text, one line per run
 //
 //   e.g. 2 run(s):
-//          pca: rna:pca = preprocess-01 > pca-01
+//          pca: gex:pca = preprocess-01 > pca-01
 //          lsi_wide: atac:lsi = lsi (datasets atlas)
 def specsSummary(specs: List<RunSpec>) -> String {
     def lines = specs.collect { s ->
@@ -468,18 +468,18 @@ def helpBefore() -> String {
     scib-metrics scores.
 
     == samplesheet (comma-separated) ==
-    id,dataset,rna,atac,metadata,split_by
+    id,dataset,gex,atac,metadata,split_by
     S1,,/path/S1_gex.h5ad,/path/S1_atac.h5ad,,
     S2,,/path/S2/filtered_feature_bc_matrix.h5,,,
     S1,atlas,/path/S1_gex.h5ad,,,
     S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 
-    Rows with the same `dataset` are pooled into one dataset; without one, a sample is a dataset of its own. rna and
+    Rows with the same `dataset` are pooled into one dataset; without one, a sample is a dataset of its own. gex and
     atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder. split_by cuts a one-row dataset into one
     dataset per value of an obs column.
 
     == runs sheet (YAML or JSON) ==
-    - route: rna:pca
+    - route: gex:pca
       pca_n_comps: [30, 50]
     - route: atac:lsi
 

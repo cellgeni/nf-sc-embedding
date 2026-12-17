@@ -29,7 +29,7 @@ A *route* is a chain of steps; a *run* is a route with one set of parameters on 
 
 | Route | Steps |
 |---|---|
-| `rna:pca` | normalise total counts → log1p → highly variable genes → PCA |
+| `gex:pca` | normalise total counts → log1p → highly variable genes → PCA |
 | `atac:lsi` | snapATAC2 feature selection → TF-IDF (muon's formula) → truncated SVD |
 | `atac:spectral` | snapATAC2 feature selection → spectral embedding |
 
@@ -45,7 +45,7 @@ every dataset of its modality, with the pipeline parameters (`--pca_n_comps`, `-
 a commented example.
 
 ```yaml
-- route: rna:pca                  # required
+- route: gex:pca                  # required
   name: pca_hvg                   # optional: the run name (default: the route's step, e.g. pca)
   datasets: [atlas, 'S*']         # optional: glob patterns of dataset names (default: every dataset)
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis
@@ -135,7 +135,7 @@ records how many cells had a label (`n_labelled`).
 How it is run:
 - **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
 - **Baseline:** PCR comparison scores each run against an unintegrated baseline. `--scib` adds it as a run of its
-  own, with the pipeline's parameters: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), for each modality
+  own, with the pipeline's parameters: `pca_baseline` (`gex:pca`) and `lsi_baseline` (`atac:lsi`), for each modality
   the runs sheet has routes for. A run with the same parameters shares its tasks, so nothing is computed twice, and
   the two names are taken. The baseline itself scores 0 on PCR comparison, as scib-metrics' "Unintegrated" row does.
 - **Subsample:** `--scib_fraction` scores a stratified, seeded subsample, the same cells for every run.

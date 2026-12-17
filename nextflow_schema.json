@@ -16,8 +16,8 @@
           "format": "path",
           "exists": true,
           "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
-          "description": "Samplesheet: id, dataset, rna, atac, metadata, split_by.",
-          "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. rna and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. metadata is a CSV of cell annotations with a barcode column. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column.",
+          "description": "Samplesheet: id, dataset, gex, atac, metadata, split_by.",
+          "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. gex and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. metadata is a CSV of cell annotations with a barcode column. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column.",
           "fa_icon": "fas fa-file-csv"
         },
         "outdir": {
@@ -56,7 +56,7 @@
           "enum": ["outer", "inner"],
           "description": "Features of a pooled dataset: the union of its samples' (outer) or the shared ones (inner)."
         },
-        "rna_counts_key": {
+        "gex_counts_key": {
           "type": "string",
           "default": "X",
           "pattern": "^(X|raw/X|layers/[^/]+)$",
@@ -117,8 +117,8 @@
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
       }
     },
-    "rna_options": {
-      "title": "RNA: normalisation, highly variable genes, PCA",
+    "gex_options": {
+      "title": "gex: normalisation, highly variable genes, PCA",
       "type": "object",
       "fa_icon": "fas fa-dna",
       "properties": {
@@ -177,7 +177,7 @@
         "scib": {
           "type": "boolean",
           "description": "Score every run of datasets with two or more batches with scib-metrics.",
-          "help_text": "Each dataset's plain rna:pca (or atac:lsi) run is its unintegrated baseline for pcr_comparison; one with default parameters is added when the runs have none."
+          "help_text": "Each dataset's plain gex:pca (or atac:lsi) run is its unintegrated baseline for pcr_comparison; one with default parameters is added when the runs have none."
         },
         "scib_fraction": {
           "type": "number",
@@ -224,7 +224,7 @@
     { "$ref": "#/$defs/input_output_options" },
     { "$ref": "#/$defs/run_options" },
     { "$ref": "#/$defs/engine_options" },
-    { "$ref": "#/$defs/rna_options" },
+    { "$ref": "#/$defs/gex_options" },
     { "$ref": "#/$defs/atac_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },

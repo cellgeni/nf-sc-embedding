@@ -25,27 +25,27 @@ include { Member; Assay; Dataset } from '../../../workflows/types'
  * taken to hold two values, D1 and D2):
  *
  *   group        members         step  datasets
- *   S1.rna       S1              1     S1.rna        (and S1.atac, S2.rna, S2.atac, S3.rna the same way)
- *   atlas.rna    S1, S2, S3      2     atlas.rna
+ *   S1.gex       S1              1     S1.gex        (and S1.atac, S2.gex, S2.atac, S3.gex the same way)
+ *   atlas.gex    S1, S2, S3      2     atlas.gex
  *   atlas.atac   S1, S2          2     atlas.atac    S3 has no ATAC file, so it is not a member
- *   pbmc.rna     pbmc (donor)    3     pbmc.D1.rna, pbmc.D2.rna
+ *   pbmc.gex     pbmc (donor)    3     pbmc.D1.gex, pbmc.D2.gex
  */
 workflow DATASETS {
     take:
-    members: Channel<Member>  // 11: one per samplesheet row and modality, e.g. atlas.rna's S1.rna
-    assays: Channel<Assay>    // 6: from INGEST, one per sample and modality, e.g. S1.rna
+    members: Channel<Member>  // 11: one per samplesheet row and modality, e.g. atlas.gex's S1.gex
+    assays: Channel<Assay>    // 6: from INGEST, one per sample and modality, e.g. S1.gex
     batch_key: String         // 'sample': the obs column ADATA_CONCAT writes each member's sample id into
     concat_args: String       // '--join outer': adata-cli concat's options (--concat_join)
     inspect_args: String      // "--batch-key 'sample' --label-key 'celltype'": the columns ANNDATA_INSPECT counts
 
     main:
     // STEP 1: each dataset's members, gathered once they are ingested
-    // sizes: record(dataset, n_members), 8, e.g. atlas.rna (3). groupBy without a size emits each group when the
+    // sizes: record(dataset, n_members), 8, e.g. atlas.gex (3). groupBy without a size emits each group when the
     // members end, which is at launch: the samplesheet is read before any task starts.
     sizes = members.map { m -> tuple(m.dataset, m) }
         .groupBy()
         .map { group -> record(dataset: "${group[0]}", n_members: group[1].size()) }
-    // groups: record(id, name, modality, split_by, samples, adatas), 8, e.g. atlas.rna. Each member gets its
+    // groups: record(id, name, modality, split_by, samples, adatas), 8, e.g. atlas.gex. Each member gets its
     // dataset's size and its ingested file (INGEST's output, joined back by assay), then groupBy emits a dataset as
     // soon as its own members are in. The members are put back in samplesheet order.
     groups = members.join(sizes, by: 'dataset')
@@ -57,33 +57,33 @@ workflow DATASETS {
             record(id: "${group[0]}", name: sorted[0].name, modality: sorted[0].modality, split_by: sorted[0].split_by,
                    samples: sorted.collect { m -> m.sample }.toList(), adatas: sorted.collect { m -> m.adata }.toList())
         }
-    // single: record(id, name, modality, samples, adata), 5, e.g. S1.rna: a one-member dataset without a split is its
+    // single: record(id, name, modality, samples, adata), 5, e.g. S1.gex: a one-member dataset without a split is its
     // member's object
     single = groups.filter { g -> g.adatas.size() == 1 && !g.split_by }
         .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, adata: g.adatas[0]) }
 
     // STEP 2: ADATA_CONCAT, once per pooled dataset
-    // pooled_groups: 2: atlas.rna, atlas.atac
+    // pooled_groups: 2: atlas.gex, atlas.atac
     pooled_groups = groups.filter { g -> g.adatas.size() > 1 }
-    // concatenated: record(id, meta, adata), 2, e.g. atlas.rna (atlas.rna.h5ad, obs 'sample' = S1, S2 or S3)
+    // concatenated: record(id, meta, adata), 2, e.g. atlas.gex (atlas.gex.h5ad, obs 'sample' = S1, S2 or S3)
     concatenated = ADATA_CONCAT(
         pooled_groups.map { g -> record(id: g.id, meta: null, adatas: g.adatas, keys: g.samples, label: batch_key,
                                         adata_concat_args: concat_args, output_prefix: g.id) }
     )
-    // pooled: record(id, name, modality, samples, adata), 2, e.g. atlas.rna: the concatenated object, joined back
+    // pooled: record(id, name, modality, samples, adata), 2, e.g. atlas.gex: the concatenated object, joined back
     pooled = pooled_groups.join(concatenated, by: 'id')
         .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, adata: g.adata) }
 
     // STEP 3: ADATA_SPLIT, once per split dataset
-    // split_groups: 1: pbmc.rna (split by donor). main.nf allows a split only on a one-row dataset.
+    // split_groups: 1: pbmc.gex (split by donor). main.nf allows a split only on a one-row dataset.
     split_groups = groups.filter { g -> g.split_by }
-    // split: record(id, meta, parts, manifest), 1: pbmc.rna, with parts [pbmc.rna/D1.h5ad, pbmc.rna/D2.h5ad]
+    // split: record(id, meta, parts, manifest), 1: pbmc.gex, with parts [pbmc.gex/D1.h5ad, pbmc.gex/D2.h5ad]
     // (cells without a value: NA.h5ad)
     split = ADATA_SPLIT(
         split_groups.map { g -> record(id: g.id, meta: null, adata: g.adatas[0], split_by: g.split_by,
                                        adata_split_args: null, output_prefix: g.id) }
     )
-    // parts: record(id, name, modality, samples, adata), 2, e.g. pbmc.D1.rna: one dataset per part, named after
+    // parts: record(id, name, modality, samples, adata), 2, e.g. pbmc.D1.gex: one dataset per part, named after
     // the part's file (D1.h5ad -> pbmc.D1)
     parts = split_groups.join(split, by: 'id').flatMap { g ->
         g.parts.collect { p ->
@@ -95,7 +95,7 @@ workflow DATASETS {
     // STEP 4: ANNDATA_INSPECT, once per dataset
     // candidates: 9: single, pooled and parts, in the order they arrive
     candidates = single.mix(pooled).mix(parts)
-    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 9, e.g. atlas.rna. The counts are the text of a
+    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 9, e.g. atlas.gex. The counts are the text of a
     // file each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
         candidates.map { d -> record(id: d.id, meta: null, adata: d.adata, anndata_inspect_args: inspect_args,
@@ -103,7 +103,7 @@ workflow DATASETS {
     )
 
     emit:
-    // Channel<Dataset>, 9, e.g. atlas.rna, in the order their inspections finish: each candidate with its
+    // Channel<Dataset>, 9, e.g. atlas.gex, in the order their inspections finish: each candidate with its
     // inspection, joined back by id
     datasets: Channel<Dataset> = candidates.join(inspected, by: 'id')
         .map { d -> record(id: d.id, name: d.name, modality: d.modality, samples: d.samples, adata: d.adata,

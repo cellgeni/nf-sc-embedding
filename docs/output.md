@@ -1,7 +1,7 @@
 # nf-sc-embedding outputs
 
 Everything goes under `--outdir` (default `results`). A dataset is named `<name>.<modality>`, for example
-`S1.rna` or `atlas.atac`. A run is named after its runs-sheet entry (or route), with `-NN` for grid points.
+`S1.gex` or `atlas.atac`. A run is named after its runs-sheet entry (or route), with `-NN` for grid points.
 
 ```
 results/
@@ -37,7 +37,7 @@ at the origin; its summary counts them (`n_isolated`). Read the embedding with:
 
 ```python
 import anndata as ad
-emb = ad.read_h5ad("results/atlas.rna/embeddings/pca.h5ad")
+emb = ad.read_h5ad("results/atlas.gex/embeddings/pca.h5ad")
 emb.obsm["X_pca"]          # cells x components, indexed by emb.obs_names
 ```
 

@@ -17,12 +17,12 @@
         "pattern": "^[A-Za-z0-9_-]+$",
         "errorMessage": "Dataset name must be letters, digits, '_' or '-'; rows with the same dataset are pooled"
       },
-      "rna": {
+      "gex": {
         "type": "string",
         "format": "path",
         "exists": true,
         "pattern": "^\\S+$",
-        "errorMessage": "rna must be an existing .h5ad/.zarr store, 10x .h5 file or 10x mtx folder, without spaces"
+        "errorMessage": "gex must be an existing .h5ad/.zarr store, 10x .h5 file or 10x mtx folder, without spaces"
       },
       "atac": {
         "type": "string",
@@ -45,7 +45,7 @@
       }
     },
     "required": ["id"],
-    "anyOf": [{ "required": ["rna"] }, { "required": ["atac"] }]
+    "anyOf": [{ "required": ["gex"] }, { "required": ["atac"] }]
   },
   "uniqueEntries": ["id", "dataset"]
 }

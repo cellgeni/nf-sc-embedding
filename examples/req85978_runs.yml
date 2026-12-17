@@ -1,8 +1,8 @@
 # Runs sheet of the REQ-85978 example (req85978.config): PCA with the pipeline's parameters and a 2 x 2 grid on every
-# RNA dataset, LSI and spectral on every ATAC dataset. --scib adds pca_baseline and lsi_baseline.
-- route: rna:pca
+# gex dataset, LSI and spectral on every ATAC dataset. --scib adds pca_baseline and lsi_baseline.
+- route: gex:pca
 
-- route: rna:pca
+- route: gex:pca
   name: pca_grid
   hvg_n_top_genes: [2000, 5000]
   pca_n_comps: [30, 50]

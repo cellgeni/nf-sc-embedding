@@ -10,7 +10,7 @@ nf-metacells computed its own representations: nine step modules, a custom on-di
 shared Python helper. That layer was the main source of nf-metacells' complexity. nf-sc-embedding takes it over and
 widens it:
 
-- **Embeddings** for gex (rna), atac and multiome data, for single samples or for pooled datasets, with
+- **Embeddings** for gex, atac and multiome data, for single samples or for pooled datasets, with
   hyperparameter grids.
 - **Plots**, optional, with scanpy.
 - **Scores**, optional: scib-metrics for pooled datasets.
@@ -21,7 +21,7 @@ nf-metacells then only builds metacells from embeddings it is given.
 
 - **Modules** follow the nf-core typed-records proposal (nf-co.re blog, 18 Nov 2026). Named pipeline record types
   live in `workflows/types.nf`: few of them, ordered along the pipeline.
-- **First release:** the routes nf-metacells has today (rna PCA, atac LSI, atac spectral) plus all the
+- **First release:** the routes nf-metacells has today (gex PCA, atac LSI, atac spectral) plus all the
   infrastructure. Harmony, regress_out, NMF, scVI and ResolVI follow in later phases.
 - **Data between steps:** a *prepared* `.h5ad` and a *slim embedding* `.h5ad`, both standard AnnData. There is no
   custom format and no shared I/O library.
@@ -52,9 +52,9 @@ nf-metacells then only builds metacells from embeddings it is given.
 
 ## Inputs, datasets and batches
 
-The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, split_by`:
+The samplesheet (`--input`) has the columns `id, dataset, gex, atac, metadata, split_by`:
 
-- **`id`** names a sample, and each row is one input object. `rna` and `atac` take `.h5ad`, `.zarr`, a 10x `.h5`
+- **`id`** names a sample, and each row is one input object. `gex` and `atac` take `.h5ad`, `.zarr`, a 10x `.h5`
   or an mtx folder.
 - **`dataset`** is optional and defaults to `id`. All rows with the same `dataset` value are processed together as
   one *dataset*.
@@ -78,7 +78,7 @@ The samplesheet (`--input`) has the columns `id, dataset, rna, atac, metadata, s
   batch column.
   - A dataset with fewer than two batch values runs no integration routes (with a warning) and no scib.
   - Joint multiome routes combine modalities, not batches, so they run on any dataset.
-- **Other keys:** `--label_key` (default `celltype`: for scib, and a default plot colour), `--rna_counts_key`, `--atac_counts_key`,
+- **Other keys:** `--label_key` (default `celltype`: for scib, and a default plot colour), `--gex_counts_key`, `--atac_counts_key`,
   and `--spatial_key` and `--slice_key` for ResolVI.
 
 ## Routes and runs
@@ -88,14 +88,14 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
 
 | Route | Steps | CPU | GPU | Phase |
 |---|---|---|---|---|
-| `rna:pca` | Normalise → log1p → HVG → PCA | scanpy | rapids-singlecell | 1 |
+| `gex:pca` | Normalise → log1p → HVG → PCA | scanpy | rapids-singlecell | 1 |
 | `atac:lsi` | select_features → TF-IDF → SVD (muon's formula, ported) | snapATAC2, then scipy | CuPy | 1 |
 | `atac:spectral` | select_features → spectral (ported) | snapATAC2 | CuPy port | 1 |
-| `rna:pca_regress` | Normalise → log1p → HVG → `regress_out(--regress_keys)` → scale → PCA | scanpy | rapids-singlecell (regress_out gains most) | 3 |
+| `gex:pca_regress` | Normalise → log1p → HVG → `regress_out(--regress_keys)` → scale → PCA | scanpy | rapids-singlecell (regress_out gains most) | 3 |
 | `*:<reduction>+harmony` | A reduction → Harmony on the batch key | harmonypy | `rsc.pp.harmony_integrate` | 3 |
-| `rna:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
-| `rna:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
-| `rna:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
+| `gex:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
+| `gex:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
+| `gex:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
 
 ### Choosing runs
 
@@ -104,10 +104,10 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
 - **Grids:** a list value is an axis:
 
   ```yaml
-  - route: rna:pca
+  - route: gex:pca
     hvg_n_top_genes: [2000, 5000]     # a list is a grid axis
     pca_n_comps: 50                   # a scalar is fixed
-  - route: rna:scvi                   # phase 4
+  - route: gex:scvi                   # phase 4
     name: scvi_grid
     datasets: [atlas]                 # only these datasets (glob patterns)
     scvi_n_latent: [26, 28, 30]
@@ -140,13 +140,13 @@ Routes are paths through one step tree; no route owns its steps.
 ```
 ingested sample ─ dataset counts object
  └─ PREPROCESS  normalise → log1p → HVG; HVG counts kept in layers['counts']   key: normalize_*, hvg_*
-     ├─ PCA                                    +pca_*        → rna:pca
-     │   └─ HARMONY                            +harmony_*    → rna:pca+harmony
+     ├─ PCA                                    +pca_*        → gex:pca
+     │   └─ HARMONY                            +harmony_*    → gex:pca+harmony
      ├─ REGRESS  regress_out + scale           +regress_*    (its own step: costly, and the GPU gains most)
-     │   └─ PCA (→ HARMONY)                                  → rna:pca_regress(+harmony)
-     ├─ NMF  on the log-normalised X           +nmf_*        → rna:nmf(+harmony)
-     ├─ SCVI  on layers['counts']              +scvi_*       → rna:scvi
-     └─ RESOLVI  on layers['counts'] + spatial +resolvi_*    → rna:resolvi
+     │   └─ PCA (→ HARMONY)                                  → gex:pca_regress(+harmony)
+     ├─ NMF  on the log-normalised X           +nmf_*        → gex:nmf(+harmony)
+     ├─ SCVI  on layers['counts']              +scvi_*       → gex:scvi
+     └─ RESOLVI  on layers['counts'] + spatial +resolvi_*    → gex:resolvi
 ATAC: dataset counts object
  └─ SELECT  snapATAC2's select_features, shared by the routes     key: select_*
      ├─ LSI  TF-IDF → SVD                      +lsi_*        → atac:lsi
@@ -155,7 +155,7 @@ ATAC: dataset counts object
      └─ PEAKVI  later                                        → atac:peakvi
 ```
 
-- **Example:** entries for `rna:pca`, `rna:pca+harmony`, `rna:nmf` and `rna:scvi` run one PREPROCESS, one PCA (used by both PCA routes), one
+- **Example:** entries for `gex:pca`, `gex:pca+harmony`, `gex:nmf` and `gex:scvi` run one PREPROCESS, one PCA (used by both PCA routes), one
   HARMONY, one NMF and one SCVI per dataset.
 - **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs two PREPROCESS, two PCA and four HARMONY
   tasks.
@@ -184,8 +184,8 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             in samplesheet order) | ADATA_SPLIT (split_by), then ANNDATA_INSPECT (cells, batches, stored values)
  ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count
  │             and run count
- ├ EMBED_RNA   rna:pca       SCANPY_PREPROCESS → SCANPY_PCA                     one task per distinct setting
- │             rna:pca_regress, +harmony, rna:nmf [phase 3]; rna:scvi, rna:resolvi [phase 4]
+ ├ EMBED_GEX   gex:pca       SCANPY_PREPROCESS → SCANPY_PCA                     one task per distinct setting
+ │             gex:pca_regress, +harmony, gex:nmf [phase 3]; gex:scvi, gex:resolvi [phase 4]
  ├ EMBED_ATAC  atac:lsi      SNAPATAC2_SELECTFEATURES → ATAC_LSI                one selection task shared by
  │             atac:spectral SNAPATAC2_SELECTFEATURES → SNAPATAC2_SPECTRAL      both routes
  │             +harmony [phase 3]; atac:peakvi [phase 4]
@@ -206,7 +206,7 @@ main.nf        publish: and output {}: a folder per dataset, and datasets.csv, r
 - Every record carries what the steps after it need, so each subworkflow takes one channel (with values for its
   settings) and gathers a dataset's items as soon as its own count has arrived: a slow sample holds up only the
   datasets it is in.
-- Subworkflows: `subworkflows/local/{ingest,datasets,embed_rna,embed_atac,visualise,evaluate,assemble}`.
+- Subworkflows: `subworkflows/local/{ingest,datasets,embed_gex,embed_atac,visualise,evaluate,assemble}`.
 - Joint multiome routes come later, as `embed_joint`.
 - [docs/flow.md](flow.md) follows the channels through each workflow on one example, with a glossary and one
   sample traced from its samplesheet rows to its published files.
@@ -216,7 +216,7 @@ main.nf        publish: and output {}: a folder per dataset, and datasets.csv, r
 `workflows/types.nf`, in pipeline order:
 
 ```groovy
-record Row        { id; dataset?; rna?; atac?; metadata?; split_by? }   // one samplesheet row
+record Row        { id; dataset?; gex?; atac?; metadata?; split_by? }   // one samplesheet row
 record RunSpec    { run; route; modality; datasets; steps; params; tasks }   // one run, before it meets a dataset
 record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position }
 record Assay      { id; adata }                                      // one sample's ingested object
@@ -234,11 +234,11 @@ record DatasetRow, EmbeddingRow                                       // the row
 | Item | id | Example |
 |---|---|---|
 | Row | `<sample>` | `S1` |
-| Member, Assay | `<sample>.<modality>` (a member's `assay`) | `S1.rna` |
-| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.rna`, `pbmc.D1.rna` |
-| Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.rna.pca_grid-01` |
-| Task | `<dataset id>.<step>[-NN]` | `atlas.rna.pca-02` |
-| Plots, ScoreTable, Assembled | `<dataset id>` | `atlas.rna` |
+| Member, Assay | `<sample>.<modality>` (a member's `assay`) | `S1.gex` |
+| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
+| Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.gex.pca_grid-01` |
+| Task | `<dataset id>.<step>[-NN]` | `atlas.gex.pca-02` |
+| Plots, ScoreTable, Assembled | `<dataset id>` | `atlas.gex` |
 
 `meta` carries only what the task itself depends on (`engine`, `nnz`); it is `null` everywhere else. The workflow
 gives each module a record of the fields it reads and joins the output back to the full item by `id`
@@ -319,7 +319,7 @@ or gene can be used.
 - **`--plot_color_by`** is a comma-separated list. It can name:
   - obs columns, from the input objects or from the metadata CSV attached at ingest (for example `sample`,
     `celltype`, `total_counts`, `pct_counts_mt`, doublet scores);
-  - genes, for rna only. These are plotted as log-normalised expression, computed for just those genes from the
+  - genes, for gex only. These are plotted as log-normalised expression, computed for just those genes from the
     counts object with PREPROCESS's normalisation.
 - **Default:** the batch key (when the dataset has two or more batches) and `--label_key`. A given
   `--plot_color_by` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
@@ -368,7 +368,7 @@ nf-core template shape, typed:
 ```
 main.nf                   params {}, entry workflow (includable), output {} block
 workflows/routes.nf; workflows/types.nf
-subworkflows/local/…      ingest, datasets, embed_rna, embed_atac, visualise, evaluate, assemble
+subworkflows/local/…      ingest, datasets, embed_gex, embed_atac, visualise, evaluate, assemble
 modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
 conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
@@ -453,7 +453,7 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 
 ## Testing
 
-- **Synthetic test data:** rna, atac, paired multiome, a multi-sample object (for `split_by`), and spatial
+- **Synthetic test data:** gex, atac, paired multiome, a multi-sample object (for `split_by`), and spatial
   coordinates over two slices.
 - **Test samplesheets:** per-sample rows only, pooled, and each sample listed in both.
 - **Module nf-tests** snapshot the summary JSON.
@@ -465,7 +465,7 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 - **scib image check:** before phase 2 relies on the new image, one known dataset is scored with both 0.5.7 and
   0.6.x. The record shows how far iLISI, cLISI and graph connectivity move, so the results can be related to
   tic-4101's.
-- **Phase 1 parity:** on nf-metacells' test data, `rna:pca`, `atac:lsi` and `atac:spectral` must match the
+- **Phase 1 parity:** on nf-metacells' test data, `gex:pca`, `atac:lsi` and `atac:spectral` must match the
   embeddings nf-metacells computes itself.
 
 ## Roadmap
@@ -473,9 +473,9 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 | Phase | Scope | Done when | State |
 |---|---|---|---|
 | 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | done (2026-12-08) |
-| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `rna:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | done on `dev`, with CPU and GPU giving the same embeddings on REQ-85978; the release is outstanding |
+| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `gex:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | done on `dev`, with CPU and GPU giving the same embeddings on REQ-85978; the release is outstanding |
 | 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color_by` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
-| 3 Baselines and classic integration | `pca_regress`, `+harmony` (rna and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
+| 3 Baselines and classic integration | `pca_regress`, `+harmony` (gex and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
 | 4 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
 | 5 Publish | Modules published to the `cellgeni` registry namespace; docs; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
 

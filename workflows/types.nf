@@ -12,7 +12,7 @@ nextflow.enable.types = true
 record Row {
     id: String
     dataset: String?
-    rna: Path?
+    gex: Path?
     atac: Path?
     metadata: Path?
     split_by: String?

@@ -9,7 +9,7 @@ object and an embedding of the same cells.
 
 | Modality | Routes (first release) | Later |
 |---|---|---|
-| rna | `pca` (normalise → log1p → highly variable genes → PCA) | `pca_regress`, `+harmony`, `nmf`, `scvi`, `resolvi` |
+| gex | `pca` (normalise → log1p → highly variable genes → PCA) | `pca_regress`, `+harmony`, `nmf`, `scvi`, `resolvi` |
 | atac | `lsi` (feature selection → TF-IDF → SVD), `spectral` (feature selection → snapATAC2 spectral), sharing one selection | `+harmony`, `peakvi` |
 
 Design and roadmap: [docs/architecture.md](docs/architecture.md). Usage: [docs/usage.md](docs/usage.md).
@@ -29,14 +29,14 @@ queue. Elsewhere, use `-profile docker`, `singularity` or `apptainer` with your 
 ## Samplesheet
 
 ```csv
-id,dataset,rna,atac,metadata,split_by
+id,dataset,gex,atac,metadata,split_by
 S1,,/path/S1_gex.h5ad,/path/S1_atac.h5ad,,
 S2,,/path/S2/filtered_feature_bc_matrix.h5,,,
 S1,atlas,/path/S1_gex.h5ad,,,
 S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 ```
 
-- **One row is one input object per modality.** `rna` and `atac` take an `.h5ad` or `.zarr` store, a 10x `.h5` file
+- **One row is one input object per modality.** `gex` and `atac` take an `.h5ad` or `.zarr` store, a 10x `.h5` file
   or a 10x mtx folder.
 - **`dataset` groups rows.** Rows that share it are pooled into one dataset. A row without one is a dataset of its
   own. A sample may appear in several datasets: the example computes S1 and S2 on their own and pooled as `atlas`.
@@ -50,7 +50,7 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 
 ```yaml
-- route: rna:pca
+- route: gex:pca
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis
   pca_n_comps: 50                 # a scalar is fixed
 - route: atac:lsi
@@ -93,7 +93,7 @@ results/
   <dataset>/scib/<dataset>.scib.csv, <dataset>.scib.svg
 ```
 
-A dataset is `<name>.<modality>`, for example `atlas.rna`. See [docs/output.md](docs/output.md).
+A dataset is `<name>.<modality>`, for example `atlas.gex`. See [docs/output.md](docs/output.md).
 
 ## Test profiles
 
