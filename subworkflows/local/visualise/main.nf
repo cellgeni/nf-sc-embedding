@@ -18,7 +18,7 @@ include { Embedding; Umap; Plots } from '../../../workflows/types'
  *   STEP 4   SCANPY_PLOTEMBEDDING  once per dataset: the PNG figures
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
- * where 6 runs have 4 PCA tasks, so 4 UMAP tasks and one figure task:
+ * where 5 runs have 4 PCA tasks, so 4 UMAP tasks and one figure task:
  *
  *   run           embedding task    UMAP task
  *   pca           atlas.gex.pca-01  atlas.gex.pca-01.umap
@@ -26,11 +26,10 @@ include { Embedding; Umap; Plots } from '../../../workflows/types'
  *   pca_grid-02   atlas.gex.pca-03  atlas.gex.pca-03.umap
  *   pca_grid-03   atlas.gex.pca-04  atlas.gex.pca-04.umap
  *   pca_grid-04   atlas.gex.pca-01  atlas.gex.pca-01.umap   the same embedding as pca, so the same UMAP
- *   pca_baseline  atlas.gex.pca-01  atlas.gex.pca-01.umap   likewise
  */
 workflow VISUALISE {
     take:
-    embeddings: Channel<Embedding>  // 45: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --plot
+    embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --plot
     umap_args: String               // '--n-neighbors 15 --min-dist 0.5 --seed 4'
     umap_engine: String             // 'gpu': cpu or gpu, from --umap_engine or --engine (auto: gpu)
     plot_color_by: String?          // null: --plot_color_by, the obs columns and genes to colour by
@@ -50,7 +49,7 @@ workflow VISUALISE {
     )
 
     // STEP 2: back to runs
-    // run_umaps: Umap, 45, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
+    // run_umaps: Umap, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
     // id (many runs to one task)
     run_umaps = embeddings
         .map { e -> record(umap_task: "${e.task}.umap", id: e.id, run: e.run, dataset: e.dataset, adata: e.adata,
@@ -59,7 +58,7 @@ workflow VISUALISE {
         .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, umap: u.umap, adata: u.adata, n_runs: u.n_runs) }
 
     // STEP 3: gather per dataset
-    // per_dataset: record(dataset, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 6 UMAPs. groupBy
+    // per_dataset: record(dataset, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 5 UMAPs. groupBy
     // emits a dataset as soon as its n_runs UMAPs are in; they are sorted by run name.
     per_dataset = embeddings
         .map { e -> record(id: e.id, nnz: e.nnz, n_batches: e.n_batches) }
@@ -85,6 +84,6 @@ workflow VISUALISE {
     )
 
     emit:
-    umaps: Channel<Umap> = run_umaps                                                        // 45
+    umaps: Channel<Umap> = run_umaps                                                        // 36
     plots: Channel<Plots> = plotted.map { p -> record(id: p.id, dataset: p.id, plots: p.plots) }  // 9
 }

@@ -20,7 +20,7 @@ include { preprocessArgs; pcaArgs } from '../../../workflows/routes'
  * drop the duplicates, and step 3 hands each task's output to every run that named it.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
- * where 6 runs need 2 preprocess tasks and 4 PCA tasks:
+ * where 5 runs and the scib baseline need 2 preprocess tasks and 4 PCA tasks:
  *
  *   run           hvg_n_top_genes  pca_n_comps  preprocess task  PCA task
  *   pca           5000             50           preprocess-01    pca-01
@@ -28,11 +28,11 @@ include { preprocessArgs; pcaArgs } from '../../../workflows/routes'
  *   pca_grid-02   2000             50           preprocess-02    pca-03
  *   pca_grid-03   5000             30           preprocess-01    pca-04
  *   pca_grid-04   5000             50           preprocess-01    pca-01   the same values as pca, so the same tasks
- *   pca_baseline  5000             50           preprocess-01    pca-01   added by --scib, the same values as pca
+ *   pca_baseline  5000             50           preprocess-01    pca-01   scib's reference: the same values as pca
  */
 workflow EMBED_GEX {
     take:
-    runs: Channel<Run>  // 38: one per run and gex dataset, e.g. atlas.gex.pca_grid-01
+    runs: Channel<Run>  // 33: one per run and gex dataset, and atlas.gex's baseline, e.g. atlas.gex.pca_grid-01
 
     main:
     // STEP 1: SCANPY_PREPROCESS, once per preprocess task
@@ -66,7 +66,7 @@ workflow EMBED_GEX {
     )
 
     emit:
-    // STEP 3. Channel<Embedding>, 38, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files,
+    // STEP 3. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files,
     // joined by task id (many runs to one task: pca, pca_grid-04 and pca_baseline get atlas.gex.pca-01's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route == 'gex:pca' }
         .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, modality: r.modality,

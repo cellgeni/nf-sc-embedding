@@ -27,20 +27,20 @@ include { lsiArgs; selectArgs; spectralArgs } from '../../../workflows/routes'
  * spectral parameters share one too.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.atac
- * (samples S1 and S2), where 3 runs need 1 task per step. The runs sheet limits spectral to atlas, so S1.atac and
- * S2.atac get lsi and lsi_baseline only.
+ * (samples S1 and S2), where 2 runs and the scib baseline need 1 task per step. The runs sheet limits spectral to
+ * atlas, so S1.atac and S2.atac get lsi only (and no baseline: one batch, so scib does not score them).
  *
  *   run           route          step: task name                                     engine
  *   lsi           atac:lsi       selectfeatures: selectfeatures, lsi: lsi            CPU only, gpu (--engine auto)
  *   spectral      atac:spectral  selectfeatures: selectfeatures, spectral: spectral  CPU only, gpu (the runs sheet)
- *   lsi_baseline  atac:lsi       the same tasks as lsi                               CPU only, gpu
+ *   lsi_baseline  atac:lsi       the same tasks as lsi (scib's reference)            CPU only, gpu
  *
  * Run names and task names are separate: the planner names a step's task after the step alone when the step has one
  * setting, so the run atlas.atac.lsi and the task atlas.atac.lsi read the same.
  */
 workflow EMBED_ATAC {
     take:
-    runs: Channel<Run>  // 7: one per run and ATAC dataset, e.g. atlas.atac.spectral
+    runs: Channel<Run>  // 5: one per run and ATAC dataset, and atlas.atac's baseline, e.g. atlas.atac.spectral
 
     main:
     // STEP 1: SNAPATAC2_SELECTFEATURES, once per feature-selection task
@@ -94,7 +94,7 @@ workflow EMBED_ATAC {
         .mix(spectral.map { o -> record(task: o.id, key: 'X_spectral', embedding: o.embedding, summary: o.summary) })
 
     emit:
-    // Channel<Embedding>, 7, e.g. atlas.atac.spectral: each run with the files of its route's last task, joined by
+    // Channel<Embedding>, 5, e.g. atlas.atac.spectral: each run with the files of its route's last task, joined by
     // task id (many runs to one task: lsi and lsi_baseline get atlas.atac.lsi's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route in ['atac:lsi', 'atac:spectral'] }
         .map { r -> record(task: taskId(r, r.steps.last()), id: r.id, run: r.run, dataset: r.dataset,

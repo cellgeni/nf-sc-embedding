@@ -7,8 +7,9 @@ include { Embedding; Scores; ScoreTable } from '../../../workflows/types'
 /*
  * EVALUATE: scib-metrics on datasets with two or more batches (with one, batch correction has no meaning). Every
  * embedding task is scored once against its dataset's batch and label columns, on the cells with a label (on every
- * cell, with the label-free metrics, when none has one), with the dataset's baseline run (an unintegrated embedding)
- * for pcr_comparison; each run gets its task's scores; then one table per dataset, with a row per run.
+ * cell, with the label-free metrics, when none has one), with the dataset's baseline (an unintegrated embedding, which
+ * --scib adds as a reference and never as a run) for pcr_comparison; each run gets its task's scores; then one table
+ * per dataset, with a row per run.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
  *
@@ -18,9 +19,9 @@ include { Embedding; Scores; ScoreTable } from '../../../workflows/types'
  *   STEP 4   SCIBMETRICS_COLLECT    once per dataset: one table and its figure
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml and --scib. atlas.gex (3 batches) and atlas.atac
- * (2) are scored; the other datasets have one batch each. On atlas.gex, 6 runs have 4 PCA tasks, so 4 scoring tasks
- * and one table with 6 rows; atlas.atac's 3 runs (lsi, spectral, lsi_baseline) have 2. The baseline of every RNA
- * dataset is the run pca_baseline, which --scib adds.
+ * (2) are scored; the other datasets have one batch each. On atlas.gex, 5 runs have 4 PCA tasks, so 4 scoring tasks
+ * and one table with 5 rows; atlas.atac's 2 runs (lsi, spectral) have 2. atlas.gex's baseline, pca_baseline, has
+ * pca's parameters, so it is pca's embedding (atlas.gex.pca-01), computed once.
  *
  *   run           embedding task    scoring task
  *   pca           atlas.gex.pca-01  atlas.gex.pca-01.scib
@@ -28,24 +29,22 @@ include { Embedding; Scores; ScoreTable } from '../../../workflows/types'
  *   pca_grid-02   atlas.gex.pca-03  atlas.gex.pca-03.scib
  *   pca_grid-03   atlas.gex.pca-04  atlas.gex.pca-04.scib
  *   pca_grid-04   atlas.gex.pca-01  atlas.gex.pca-01.scib   the same embedding as pca, so the same scores
- *   pca_baseline  atlas.gex.pca-01  atlas.gex.pca-01.scib   likewise; also every run's pcr_comparison baseline
  */
 workflow EVALUATE {
     take:
-    embeddings: Channel<Embedding>  // 45: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --scib
-    baselines: Map<String, String>  // [gex: 'pca_baseline', atac: 'lsi_baseline']: modality -> the run whose
-                                    // embedding is the unintegrated baseline (baselineRuns, workflows/routes.nf)
+    embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --scib
+    references: Channel<Embedding>  // 2: the baseline of each dataset with two or more batches, e.g.
+                                    // atlas.gex.pca_baseline (baselineRuns, workflows/routes.nf)
     benchmark_args: String          // "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"
     scib_engine: String             // 'gpu': cpu or gpu, from --scib_engine or --engine (auto: gpu)
 
     main:
-    // eligible: Embedding, 9, e.g. atlas.gex.pca_grid-01: the runs on datasets with two or more batches (atlas.gex's
-    // 6; atlas.atac's lsi, spectral and lsi_baseline)
+    // eligible: Embedding, 7, e.g. atlas.gex.pca_grid-01: the runs on datasets with two or more batches (atlas.gex's
+    // 5; atlas.atac's lsi and spectral)
     eligible = embeddings.filter { e -> e.n_batches > 1 }
     // baseline: record(dataset, baseline, baseline_key), 2, e.g. atlas.gex (atlas.gex.pca-01.pca.h5ad, X_pca): the
-    // embedding of the dataset's baseline run
-    baseline = eligible.filter { e -> e.run == baselines[e.modality] }
-        .map { e -> record(dataset: e.dataset, baseline: e.embedding, baseline_key: e.key) }
+    // embedding of the dataset's baseline
+    baseline = references.map { e -> record(dataset: e.dataset, baseline: e.embedding, baseline_key: e.key) }
 
     // STEP 1: SCIBMETRICS_BENCHMARK, once per embedding task
     // scored: record(id, meta, scores, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.scib
@@ -62,14 +61,14 @@ workflow EVALUATE {
     )
 
     // STEP 2: back to runs
-    // run_scores: record(id, run, dataset, n_runs, scores, summary), 9, e.g. atlas.gex.pca_grid-01: each run with
+    // run_scores: record(id, run, dataset, n_runs, scores, summary), 7, e.g. atlas.gex.pca_grid-01: each run with
     // its embedding task's scores, joined by scoring task id (many runs to one task)
     run_scores = eligible
         .map { e -> record(score_task: "${e.task}.scib", id: e.id, run: e.run, dataset: e.dataset, n_runs: e.n_runs) }
         .join(scored.map { s -> record(score_task: s.id, scores: s.scores, summary: s.summary) }, by: 'score_task')
 
     // STEP 3: gather per dataset
-    // per_dataset: record(id, scores, summaries, names), 2, e.g. atlas.gex with 6 runs. Every run of an eligible
+    // per_dataset: record(id, scores, summaries, names), 2, e.g. atlas.gex with 5 runs. Every run of an eligible
     // dataset has scores, so groupBy emits a dataset as soon as its n_runs are in; they are sorted by run name, and
     // a task's files appear once per run that shares it.
     per_dataset = run_scores
@@ -90,7 +89,7 @@ workflow EVALUATE {
     )
 
     emit:
-    // scores: Scores, 9, e.g. atlas.gex.pca_grid-01; tables: ScoreTable, 2, e.g. atlas.gex
+    // scores: Scores, 7, e.g. atlas.gex.pca_grid-01; tables: ScoreTable, 2, e.g. atlas.gex
     scores: Channel<Scores> = run_scores.map { s -> record(id: s.id, run: s.run, dataset: s.dataset, scores: s.scores) }
     tables: Channel<ScoreTable> = tables.map { t -> record(id: t.id, dataset: t.id, table: t.table, figure: t.figure) }
 }

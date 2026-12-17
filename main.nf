@@ -17,15 +17,15 @@ nextflow.enable.types = true
  *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (--assemble)
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
- * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 45 runs (38 gex, 7 atac) -> 45 embeddings -> 45 UMAPs and 9
- * figure sets, 9 scored runs and 2 score tables, 9 assembled objects.
+ * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 36 runs (32 gex, 4 atac) and 2 scib baselines -> 36
+ * embeddings -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 assembled objects.
  *
- *   dataset                    batches  runs                                                    scored
- *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04, pca_baseline (6 each)  no: a single batch
- *   atlas.gex                  3        the same 6                                              yes
- *   pbmc.D1.gex, pbmc.D2.gex   1        the same 6 and pca_scaled (7 each)                      no
- *   S1.atac, S2.atac           1        lsi, lsi_baseline (2 each)                              no
- *   atlas.atac                 2        lsi, spectral, lsi_baseline                             yes
+ *   dataset                    batches  runs                                         scored, against the baseline
+ *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04 (5 each)    no: a single batch
+ *   atlas.gex                  3        the same 5                                   yes: pca_baseline
+ *   pbmc.D1.gex, pbmc.D2.gex   1        the same 5 and pca_scaled (6 each)           no
+ *   S1.atac, S2.atac           1        lsi                                          no
+ *   atlas.atac                 2        lsi, spectral                                yes: lsi_baseline
  */
 
 include { paramsHelp; paramsSummaryLog; validateParameters } from 'plugin/nf-schema'
@@ -154,7 +154,7 @@ workflow {
     ]
     def specs = runSpecs(params.runs, params.scib, params.engine, defaults)
     def baselines = baselineRuns()
-    log.info(specsSummary(specs))
+    log.info(specsSummary(specs, baselines))
 
     // Tool arguments, from the parameters (values on the running example):
     //   name_args     ''                ADATA_CONVERT's cell naming, less the sample's --key: with --barcode_delimiter
@@ -208,31 +208,42 @@ workflow {
     datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args)
 
     // STEP 4: runs
-    // runs: Run, 45, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
+    // runs: Run, 38, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
     // patterns match its name (an empty list matches every name), with what later steps need from the dataset and
-    // its run count: atlas.gex has 6 runs, pbmc.D1.gex 7 (pca_scaled's 'pbmc.*' matches it), atlas.atac 3.
+    // its run count: atlas.gex has 5 runs, pbmc.D1.gex 6 (pca_scaled's 'pbmc.*' matches it), atlas.atac 2. A
+    // dataset scib scores (two or more batches) also gets its modality's baseline, scib's reference, which n_runs
+    // leaves out: atlas.gex's pca_baseline and atlas.atac's lsi_baseline.
     runs = datasets.flatMap { d ->
-        def mine = specs.findAll { s -> s.modality == d.modality && matchesAny(d.name, s.datasets) }.toList()
-        mine.collect { s ->
+        def mine = specs.findAll { s ->
+            s.modality == d.modality && s.run != baselines[d.modality] && matchesAny(d.name, s.datasets)
+        }.toList()
+        def reference = specs.findAll { s -> s.run == baselines[d.modality] && d.n_batches > 1 }.toList()
+        (mine + reference).collect { s ->
             record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, route: s.route,
                    steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
                    n_batches: d.n_batches, n_runs: mine.size())
         }.toList()
     }
 
-    // STEP 5: the embeddings. embeddings: Embedding, 45 (38 gex, 7 atac), e.g. atlas.gex.pca_grid-01
-    embeddings = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
+    // STEP 5: the embeddings. computed: Embedding, 38 (33 gex, 5 atac), e.g. atlas.gex.pca_grid-01. A baseline
+    // shares its task with a run of the same parameters (atlas.gex's pca_baseline is pca's PCA), so it costs nothing
+    // more then.
+    computed = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
         .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
+    // embeddings: Embedding, 36, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets
+    embeddings = computed.filter { e -> e.run != baselines[e.modality] }
+    // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
+    references = computed.filter { e -> e.run == baselines[e.modality] }
 
     // STEP 6: figures, scores and assembled objects, each turned on by its flag: `filter { _e -> params.plot }`
     // passes every embedding or none, so no task of that subworkflow starts when the flag is off.
-    // vis.umaps: Umap, 45, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
+    // vis.umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
     vis = VISUALISE(
         embeddings.filter { _e -> params.plot }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
         params.label_key, plot_args
     )
-    // ev.scores: Scores, 9, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
-    ev = EVALUATE(embeddings.filter { _e -> params.scib }, baselines, scib_args, scib_engine)
+    // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
+    ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
     // assembled: Assembled, 9, e.g. atlas.gex (none with --assemble false)
     assembled = ASSEMBLE(
         embeddings.filter { _e -> params.assemble }, vis.umaps.filter { _u -> params.assemble }, params.plot
@@ -252,7 +263,8 @@ workflow {
                adata: "${workflow.outputDir}/${e.dataset}/${e.dataset}.${e.adata.extension}")
     }
     // runs: runs.csv, one row per run name (10) with every resolved parameter (runsTable, below)
-    runs = channel.of(runsTable(specs)).collectFile(name: 'runs.csv')
+    runs = channel.of(runsTable(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
+        .collectFile(name: 'runs.csv')
     // The subworkflows' channels as they are: umaps (45), plots (9), scores (9), scib (the score tables, 2),
     // assembled (9)
     umaps = vis.umaps
@@ -443,19 +455,28 @@ def runsTable(specs: List<RunSpec>) -> String {
     return ([header] + lines).join('\n') + '\n'
 }
 
-// The runs as the log shows them at the start
+// The runs as the log shows them at the start, the baselines (scib's references) last
 //
 //   [RunSpec, ...] -> log text, one line per run
 //
 //   e.g. 2 run(s):
 //          pca: gex:pca = preprocess-01 > pca-01
 //          lsi_wide: atac:lsi = lsi (datasets atlas)
-def specsSummary(specs: List<RunSpec>) -> String {
-    def lines = specs.collect { s ->
-        def where = s.datasets ? " (datasets ${s.datasets.join(', ')})" : ''
-        "  ${s.run}: ${s.route} = ${s.tasks.values().join(' > ')}${where}"
+//        scib baseline(s), on the datasets scib scores:
+//          pca_baseline: gex:pca = preprocess-01 > pca-01
+def specsSummary(specs: List<RunSpec>, baselines: Map<String, String>) -> String {
+    def runs = specs.findAll { s -> !(s.run in baselines.values()) }.toList()
+    def refs = specs.findAll { s -> s.run in baselines.values() }.toList()
+    def text = "\n${runs.size()} run(s):\n" + runs.collect { s -> specLine(s) }.join('\n') + '\n'
+    if (!refs) {
+        return text
     }
-    return "\n${specs.size()} run(s):\n" + lines.join('\n') + '\n'
+    return text + "scib baseline(s), on the datasets scib scores:\n" + refs.collect { s -> specLine(s) }.join('\n') + '\n'
+}
+
+def specLine(s: RunSpec) -> String {
+    def where = s.datasets ? " (datasets ${s.datasets.join(', ')})" : ''
+    return "  ${s.run}: ${s.route} = ${s.tasks.values().join(' > ')}${where}"
 }
 
 // HELP MESSAGE: the parameter list itself is generated from nextflow_schema.json by nf-schema

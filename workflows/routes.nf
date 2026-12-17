@@ -67,7 +67,8 @@ def stringValues(values: Map) -> Map<String, String> {
  */
 
 // The run specs: one per run name, from the --runs sheet, and with --scib the baseline of each modality the sheet
-// has routes for
+// has routes for. The baselines are scib's references, not runs of their own: main.nf gives them only to the
+// datasets scib scores and publishes none of their outputs. Their names are reserved.
 //
 //   e.g. --runs [route: gex:pca, name: grid, pca_n_comps: [30, 50]] and [route: atac:lsi], with --scib
 //     entries  [route: gex:pca, name: grid, pca_n_comps: [30, 50]], [route: atac:lsi],
@@ -81,6 +82,11 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
     def rows = samplesheetToList(runs, "${moduleDir}/../assets/schema_runs.json")
     def entries = rows.collect { row -> given((row as List)[0] as Map) }.toList()
     entries.each { e -> checkEntry(e) }
+    def reserved = entries.collectMany { e -> gridPoints(e, defaults) }
+        .collect { p -> "${p['run']}" }.findAll { name -> name in baselineRuns().values() }.toUnique().toList()
+    if (reserved) {
+        error("Run name ${reserved.join(', ')} is reserved for scib's baseline: give the runs-sheet entry another `name`")
+    }
     if (scib) {
         def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
         entries = entries + routed.collect { m -> baselineEntry(m) }.toList()
@@ -90,8 +96,8 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
     return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
 }
 
-// The unintegrated baseline run of each modality, which --scib adds: scib-metrics' PCR comparison scores every run
-// of a dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
+// The unintegrated baseline of each modality, which --scib adds: scib-metrics' PCR comparison scores every run of a
+// dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
 def baselineRuns() -> Map<String, String> {
     return [gex: 'pca_baseline', atac: 'lsi_baseline']
 }
