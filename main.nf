@@ -14,11 +14,12 @@ nextflow.enable.types = true
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
  *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
- *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (--assemble)
+ *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (the slim objects; copies of the counts objects
+ *            with --assemble)
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
  * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 36 runs (32 gex, 4 atac) and 2 scib baselines -> 36
- * embeddings -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 assembled objects.
+ * embeddings -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 slim objects of embeddings.
  *
  *   dataset                    batches  runs                                         scored, against the baseline
  *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04 (5 each)    no: a single batch
@@ -37,8 +38,8 @@ include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
 include { baselineRuns; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
-include { Assembled; DatasetRow; EmbeddingRow; Member; Plots } from './workflows/types'
-include { Row; RunSpec; Scores; ScoreTable; Umap } from './workflows/types'
+include { Assembled; DatasetRow; EmbeddingRow; Master; Member; Plots } from './workflows/types'
+include { Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
 // and the Sanger GPU settings) are declared in nextflow.config.
@@ -98,8 +99,8 @@ params {
     scib: Boolean = false
     scib_fraction: Float = 1.0
 
-    // One object per dataset with every embedding
-    assemble: Boolean = true
+    // Each dataset's counts object with every embedding (the slim object of embeddings is always written)
+    assemble: Boolean = false
 
     // --help, --help <param>, --helpFull
     help: String?
@@ -219,7 +220,7 @@ workflow {
         }.toList()
         def reference = specs.findAll { s -> s.run == baselines[d.modality] && d.n_batches > 1 }.toList()
         (mine + reference).collect { s ->
-            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, route: s.route,
+            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, dir: d.dir, route: s.route,
                    steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
                    n_batches: d.n_batches, n_runs: mine.size())
         }.toList()
@@ -235,8 +236,9 @@ workflow {
     // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
     references = computed.filter { e -> e.run == baselines[e.modality] }
 
-    // STEP 6: figures, scores and assembled objects, each turned on by its flag: `filter { _e -> params.plot }`
-    // passes every embedding or none, so no task of that subworkflow starts when the flag is off.
+    // STEP 6: figures and scores, each turned on by its flag (`filter { _e -> params.plot }` passes every embedding
+    // or none, so no task of that subworkflow starts when the flag is off), and each dataset's slim object of
+    // embeddings, with a copy of its counts object with --assemble.
     // vis.umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
     vis = VISUALISE(
         embeddings.filter { _e -> params.plot }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
@@ -244,96 +246,103 @@ workflow {
     )
     // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
-    // assembled: Assembled, 9, e.g. atlas.gex (none with --assemble false)
-    assembled = ASSEMBLE(
-        embeddings.filter { _e -> params.assemble }, vis.umaps.filter { _u -> params.assemble }, params.plot
-    )
+    // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad); asm.assembled: Assembled, 9 with --assemble,
+    // else none, e.g. atlas.gex (atlas.gex.assembled.h5ad)
+    asm = ASSEMBLE(embeddings, vis.umaps, params.plot, params.assemble)
 
     publish:
-    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of datasets.csv
+    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv
     datasets = datasets.map { d ->
-        record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), n_obs: d.n_obs,
-               n_batches: d.n_batches, adata: d.adata, summary: d.summary)
+        record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
+               n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary)
     }
-    // embeddings: EmbeddingRow, 45, e.g. atlas.gex.pca_grid-01, the rows of embeddings.csv: the task is left out,
-    // and adata is where the dataset's counts object is published ('<outdir>/atlas.gex/atlas.gex.h5ad')
+    // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
+    // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
+    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad') and where the counts object is ('.../atlas.gex.h5ad')
     embeddings = embeddings.map { e ->
-        record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, key: e.key,
-               embedding: e.embedding, summary: e.summary,
-               adata: "${workflow.outputDir}/${e.dataset}/${e.dataset}.${e.adata.extension}")
+        record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
+               key: "X_${e.run}", umap_key: params.plot ? "X_umap_${e.run}" : null,
+               embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
+               adata: "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
     }
     // runs: runs.csv, one row per run name (10) with every resolved parameter (runsTable, below)
     runs = channel.of(runsTable(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
         .collectFile(name: 'runs.csv')
-    // The subworkflows' channels as they are: umaps (45), plots (9), scores (9), scib (the score tables, 2),
-    // assembled (9)
-    umaps = vis.umaps
+    // The subworkflows' channels as they are: plots (9), scores (7), scib (the score tables, 2), master (9) and
+    // assembled (9 with --assemble)
     plots = vis.plots
     scores = ev.scores
     scib = ev.tables
-    assembled = assembled
+    master = asm.master
+    assembled = asm.assembled
     // versions: every module sends record(process, tool, version) to the 'versions' topic once per task; unique
     // keeps one of each, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy', version: ...)
     versions = channel.topic('versions').unique()
 }
 
-// OUTPUTS: where each publish channel's files land under --outdir, and its index file (docs/output.md). Example
-// paths are for the run pca_grid-01 on atlas.gex.
+// OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/output.md).
+// The outputs of a step that is off (--plot, --scib, --assemble) are off too, so no empty index file is written.
+// A dataset's files go in its folder (`dir`), e.g. gex/atlas for atlas.gex, gex/samples/S1 for S1.gex and
+// gex/pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run pca_grid-01.
 output {
-    // datasets.csv, and each dataset's counts object and summary in <dataset>/: atlas.gex/atlas.gex.h5ad,
-    // atlas.gex/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
+    // index/datasets.csv, and each dataset's counts object and summary in its folder: gex/atlas/atlas.gex.h5ad,
+    // gex/atlas/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
     datasets: Channel<DatasetRow> {
         path { d ->
-            d.adata >> "${d.id}/${d.id}.${d.adata.extension}"
-            d.summary >> "${d.id}/${d.id}.inspect.json"
+            d.adata >> "${d.dir}/${d.id}.${d.adata.extension}"
+            d.summary >> "${d.dir}/${d.id}.inspect.json"
         }
         index {
-            path 'datasets.csv'
+            path 'index/datasets.csv'
             header true
         }
     }
-    // embeddings.csv, and each run's embedding and summary, named after the run: atlas.gex/embeddings/pca_grid-01.h5ad
-    // and .json. Runs that share a task get a copy each (pca.h5ad and pca_grid-04.h5ad are the same file).
+    // index/embeddings.csv only: the embeddings themselves are in the slim objects (master)
     embeddings: Channel<EmbeddingRow> {
-        path { e ->
-            e.embedding >> "${e.dataset}/embeddings/${e.run}.h5ad"
-            e.summary >> "${e.dataset}/embeddings/${e.run}.json"
-        }
         index {
-            path 'embeddings.csv'
+            path 'index/embeddings.csv'
             header true
         }
     }
-    // runs.csv, at the top
+    // index/runs.csv
     runs: Channel<Path> {
-        path '.'
+        path 'index'
     }
-    // atlas.gex/umap/pca_grid-01.h5ad
-    umaps: Channel<Umap> {
-        path { u -> u.umap >> "${u.dataset}/umap/${u.run}.h5ad" }
-    }
-    // every figure of a dataset, in <dataset>/plots/: atlas.gex/plots/pca_grid-01.celltype.png,
-    // atlas.gex/plots/compare.celltype.png, ...
+    // every figure of a dataset, in its folder's plots/: gex/atlas/plots/pca_grid-01.celltype.png,
+    // gex/atlas/plots/compare.celltype.png, ...
     plots: Channel<Plots> {
-        path { p -> "${p.dataset}/" }
+        enabled params.plot
+        path { p -> "${p.dir}/" }
     }
-    // atlas.gex/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
+    // gex/atlas/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
     scores: Channel<Scores> {
-        path { s -> s.scores >> "${s.dataset}/scib/runs/${s.run}.csv" }
+        enabled params.scib
+        path { s -> s.scores >> "${s.dir}/scib/runs/${s.run}.csv" }
     }
-    // scib.csv, and each table and figure in <dataset>/scib/: atlas.gex/scib/atlas.gex.scib.csv and .svg
+    // index/scib.csv, and each table and figure in its folder's scib/: gex/atlas/scib/atlas.gex.scib.csv and .svg
     scib: Channel<ScoreTable> {
-        path { t -> "${t.dataset}/scib/" }
+        enabled params.scib
+        path { t -> "${t.dir}/scib/" }
         index {
-            path 'scib.csv'
+            path 'index/scib.csv'
             header true
         }
     }
-    // assembled.csv, and atlas.gex/atlas.gex.assembled.h5ad
+    // each dataset's slim object, gex/atlas/atlas.gex.embeddings.h5ad, and the list of its obsm entries,
+    // gex/atlas/embeddings/embeddings.csv and .json
+    master: Channel<Master> {
+        path { m ->
+            m.embeddings >> "${m.dir}/${m.dataset}.embeddings.h5ad"
+            m.table >> "${m.dir}/embeddings/embeddings.csv"
+            m.summary >> "${m.dir}/embeddings/embeddings.json"
+        }
+    }
+    // with --assemble: index/assembled.csv, and gex/atlas/atlas.gex.assembled.h5ad
     assembled: Channel<Assembled> {
-        path { a -> a.assembled >> "${a.dataset}/${a.dataset}.assembled.h5ad" }
+        enabled params.assemble
+        path { a -> a.assembled >> "${a.dir}/${a.dataset}.assembled.h5ad" }
         index {
-            path 'assembled.csv'
+            path 'index/assembled.csv'
             header true
         }
     }
@@ -349,21 +358,29 @@ output {
 // SAMPLESHEET
 
 // The members of the samplesheet's rows: one per row and modality it names, in the dataset <name>.<modality>, where
-// the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet. (The
-// rows come as a list: a row read from a samplesheet without some columns is not a complete Row, so it cannot be
-// passed as one.)
+// the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet; `dir`
+// the dataset's folder under --outdir, which needs every row to know: a modality level when the samplesheet has both
+// modalities, and samples/ for the rows without a dataset when other rows name one. (The rows come as a list: a row
+// read from a samplesheet without some columns is not a complete Row, so it cannot be passed as one.)
 //
 //   [..., Row(id: 'S1', dataset: 'atlas', gex: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
 //     -> [..., Member(dataset: 'atlas.gex', name: 'atlas', assay: 'S1.gex', sample: 'S1', modality: 'gex',
-//                     source: gex.h5ad, position: 3, ...),
-//              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad, ...), ...]
+//                     source: gex.h5ad, position: 3, dir: 'gex/atlas', ...),
+//              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad,
+//                     dir: 'atac/atlas', ...), ...]
+//   the 1st row, Row(id: 'S1', dataset: null, ...)  -> Member(dataset: 'S1.gex', ..., dir: 'gex/samples/S1'), ...
+//   a samplesheet of gex rows without datasets      -> Member(dataset: 'S1.gex', ..., dir: 'S1')
 def membersOf(rows: List<Row>) -> List<Member> {
+    def both = rows.any { r -> r.gex } && rows.any { r -> r.atac }
+    def named = rows.any { r -> r.dataset }
     return (0..<rows.size()).collectMany { i ->
         def row = rows[i]
         def name = row.dataset ?: row.id
+        def folder = row.dataset ?: (named ? "samples/${row.id}" : row.id)
         [gex: row.gex, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
             record(dataset: "${name}.${e.key}", name: name, assay: "${row.id}.${e.key}", sample: row.id,
-                   modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i)
+                   modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i,
+                   dir: both ? "${e.key}/${folder}" : "${folder}")
         }.toList()
     }.toList()
 }
@@ -375,6 +392,7 @@ def membersOf(rows: List<Row>) -> List<Member> {
 //   - split_by applies to a dataset of one row
 //   - the runs sheet and the samplesheet name the same modalities
 //   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality
+//   - no dataset or sample is called samples or index, the names of output folders
 //
 //   rows S1 (gex a.h5ad), S1 (gex b.h5ad)           -> ['Sample S1 is listed with different gex files: a.h5ad, b.h5ad']
 //   runs of gex:pca and atac:lsi, rows of gex only   -> ['The runs sheet has atac routes, but no samplesheet row has an
@@ -383,6 +401,8 @@ def membersOf(rows: List<Row>) -> List<Member> {
 //                                                        datasets"]
 //   datasets: [pbmc], pbmc split by donor            -> ["Run pca: ... matches 'pbmc' in its datasets (pbmc is split by
 //                                                        donor: its datasets are pbmc.<value>, e.g. 'pbmc.*')"]
+//   a row with dataset 'index'                       -> ['Dataset index: samples and index are the names of output
+//                                                        folders, so no dataset or sample can have them']
 //   rows and runs that agree                         -> []
 def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
     def files = rows.groupBy { r -> r.id }.entrySet().collectMany { e ->
@@ -415,7 +435,10 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
                 "Run ${s.run}: no ${s.modality} dataset matches '${p}' in its datasets${hint}"
             }.toList()
     }.toList()
-    return files + splits + unrouted + unused + unmatched
+    def reserved = rows.collect { r -> r.dataset ?: r.id }.findAll { n -> n in ['samples', 'index'] }.toUnique()
+        .collect { n -> "Dataset ${n}: samples and index are the names of output folders, so no dataset or sample can " +
+            'have them' }.toList()
+    return files + splits + unrouted + unused + unmatched + reserved
 }
 
 // Whether a `datasets:` pattern can match a dataset of this name. A split dataset's parts are named <name>.<value>,

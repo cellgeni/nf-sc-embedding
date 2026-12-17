@@ -61,14 +61,15 @@ workflow EVALUATE {
     )
 
     // STEP 2: back to runs
-    // run_scores: record(id, run, dataset, n_runs, scores, summary), 7, e.g. atlas.gex.pca_grid-01: each run with
+    // run_scores: record(id, run, dataset, dir, n_runs, scores, summary), 7, e.g. atlas.gex.pca_grid-01: each run with
     // its embedding task's scores, joined by scoring task id (many runs to one task)
     run_scores = eligible
-        .map { e -> record(score_task: "${e.task}.scib", id: e.id, run: e.run, dataset: e.dataset, n_runs: e.n_runs) }
+        .map { e -> record(score_task: "${e.task}.scib", id: e.id, run: e.run, dataset: e.dataset, dir: e.dir,
+                           n_runs: e.n_runs) }
         .join(scored.map { s -> record(score_task: s.id, scores: s.scores, summary: s.summary) }, by: 'score_task')
 
     // STEP 3: gather per dataset
-    // per_dataset: record(id, scores, summaries, names), 2, e.g. atlas.gex with 5 runs. Every run of an eligible
+    // per_dataset: record(id, dir, scores, summaries, names), 2, e.g. atlas.gex with 5 runs. Every run of an eligible
     // dataset has scores, so groupBy emits a dataset as soon as its n_runs are in; they are sorted by run name, and
     // a task's files appear once per run that shares it.
     per_dataset = run_scores
@@ -76,7 +77,7 @@ workflow EVALUATE {
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { s -> s.run }
-            record(id: "${group[0]}", scores: sorted.collect { s -> s.scores }.toList(),
+            record(id: "${group[0]}", dir: sorted[0].dir, scores: sorted.collect { s -> s.scores }.toList(),
                    summaries: sorted.collect { s -> s.summary }.toList(), names: sorted.collect { s -> s.run }.toList())
         }
 
@@ -89,7 +90,11 @@ workflow EVALUATE {
     )
 
     emit:
-    // scores: Scores, 7, e.g. atlas.gex.pca_grid-01; tables: ScoreTable, 2, e.g. atlas.gex
-    scores: Channel<Scores> = run_scores.map { s -> record(id: s.id, run: s.run, dataset: s.dataset, scores: s.scores) }
-    tables: Channel<ScoreTable> = tables.map { t -> record(id: t.id, dataset: t.id, table: t.table, figure: t.figure) }
+    // scores: Scores, 7, e.g. atlas.gex.pca_grid-01; tables: ScoreTable, 2, e.g. atlas.gex: each table back on its
+    // dataset's record (for its folder), joined by id
+    scores: Channel<Scores> = run_scores
+        .map { s -> record(id: s.id, run: s.run, dataset: s.dataset, dir: s.dir, scores: s.scores) }
+    tables: Channel<ScoreTable> = per_dataset.map { p -> record(id: p.id, dir: p.dir) }
+        .join(tables, by: 'id')
+        .map { t -> record(id: t.id, dataset: t.id, dir: t.dir, table: t.table, figure: t.figure) }
 }

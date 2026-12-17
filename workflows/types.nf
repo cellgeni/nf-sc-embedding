@@ -34,7 +34,9 @@ record RunSpec {
 
 // One row's file of one modality, as a member of its dataset: dataset = <name>.<modality>, assay =
 // <sample>.<modality>. `position` is the row's place in the samplesheet: a pooled dataset's members are
-// concatenated in that order.
+// concatenated in that order. `dir` is the dataset's folder under --outdir, which every later record carries:
+// [<modality>/]<dataset>, or for a row without a dataset [<modality>/][samples/]<id> (the modality level only when
+// the samplesheet has both modalities, samples/ only when it also names datasets); a split part adds /<value>.
 record Member {
     dataset: String
     name: String
@@ -45,6 +47,7 @@ record Member {
     metadata: Path?
     split_by: String?
     position: Integer
+    dir: String
 }
 
 // One modality of one sample, ingested once however many datasets it is in (converted, cells renamed, metadata
@@ -62,6 +65,7 @@ record Dataset {
     name: String
     modality: String
     samples: List<String>
+    dir: String
     adata: Path
     n_obs: Integer
     n_batches: Integer
@@ -77,6 +81,7 @@ record Run {
     run: String
     dataset: String
     modality: String
+    dir: String
     route: String
     steps: List<String>
     tasks: Map<String, String>
@@ -95,6 +100,7 @@ record Embedding {
     run: String
     dataset: String
     modality: String
+    dir: String
     route: String
     task: String
     key: String
@@ -106,12 +112,15 @@ record Embedding {
     n_runs: Integer
 }
 
-// A two-dimensional UMAP of one run's embedding, with what ASSEMBLE needs from the run (adata, n_runs)
+// A two-dimensional UMAP of one run's embedding and its step summary, with what ASSEMBLE needs from the run (adata,
+// n_runs)
 record Umap {
     id: String
     run: String
     dataset: String
+    dir: String
     umap: Path
+    summary: Path
     adata: Path
     n_runs: Integer
 }
@@ -120,6 +129,7 @@ record Umap {
 record Plots {
     id: String
     dataset: String
+    dir: String
     plots: Set<Path>
 }
 
@@ -128,6 +138,7 @@ record Scores {
     id: String
     run: String
     dataset: String
+    dir: String
     scores: Path
 }
 
@@ -135,39 +146,56 @@ record Scores {
 record ScoreTable {
     id: String
     dataset: String
+    dir: String
     table: Path
     figure: Path
 }
 
-// One object per dataset holding every run's embedding and UMAP
+// The slim object of one dataset (its obs, and every run's embedding and UMAP in obsm, X_<run> and X_umap_<run>),
+// with the CSV (table) and JSON (summary) listing those entries
+record Master {
+    id: String
+    dataset: String
+    dir: String
+    embeddings: Path
+    table: Path
+    summary: Path
+}
+
+// One object per dataset holding its counts and every run's embedding and UMAP (--assemble)
 record Assembled {
     id: String
     dataset: String
+    dir: String
     assembled: Path
 }
 
-// One row of datasets.csv: a dataset, its samples (;-separated) and its published counts object and summary
+// One row of datasets.csv: a dataset, its samples (;-separated), its folder and its published counts object and
+// summary
 record DatasetRow {
     id: String
     name: String
     modality: String
     samples: String
+    dir: String
     n_obs: Integer
     n_batches: Integer
     adata: Path
     summary: Path
 }
 
-// One row of embeddings.csv: a run's embedding and summary, and where its dataset's counts object is published
-// (for nf-metacells, which reads the counts from there)
+// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key without --plot null) in its
+// dataset's slim object (embeddings), and where its dataset's counts object is published (adata, for nf-metacells,
+// which reads the counts from there)
 record EmbeddingRow {
     id: String
     run: String
     dataset: String
     modality: String
     route: String
+    dir: String
     key: String
-    embedding: Path
-    summary: Path
+    umap_key: String?
+    embeddings: String
     adata: String
 }

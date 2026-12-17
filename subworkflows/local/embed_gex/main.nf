@@ -70,9 +70,10 @@ workflow EMBED_GEX {
     // joined by task id (many runs to one task: pca, pca_grid-04 and pca_baseline get atlas.gex.pca-01's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route == 'gex:pca' }
         .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, modality: r.modality,
-                           route: r.route, adata: r.adata, nnz: r.nnz, n_batches: r.n_batches, n_runs: r.n_runs) }
+                           dir: r.dir, route: r.route, adata: r.adata, nnz: r.nnz, n_batches: r.n_batches,
+                           n_runs: r.n_runs) }
         .join(pca.map { p -> record(task: p.id, embedding: p.embedding, summary: p.summary) }, by: 'task')
-        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route,
+        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, dir: e.dir, route: e.route,
                            task: e.task, key: 'X_pca', embedding: e.embedding, summary: e.summary, adata: e.adata,
                            nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
 }

@@ -195,8 +195,8 @@
       "properties": {
         "assemble": {
           "type": "boolean",
-          "default": true,
-          "description": "Write one object per dataset: its counts object with every run's embedding and UMAP in obsm."
+          "default": false,
+          "description": "Also write a copy of each dataset's counts object with every run's embedding and UMAP in obsm (the slim <dataset>.embeddings.h5ad, without counts, is always written)."
         }
       }
     },

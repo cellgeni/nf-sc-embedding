@@ -45,7 +45,7 @@ workflow DATASETS {
     sizes = members.map { m -> tuple(m.dataset, m) }
         .groupBy()
         .map { group -> record(dataset: "${group[0]}", n_members: group[1].size()) }
-    // groups: record(id, name, modality, split_by, samples, adatas), 8, e.g. atlas.gex. Each member gets its
+    // groups: record(id, name, modality, split_by, dir, samples, adatas), 8, e.g. atlas.gex. Each member gets its
     // dataset's size and its ingested file (INGEST's output, joined back by assay), then groupBy emits a dataset as
     // soon as its own members are in. The members are put back in samplesheet order.
     groups = members.join(sizes, by: 'dataset')
@@ -55,12 +55,14 @@ workflow DATASETS {
         .map { group ->
             def sorted = group[1].toSorted { m -> m.position }
             record(id: "${group[0]}", name: sorted[0].name, modality: sorted[0].modality, split_by: sorted[0].split_by,
-                   samples: sorted.collect { m -> m.sample }.toList(), adatas: sorted.collect { m -> m.adata }.toList())
+                   dir: sorted[0].dir, samples: sorted.collect { m -> m.sample }.toList(),
+                   adatas: sorted.collect { m -> m.adata }.toList())
         }
-    // single: record(id, name, modality, samples, adata), 5, e.g. S1.gex: a one-member dataset without a split is its
+    // single: record(id, name, modality, samples, dir, adata), 5, e.g. S1.gex: a one-member dataset without a split is its
     // member's object
     single = groups.filter { g -> g.adatas.size() == 1 && !g.split_by }
-        .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, adata: g.adatas[0]) }
+        .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, dir: g.dir,
+                           adata: g.adatas[0]) }
 
     // STEP 2: ADATA_CONCAT, once per pooled dataset
     // pooled_groups: 2: atlas.gex, atlas.atac
@@ -70,9 +72,10 @@ workflow DATASETS {
         pooled_groups.map { g -> record(id: g.id, meta: null, adatas: g.adatas, keys: g.samples, label: batch_key,
                                         adata_concat_args: concat_args, output_prefix: g.id) }
     )
-    // pooled: record(id, name, modality, samples, adata), 2, e.g. atlas.gex: the concatenated object, joined back
+    // pooled: record(id, name, modality, samples, dir, adata), 2, e.g. atlas.gex: the concatenated object, joined back
     pooled = pooled_groups.join(concatenated, by: 'id')
-        .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, adata: g.adata) }
+        .map { g -> record(id: g.id, name: g.name, modality: g.modality, samples: g.samples, dir: g.dir,
+                           adata: g.adata) }
 
     // STEP 3: ADATA_SPLIT, once per split dataset
     // split_groups: 1: pbmc.gex (split by donor). main.nf allows a split only on a one-row dataset.
@@ -83,12 +86,13 @@ workflow DATASETS {
         split_groups.map { g -> record(id: g.id, meta: null, adata: g.adatas[0], split_by: g.split_by,
                                        adata_split_args: null, output_prefix: g.id) }
     )
-    // parts: record(id, name, modality, samples, adata), 2, e.g. pbmc.D1.gex: one dataset per part, named after
-    // the part's file (D1.h5ad -> pbmc.D1)
+    // parts: record(id, name, modality, samples, dir, adata), 2, e.g. pbmc.D1.gex: one dataset per part, named after
+    // the part's file (D1.h5ad -> pbmc.D1), in a folder of its own inside the split dataset's (pbmc/D1)
     parts = split_groups.join(split, by: 'id').flatMap { g ->
         g.parts.collect { p ->
             def name = "${g.name}.${p.baseName}"
-            record(id: "${name}.${g.modality}", name: name, modality: g.modality, samples: g.samples, adata: p)
+            record(id: "${name}.${g.modality}", name: name, modality: g.modality, samples: g.samples,
+                   dir: "${g.dir}/${p.baseName}", adata: p)
         }.toList()
     }
 
@@ -106,7 +110,7 @@ workflow DATASETS {
     // Channel<Dataset>, 9, e.g. atlas.gex, in the order their inspections finish: each candidate with its
     // inspection, joined back by id
     datasets: Channel<Dataset> = candidates.join(inspected, by: 'id')
-        .map { d -> record(id: d.id, name: d.name, modality: d.modality, samples: d.samples, adata: d.adata,
+        .map { d -> record(id: d.id, name: d.name, modality: d.modality, samples: d.samples, dir: d.dir, adata: d.adata,
                            n_obs: d.n_obs.trim().toInteger(), n_batches: d.n_batches.trim().toInteger(),
                            nnz: d.nnz.trim().toLong(), summary: d.summary) }
 }

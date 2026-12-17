@@ -39,7 +39,7 @@ workflow VISUALISE {
 
     main:
     // STEP 1: SCANPY_UMAP, once per embedding task
-    // umaps: record(id, meta, umap), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap (atlas.gex.pca-02.umap.umap.h5ad).
+    // umaps: record(id, meta, umap, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap (atlas.gex.pca-02.umap.umap.h5ad).
     // Runs that share an embedding task give the same record: unique keeps one.
     umaps = SCANPY_UMAP(
         embeddings.map { e -> record(id: "${e.task}.umap", embedding: e.embedding, key: e.key) }
@@ -52,13 +52,14 @@ workflow VISUALISE {
     // run_umaps: Umap, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
     // id (many runs to one task)
     run_umaps = embeddings
-        .map { e -> record(umap_task: "${e.task}.umap", id: e.id, run: e.run, dataset: e.dataset, adata: e.adata,
-                           n_runs: e.n_runs) }
-        .join(umaps.map { u -> record(umap_task: u.id, umap: u.umap) }, by: 'umap_task')
-        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, umap: u.umap, adata: u.adata, n_runs: u.n_runs) }
+        .map { e -> record(umap_task: "${e.task}.umap", id: e.id, run: e.run, dataset: e.dataset, dir: e.dir,
+                           adata: e.adata, n_runs: e.n_runs) }
+        .join(umaps.map { u -> record(umap_task: u.id, umap: u.umap, summary: u.summary) }, by: 'umap_task')
+        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, dir: u.dir, umap: u.umap, summary: u.summary,
+                           adata: u.adata, n_runs: u.n_runs) }
 
     // STEP 3: gather per dataset
-    // per_dataset: record(dataset, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 5 UMAPs. groupBy
+    // per_dataset: record(dataset, dir, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 5 UMAPs. groupBy
     // emits a dataset as soon as its n_runs UMAPs are in; they are sorted by run name.
     per_dataset = embeddings
         .map { e -> record(id: e.id, nnz: e.nnz, n_batches: e.n_batches) }
@@ -67,8 +68,9 @@ workflow VISUALISE {
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { u -> u.run }
-            record(dataset: "${group[0]}", adata: sorted[0].adata, nnz: sorted[0].nnz, n_batches: sorted[0].n_batches,
-                   umaps: sorted.collect { u -> u.umap }.toList(), names: sorted.collect { u -> u.run }.toList())
+            record(dataset: "${group[0]}", dir: sorted[0].dir, adata: sorted[0].adata, nnz: sorted[0].nnz,
+                   n_batches: sorted[0].n_batches, umaps: sorted.collect { u -> u.umap }.toList(),
+                   names: sorted.collect { u -> u.run }.toList())
         }
 
     // STEP 4: SCANPY_PLOTEMBEDDING, once per dataset
@@ -84,6 +86,10 @@ workflow VISUALISE {
     )
 
     emit:
-    umaps: Channel<Umap> = run_umaps                                                        // 36
-    plots: Channel<Plots> = plotted.map { p -> record(id: p.id, dataset: p.id, plots: p.plots) }  // 9
+    // umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; plots: Plots, 9, e.g. atlas.gex: each figure set back on its
+    // dataset's record (for its folder), joined by id
+    umaps: Channel<Umap> = run_umaps
+    plots: Channel<Plots> = per_dataset.map { p -> record(id: p.dataset, dir: p.dir) }
+        .join(plotted, by: 'id')
+        .map { p -> record(id: p.id, dataset: p.id, dir: p.dir, plots: p.plots) }
 }
