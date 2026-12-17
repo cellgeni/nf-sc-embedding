@@ -108,13 +108,14 @@ jobs:
         run: nextflow run . -profile ${{ matrix.profile }},docker --outdir results ${{ matrix.stub && '-stub-run' || '' }}
       - name: Every dataset has its embeddings
         run: |
-          test -s results/datasets.csv
-          test -s results/embeddings.csv
-          test -s results/runs.csv
+          test -s results/index/datasets.csv
+          test -s results/index/embeddings.csv
+          # a launch from an embeddings sheet has no runs sheet, so no runs.csv
+          if [ "${{ matrix.profile }}" != test_embeddings ]; then test -s results/index/runs.csv; fi
           python3 - <<'PY'
           import csv
-          datasets = {r["id"] for r in csv.DictReader(open("results/datasets.csv"))}
-          embedded = {r["dataset"] for r in csv.DictReader(open("results/embeddings.csv"))}
+          datasets = {r["id"] for r in csv.DictReader(open("results/index/datasets.csv"))}
+          embedded = {r["dataset"] for r in csv.DictReader(open("results/index/embeddings.csv"))}
           missing = datasets - embedded
           assert datasets and not missing, f"datasets without embeddings: {missing}"
           print(f"{len(datasets)} datasets, all embedded")
