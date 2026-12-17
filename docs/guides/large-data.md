@@ -39,9 +39,17 @@ process {
 
 scib-metrics was 14–20 times faster on a GPU in tic-4101, whose PCA scores of 1.3M cells never finished on a CPU.
 
-`--engine auto`, the default, already puts LSI, the spectral embedding, UMAP and scib on the GPU
+`--engine auto`, the default, already puts LSI, the spectral embedding, the kNN graphs, UMAP and scib on the GPU
 ([GPU, engines and queues](engines.md)). GPU steps refuse matrices with 2^31 (2.1e9) or more stored values: run
 those on CPU.
+
+## kNN graphs
+
+Every graph is an exact search: each cell's distance to every other cell, so its cost grows with the square of the
+cell count. On the GPU (the default) that stays short; on a CPU (`--neighbors_engine cpu`), at a million cells, it
+takes hours. The pipeline does not offer an approximate search: on PBMC10K, scanpy's default (pynndescent) kept 94%
+of the exact neighbours, and rapids-singlecell's approximate methods 38–98%
+([cellgeni/rapids-comparison](https://github.com/cellgeni/rapids-comparison)).
 
 ## Fewer features
 

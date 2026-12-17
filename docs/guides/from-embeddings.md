@@ -67,5 +67,6 @@ with the run's name and the number of cells.
 - **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where they are.
 
 The outputs are those of a full run ([Outputs](../reference/outputs.md)): a folder per dataset with the slim object,
-`embeddings/<run>.npy`, `umap/<run>.npy`, figures and scores, and the index files. Their `route` column is the
-sheet's (default `external`), and their step, device and runtime are empty: the pipeline did not compute them.
+`embeddings/<run>.npy`, the kNN graphs in `neighbors/`, `umap/<run>.npy`, figures and scores, and the index files.
+In `embeddings/embeddings.csv`, a row's `route` is the sheet's (default `external`), its `task` its run name, and its
+parameters, device and runtime are empty: the pipeline did not compute the embeddings.

@@ -88,7 +88,8 @@ results/
   gex/pbmc10k/
     pbmc10k.gex.h5ad               the counts object
     pbmc10k.gex.embeddings.h5ad    every embedding and UMAP of the sample, without counts
-    embeddings/pca.npy, pca_seurat_v3.npy, obs_names.txt
+    embeddings/pca.npy, pca_seurat_v3.npy, obs_names.txt, embeddings.csv
+    neighbors/pca.connectivities.npz, pca.distances.npz, ...   the kNN graphs
     umap/pca.npy, pca_seurat_v3.npy
     plots/pca.celltype.png, pca_seurat_v3.celltype.png, compare.celltype.png
   atac/pbmc10k/

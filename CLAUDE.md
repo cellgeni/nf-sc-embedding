@@ -113,10 +113,12 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): `gex/` or `atac/` when the samplesheet
   has both, then the dataset's name (`/<value>` for a split part), with the samples under `samples/` when any row
   names a dataset. `membersOf` works it out and every record after it carries it, so the output block only reads
-  `dir`. Each folder holds the counts object, the slim object of every embedding and UMAP, and each run's embedding
-  and UMAP as numpy files (`embeddings/<run>.npy`, `umap/<run>.npy`, rows in `obs_names.txt`'s order); `index/`
-  holds the index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run
-  reports.
+  `dir`. Each folder holds the counts object, the slim object of every embedding and UMAP, each run's embedding and
+  UMAP as numpy files and its kNN graph as two npz files (`embeddings/<run>.npy`, `umap/<run>.npy`,
+  `neighbors/<run>.connectivities.npz` and `.distances.npz`, rows in `obs_names.txt`'s order), and a listing per
+  folder (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
+  task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`); `index/` holds the index files (the output block's
+  `index` directive), and `software_versions.yml` is at the top. No run reports.
 - **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
   embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
   (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines
@@ -247,6 +249,12 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - A randomized SVD (Halko) did the SVD in 5 min, but the trailing components didn't converge, because the spectrum
     decays slowly. Only 16–27% of 15-NN graphs matched ARPACK's, and scib bio conservation fell from 0.58 to 0.49.
     It is not a drop-in replacement.
+- **kNN search is exact on both engines** (scikit-learn's through scanpy's `transformer="sklearn"`,
+  rapids-singlecell's `algorithm="brute"`). On PBMC10K (cellgeni/rapids-comparison), brute and sklearn gave the same
+  graph; pynndescent, scanpy's default above 4,096 cells, kept 94% of the neighbours (91% between two seeds), and
+  rapids' approximate searches 38–98%. rapids-singlecell keeps each cell as its own neighbour at distance 0 in
+  `distances`, scanpy does not: SCANPY_NEIGHBORS drops the diagonal from both matrices, so the engines agree up to
+  float32 ties at the k-th neighbour.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding

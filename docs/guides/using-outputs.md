@@ -8,7 +8,7 @@ nav_order: 7
 {: .no_toc }
 
 Every embedding is published three ways: as a numpy file of its own, in its dataset's slim object, and listed in
-`index/embeddings.csv`. Load the one that fits.
+`index/embeddings.csv`. Load the one that fits. Its kNN graph is published next to it, for clustering.
 
 1. TOC
 {:toc}
@@ -46,11 +46,48 @@ slim = ad.read_h5ad("results/gex/atlas/atlas.gex.embeddings.h5ad")
 list(slim.obsm)          # ['X_pca', 'X_pca_grid-01', ..., 'X_umap_pca', ...]
 ```
 
-`embeddings/embeddings.csv` lists the entries, with each run's step, components, device and runtime, and
-`embeddings.json` the step summaries with every parameter and tool version.
+`embeddings/embeddings.csv` lists the embeddings, with each run's route, task, parameters, components, device and
+runtime, and `embeddings.json` every step's summary with its tool versions. `neighbors/` and `umap/` list the graphs
+and UMAPs in the same way ([Outputs](../reference/outputs.md#the-slim-object-and-the-listings)).
 
 With `--assemble`, the dataset's counts object is also written with every embedding and UMAP in its obsm
 (`<dataset>.assembled.h5ad`): the full matrix plus the embeddings, in one file.
+
+## Picking a run by its parameters
+
+In a grid, runs are named `<entry>_grid-NN`; the listing says what each one is. Runs with the same `task` share an
+embedding, so keep one of each:
+
+```python
+listing = pd.read_csv("results/gex/atlas/embeddings/embeddings.csv")
+listing[listing.hvg_n_top_genes == 2000][["name", "task", "pca_n_comps"]]
+distinct = listing.drop_duplicates("task")
+```
+
+Parameter values are read as pandas infers them; an empty cell (a parameter the run's route does not read) is NaN.
+
+## Clustering: the kNN graphs
+
+Every run's kNN graph is in `neighbors/`, as two scipy sparse matrices with rows and columns in
+`embeddings/obs_names.txt`'s order: `<run>.connectivities.npz`, which clustering reads, and `<run>.distances.npz`.
+Leiden on the counts object, whose cells are in that order:
+
+```python
+import scanpy as sc
+import scipy.sparse as sp
+
+adata = sc.read_h5ad("results/gex/atlas/atlas.gex.h5ad")
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/gex/atlas/neighbors/pca_grid-01.connectivities.npz"),
+             key_added="leiden_pca_grid-01")
+```
+
+For another AnnData of the same cells, reorder the graph by name first:
+
+```python
+graph = sp.load_npz("results/gex/atlas/neighbors/pca_grid-01.connectivities.npz")
+order = cells.get_indexer(adata.obs_names)
+graph = graph[order][:, order]
+```
 
 ## Across datasets: the index
 
@@ -63,6 +100,7 @@ With `--assemble`, the dataset's counts object is also written with every embedd
 | `key`, `umap_key` | its obsm keys in the slim object (`umap_key` empty without `--umap`) |
 | `embeddings` | the slim object |
 | `embedding_npy`, `umap_npy` | the numpy files |
+| `connectivities_npz`, `distances_npz` | the kNN graph |
 | `adata` | the dataset's counts object |
 
 ```python

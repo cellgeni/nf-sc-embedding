@@ -319,7 +319,7 @@ process SCANPY_PCA {
   - `scanpy/normalizetotal`, `log1p` and `hvg` become `scanpy/preprocess`; `scanpy/pca` stays.
   - `atac/tfidf` and `lsi` become one `atac/lsi`.
   - `snapatac2/selectfeatures` and `spectral` stay two modules: the selection serves both ATAC routes.
-  - `scanpy/neighbors` moves into VISUALISE.
+  - `scanpy/neighbors` stays a step of its own (NEIGHBORS), with exact search; UMAP reads its graph.
   - Scripts read and write AnnData directly, without scio.py.
 
 ## Engine and GPU resources
@@ -373,12 +373,15 @@ results/
   index/
     datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
     runs.csv         run, route, datasets, steps, every resolved parameter
-    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy, umap_npy, adata
+    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy,
+                     connectivities_npz, distances_npz, umap_npy, adata
     scib.csv         id, dataset, dir, table, figure
   [gex|atac/]<dataset>[/<part>]/, [gex|atac/][samples/]<sample>/
     <dataset id>.h5ad              the counts object
     <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
-    embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy;  umap/<run>.npy
+    embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
+    neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
+    umap/umap.csv, umap.json, <run>.npy
     plots/<run>.<colour>.png, compare.<colour>[.<page>].png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble

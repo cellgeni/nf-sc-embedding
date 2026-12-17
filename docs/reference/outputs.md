@@ -39,7 +39,8 @@ results/
       atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
       atlas.gex.inspect.json
       embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
-      umap/<run>.npy
+      neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
+      umap/umap.csv, umap.json, <run>.npy
       plots/  scib/
     pbmc/D1/ ...  pbmc/D2/ ...    a split dataset: one folder per value
     samples/S1/ ...  samples/S2/ ...
@@ -56,10 +57,15 @@ gex/atlas/
   atlas.gex.inspect.json          cells, features, stored values, batch and label counts
   atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
                                   UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
-  embeddings/embeddings.csv       one row per obsm entry of the slim object
-  embeddings/embeddings.json      the same entries, each with its step's full summary
-  embeddings/obs_names.txt        the cell names, one per line: the row order of every .npy file below
+  embeddings/embeddings.csv       one row per run's embedding: its route, task and parameters
+  embeddings/embeddings.json      the same entries, each with the summary of every step of its route
+  embeddings/obs_names.txt        the cell names, one per line: the row order of every .npy and .npz file below
   embeddings/<run>.npy            one run's embedding, cells x components (float32)
+  neighbors/neighbors.csv         one row per run's kNN graph: its embedding, task and parameters
+  neighbors/neighbors.json        the same entries, each with its step summary
+  neighbors/<run>.connectivities.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
+  neighbors/<run>.distances.npz        the distances to each cell's neighbours, cells x cells (CSR, float32)
+  umap/umap.csv, umap.json        one row per run's UMAP, as for the graphs (--umap)
   umap/<run>.npy                  one run's UMAP, cells x 2 (--umap)
   plots/<run>.<colour>.png        one UMAP per run and colour (--umap)
   plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--umap, two or more runs)
@@ -72,24 +78,52 @@ gex/atlas/
 
 scib scores only datasets with two or more batches, so a single sample has no `scib/`.
 
-## The slim object
+## The slim object and the listings
 
-`<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding of the dataset in `obsm`, with no count
-matrix.
+`<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding and UMAP of the dataset in `obsm`, with no
+count matrix. The kNN graphs are not in it: they are the npz files of `neighbors/`.
+
+Each kind of entry has a listing in its folder, a CSV and a JSON with the same entries. A row names its run, the task
+that computed it and the run's parameters, so runs of a grid can be told apart, and runs that share a task (the same
+parameters up to that step) share an embedding, a graph and a UMAP.
 
 | Column of `embeddings/embeddings.csv` | |
 |---|---|
-| `name` | the run, or `X_umap_<run>` for its UMAP |
-| `key` | the obsm key: `X_<run>` or `X_umap_<run>` |
-| `step` | the step that made it: `pca`, `lsi`, `spectral` or `umap` |
+| `name` | the run |
+| `key` | its obsm key in the slim object: `X_<run>` |
+| `route` | its route, such as `gex:pca` |
+| `task` | the task that computed it, within the dataset (`pca-01`): runs with the same task have the same embedding |
+| one column per parameter | every parameter a run of the dataset has, sorted as in `index/runs.csv`; empty where the run's route does not read it |
 | `n_dims` | its dimensions |
 | `n_missing` | cells of the dataset without a value (NaN); 0 for every route so far |
-| `device` | `cpu` or `gpu` |
-| `runtime_s` | the step's runtime in seconds |
+| `device` | `cpu` or `gpu`, of the route's last step |
+| `runtime_s` | the last step's runtime in seconds |
 
-`embeddings.json` gives the same entries with each step's summary: its parameters, tool versions, and
-step-specific counts such as the spectral embedding's `n_isolated` (cells similar to no other cell, which it puts at
-the origin).
+For REQ-85978's pooled RNA dataset, where `pca_grid-04` asks for the same parameters as `pca`:
+
+```
+name,key,route,task,gex_counts_key,hvg_flavor,hvg_n_top_genes,normalize_target_sum,pca_engine,pca_n_comps,pca_scale,preprocess_engine,seed,n_dims,n_missing,device,runtime_s
+pca,X_pca,gex:pca,pca-01,X,seurat,5000,10000.0,cpu,50,false,cpu,4,50,0,cpu,11.6
+pca_grid-02,X_pca_grid-02,gex:pca,pca-03,X,seurat,2000,10000.0,cpu,50,false,cpu,4,50,0,cpu,6.3
+pca_grid-04,X_pca_grid-04,gex:pca,pca-01,X,seurat,5000,10000.0,cpu,50,false,cpu,4,50,0,cpu,11.6
+```
+
+| Column of `neighbors/neighbors.csv` | |
+|---|---|
+| `name` | the run |
+| `embedding` | the run's embedding, by its obsm key |
+| `task` | the graph's task (`pca-01.neighbors`): one per embedding task |
+| `neighbors_engine`, `neighbors_n_neighbors` | the graph's parameters |
+| `n_missing`, `device`, `runtime_s` | as for the embeddings |
+
+`umap/umap.csv` (with `--umap`) has `name`, `key` (`X_umap_<run>`), `embedding`, `task` (`pca-01.umap`), its
+parameters (`seed`, `umap_engine`, `umap_min_dist`), then `n_dims`, `n_missing`, `device` and `runtime_s`.
+
+Each JSON holds `n_obs` and the entries: an entry is its CSV row (parameter values are strings, as in `runs.csv`),
+plus `source` and `source_key` (the file and obsm key it was read from) and `steps`, the summaries of the steps
+behind it in route order: an embedding's selection or preprocess, then the embedding step; a graph's or a UMAP's own.
+A summary gives the step's parameters, tool versions, and step-specific counts such as the spectral embedding's
+`n_isolated` (cells similar to no other cell, which it puts at the origin).
 
 Load the whole object, or only the runs you need from their numpy files:
 
@@ -104,8 +138,24 @@ x = np.load("results/gex/atlas/embeddings/pca_grid-01.npy")
 cells = open("results/gex/atlas/embeddings/obs_names.txt").read().split("\n")[:-1]
 ```
 
-Every `.npy` file of a dataset has one row per cell of its slim object, in `obs_names.txt`'s order (the counts
-object's order). A cell without a value is NaN.
+Every `.npy` and `.npz` file of a dataset has one row per cell of its slim object, in `obs_names.txt`'s order (the
+counts object's order); a graph's columns are in that order too. A cell without a value is NaN in a `.npy` file, and
+an empty row and column in a graph.
+
+## kNN graphs
+
+Each embedding task gets one kNN graph, by exact search (scanpy with scikit-learn's brute force on the CPU,
+rapids-singlecell's brute force on the GPU), with `--neighbors_n_neighbors` neighbours (default 15, counting the
+cell itself) and Euclidean distances. The UMAPs are drawn from it. `<run>.connectivities.npz` holds UMAP's fuzzy
+connectivities, which clustering reads, and `<run>.distances.npz` the distances to each cell's other neighbours.
+
+```python
+import scanpy as sc
+import scipy.sparse as sp
+
+adata = sc.read_h5ad("results/gex/atlas/atlas.gex.h5ad")   # its cells are in obs_names.txt's order
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/gex/atlas/neighbors/pca.connectivities.npz"))
+```
 
 Cell names are the dataset's own: barcodes are made unique once, at ingest (`--barcode_delimiter`), so every file
 of a dataset, and every dataset holding the same sample, refers to the same names. Match by name, never by row
@@ -119,7 +169,9 @@ dataset's name, with each `.` a level and `gex/` or `atac/` first when the sheet
 - the counts objects are not copied: `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points;
 - there is no `index/runs.csv`, and `datasets.csv` has no samples;
-- `embeddings/embeddings.csv` has no step, device or runtime: the pipeline did not compute the embeddings.
+- in `embeddings/embeddings.csv`, a row's route is the sheet's (default `external`), its task is its run name, and
+  its parameter, device and runtime cells are empty: the pipeline did not compute the embeddings. Their kNN graphs
+  and UMAPs are computed as in a full run.
 
 ## Index files
 
@@ -130,7 +182,7 @@ dataset's folder, relative to `--outdir`.
 |---|---|
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
 | `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
-| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, umap_npy (empty without `--umap`), adata (the counts object) |
+| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object) |
 | `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 

@@ -44,8 +44,14 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
 - **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.
-- **Figures:** a UMAP of every run (`--umap`, on by default), with figures coloured by obs columns and genes (`--plot_color_by`, scanpy's
-  `color`; a gene by id or symbol), per run and side by side (framed panels, with the legend on the last one).
+- **kNN graphs:** every embedding task gets an exact kNN graph (scanpy with scikit-learn's search, or
+  rapids-singlecell's `brute`; `--neighbors_n_neighbors`, default 15, Euclidean; `--neighbors_engine`, `auto` = GPU),
+  with or without `--umap`. Runs that share an embedding share its graph. It is published as two scipy sparse
+  matrices, `neighbors/<run>.connectivities.npz` and `.distances.npz`, for clustering. Exact search because on
+  PBMC10K scanpy's default, pynndescent, kept only 94% of the exact neighbours (cellgeni/rapids-comparison).
+- **Figures:** a UMAP of every run (`--umap`, on by default), drawn from its kNN graph, with figures coloured by obs
+  columns and genes (`--plot_color_by`, scanpy's `color`; a gene by id or symbol), per run and side by side (framed
+  panels, with the legend on the last one).
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
   `--label_key` (default `celltype`), on a stratified subsample (`--scib_fraction`). Only the cells with a label are
   scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, PCR comparison),
@@ -60,11 +66,14 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - in each: the dataset's counts object (an input used as it is too) and one slim object,
     `<dataset>.embeddings.h5ad`, with the cell names, obs and every run's embedding (`X_<run>`) and UMAP
     (`X_umap_<run>`), and no count matrix;
-  - `embeddings/embeddings.csv` and `.json` list its entries with each step's summary (dimensions, device, runtime);
-  - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, with rows in
-    the order of `embeddings/obs_names.txt`, so one run loads without the others;
-  - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key and
-    counts object, for nf-metacells) and `scib.csv`;
+  - a listing per kind of entry, a CSV and a JSON: `embeddings/embeddings.csv` (each run's route, the task that
+    computed it, which runs that share an embedding have in common, and every parameter of the run),
+    `neighbors/neighbors.csv` and `umap/umap.csv` (each run's embedding, task and parameters); the JSON adds every
+    step's summary, in route order;
+  - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, and its kNN
+    graph two npz files, with rows in the order of `embeddings/obs_names.txt`, so one run loads without the others;
+  - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key, its
+    numpy and npz files and counts object, for nf-metacells) and `scib.csv`;
   - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
     Nextflow's reports are no longer written (`-with-trace` and the others still give them);
   - `--assemble` (off by default) adds the counts object with every embedding and UMAP, `<dataset>.assembled.h5ad`
@@ -87,10 +96,13 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   reference of every parameter, sheet column, route and output file, troubleshooting, and developer pages. The
   method pages show each route's UMAP on PBMC10K (10x's 10k PBMC multiome), from the run in `docs/_scripts/pbmc10k/`.
   It replaces `docs/usage.md` and `docs/output.md`; the README is now a short introduction.
-- **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
+- **Modules:** 16 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
   ANNDATA_ASSEMBLE 1.2.0 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
   entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
-  the cell names, and writes each entry as a numpy file (`--arrays`).
+  the cell names, and writes each entry as a numpy file (`--arrays`). 2.0.0 adds extra columns per entry (`fields`),
+  a listing per group of entries (`groups`), several step summaries per entry (`summary_names`), and kNN graphs
+  (key `obsp`), aligned by cell name and written as npz files. SCANPY_NEIGHBORS 2.0.0 (nf-metacells' 1.0.0 on typed
+  records, exact search on both engines) is new, and SCANPY_UMAP 2.0.0 draws a UMAP from a given graph.
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders
@@ -101,6 +113,10 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   tables.
 - `--assemble` is off by default.
 - `--plot` is `--umap`: one flag computes the UMAPs and draws their figures.
+- The kNN graph is a step of its own: `--umap_n_neighbors` is `--neighbors_n_neighbors`.
+- `embeddings/embeddings.csv` lists only the embeddings, with route, task and parameter columns in place of `step`;
+  the UMAPs are listed in `umap/umap.csv`. Its JSON gives each entry's step summaries as `steps` (a list) in place of
+  `summary`.
 - `--input` and `--runs` are no longer required on their own: a launch gives both, or `--embeddings`.
 - The samplesheet is checked against `assets/schema_input.json` again (since the samplesheet became a channel of
   records, it was not, so a sample id with a `.` passed).

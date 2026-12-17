@@ -104,7 +104,8 @@ results/
     atlas/
       atlas.gex.h5ad                 the counts object
       atlas.gex.embeddings.h5ad      obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
-      embeddings/<run>.npy           one array per run, rows in embeddings/obs_names.txt's order
+      embeddings/<run>.npy           one array per run, rows in embeddings/obs_names.txt's order, and a listing
+      neighbors/<run>.*.npz          each run's kNN graph, for clustering
       umap/<run>.npy
       plots/<run>.<colour>.png       one figure per run and colour, and compare.<colour>.png
     samples/S1/, samples/S2/         the samples, under samples/ because a row names a dataset

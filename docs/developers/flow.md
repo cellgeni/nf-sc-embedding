@@ -26,9 +26,10 @@ How the channels change inside each workflow, on one running example. Every work
 | FROM_EMBEDDINGS | [`subworkflows/local/from_embeddings`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/from_embeddings/main.nf) | With `--embeddings`, in place of the three above and the embedding steps: the same Dataset and Embedding records, from the sheet |
 | EMBED_GEX | [`subworkflows/local/embed_gex`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/embed_gex/main.nf) | `gex:pca`: one embedding per run, tasks shared between runs |
 | EMBED_ATAC | [`subworkflows/local/embed_atac`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/embed_atac/main.nf) | `atac:lsi` and `atac:spectral`, the same way |
-| VISUALISE | [`subworkflows/local/visualise`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/visualise/main.nf) | A UMAP per embedding task, the figures of each dataset |
+| NEIGHBORS | [`subworkflows/local/neighbors`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/neighbors/main.nf) | An exact kNN graph per embedding task, back on each run |
+| VISUALISE | [`subworkflows/local/visualise`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/visualise/main.nf) | A UMAP per embedding task, drawn from its graph, and the figures of each dataset |
 | EVALUATE | [`subworkflows/local/evaluate`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/evaluate/main.nf) | scib-metrics per embedding task, one table per dataset |
-| ASSEMBLE | [`subworkflows/local/assemble`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/assemble/main.nf) | Each dataset's slim object and numpy files; with `--assemble`, its counts object with every embedding |
+| ASSEMBLE | [`subworkflows/local/assemble`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/assemble/main.nf) | Each dataset's slim object, its listings (embeddings, neighbors, umap), numpy and npz files; with `--assemble`, its counts object with every embedding |
 
 ## Running example
 
@@ -72,6 +73,7 @@ only when its step has more than one distinct parameter set among the runs.
 | dataset | `<name>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-01` |
 | task | `<dataset>.<task name>` | `atlas.gex.pca-02` |
+| graph task | `<embedding task>.neighbors` | `atlas.gex.pca-02.neighbors` |
 | UMAP task | `<embedding task>.umap` | `atlas.gex.pca-02.umap` |
 
 Names never contain a `.`, so ids split unambiguously.
@@ -94,10 +96,12 @@ The plan (`specs`) is worked out in `main.nf` before any task starts; everything
 | task name | `<step>[-NN]`. Specs that agree on a step's parameters, and on those of every step before it, get the same name. | `pca-02` | `nameTasks` |
 | task | One process call: one step on one dataset. Every run whose spec has that task name uses it. | `atlas.gex.pca-02` | EMBED_* |
 | embedding | A run's result: a slim `.h5ad` with the cell names and one obsm entry, from the run's last task. Runs that share the task share the file. | `atlas.gex.pca-01.pca.h5ad` | `Embedding` |
-| `n_runs` | How many runs a dataset has. Steps that gather a dataset's runs (`groupBy`) start as soon as that many have arrived. | 5 for `atlas.gex` | `Run`, `Embedding`, `Umap` |
+| `n_runs` | How many runs a dataset has. Steps that gather a dataset's runs (`groupBy`) start as soon as that many have arrived. | 5 for `atlas.gex` | `Run`, `Embedding`, `Neighbors`, `Umap` |
 | baseline | scib's unintegrated reference for PCR comparison, one per modality, on datasets with two or more batches. Not a run: no figures, no table row. | `pca_baseline`, `lsi_baseline` | `baselineRuns`, `baselineSpecs` |
 | engine | `cpu` or `gpu`, resolved per step. Part of a step's parameters, so a CPU and a GPU run never share a task. | `gpu` | `resolveEngine`, `meta.engine` |
-| slim object | One per dataset: its obs and every run's embedding and UMAP in obsm, no counts. | `atlas.gex.embeddings.h5ad` | ASSEMBLE, `Master` |
+| graph | A run's kNN graph: a slim `.h5ad` with the cell names and obsp connectivities and distances, from its embedding task. Published as two npz files. | `atlas.gex.pca-01.neighbors.neighbors.h5ad` | NEIGHBORS, `Neighbors` |
+| slim object | One per dataset: its obs and every run's embedding and UMAP in obsm, no counts or graphs. | `atlas.gex.embeddings.h5ad` | ASSEMBLE, `Master` |
+| listing | One per dataset and kind of entry (embeddings, neighbors, umap): a CSV and a JSON, a row per run with its route or embedding, task, parameters and step summaries. | `embeddings/embeddings.csv` | ASSEMBLE, `Master` |
 | folder | A dataset's output folder, relative to `--outdir`, set once by `membersOf` and carried by every record after it. | `gex/atlas`, `gex/samples/S1` | `dir` |
 
 ## One sample, from its rows to its files
@@ -115,10 +119,11 @@ Sample `S1`, followed on its RNA side. Its ATAC side goes the same way into `S1.
 | EMBED_GEX | SCANPY_PREPROCESS | 2 tasks | `S1.gex.preprocess-01`, `-02` | `S1.gex.preprocess-01.preprocess.h5ad` |
 | EMBED_GEX | SCANPY_PCA | 4 tasks | `S1.gex.pca-01` … `-04` | `S1.gex.pca-01.pca.h5ad` |
 | EMBED_GEX | join back to the runs | 5 embeddings; `pca` and `pca_grid-04` both point at `pca-01`'s file | `S1.gex.pca`, … | `S1.gex.pca-01.pca.h5ad` |
-| VISUALISE | SCANPY_UMAP | 4 UMAP tasks, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
+| NEIGHBORS | SCANPY_NEIGHBORS | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
+| VISUALISE | SCANPY_UMAP | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
 | VISUALISE | SCANPY_PLOTEMBEDDING | the dataset's figures, coloured by `celltype` only (one batch) | `S1.gex` | `pca.celltype.png` … `compare.celltype.png` (6) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
-| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its listing and the numpy files | `S1.gex` | `S1.gex.embeddings.h5ad`, `pca.npy`, … |
+| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `pca.npy`, `pca.connectivities.npz`, … |
 
 Published under `results/gex/samples/S1/`:
 
@@ -126,7 +131,9 @@ Published under `results/gex/samples/S1/`:
 S1.gex.h5ad, S1.gex.inspect.json            the dataset
 S1.gex.embeddings.h5ad                      obs, and X_<run> and X_umap_<run> for the 5 runs
 embeddings/embeddings.csv, embeddings.json, obs_names.txt
+neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
 embeddings/<run>.npy, umap/<run>.npy        5 runs each (pca and pca_grid-04 hold the same values)
+neighbors/<run>.connectivities.npz, <run>.distances.npz
 plots/<run>.celltype.png, compare.celltype.png
 ```
 

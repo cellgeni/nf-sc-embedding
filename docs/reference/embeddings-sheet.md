@@ -57,6 +57,7 @@ the number of cells.
 - **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points.
 - **No `index/runs.csv`** is written, and `index/datasets.csv` lists no samples.
-- **`embeddings/embeddings.csv`** has no step, device or runtime: the pipeline did not compute the embeddings.
+- **`embeddings/embeddings.csv`** gives each row's route (default `external`) and its run name as task, with no
+  parameters, device or runtime: the pipeline did not compute the embeddings.
 
 [Outputs](outputs.md#starting-from-embeddings) has the rest.

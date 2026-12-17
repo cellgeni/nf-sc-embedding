@@ -47,11 +47,12 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 
 | Parameter | Default | |
 |---|---|---|
-| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, `umap` and `scib` on the GPU, `preprocess` and `pca` on the CPU. |
+| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, `neighbors`, `umap` and `scib` on the GPU, `preprocess` and `pca` on the CPU. |
 | `--preprocess_engine` | `--engine` | **Per run.** RNA normalisation and highly variable genes. |
 | `--pca_engine` | `--engine` | **Per run.** PCA. |
 | `--lsi_engine` | `--engine` | **Per run.** LSI. |
 | `--spectral_engine` | `--engine` | **Per run.** The ATAC spectral embedding. |
+| `--neighbors_engine` | `--engine` | kNN graphs. |
 | `--umap_engine` | `--engine` | UMAPs. |
 | `--scib_engine` | `--engine` | scib-metrics. |
 
@@ -87,14 +88,22 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 [Feature selection](../embedding/atac/factorization/index.md), [LSI](../embedding/atac/factorization/lsi.md) and
 [Spectral (atac)](../embedding/atac/factorization/spectral.md) explain them.
 
-## Figures
+## kNN graph
+
+Every embedding task gets an exact kNN graph, with or without `--umap`: the UMAPs are drawn from it, and it is
+published for clustering ([Outputs](outputs.md#knn-graphs)).
+
+| Parameter | Default | |
+|---|---|---|
+| `--neighbors_n_neighbors` | `15` | Neighbours of each cell, counting the cell itself (at least 2). Distances are Euclidean. |
+
+## UMAPs and figures
 
 | Parameter | Default | |
 |---|---|---|
 | `--umap` | `true` | Compute a UMAP of every run and draw its figures. `--umap false` writes no UMAP, figure or `umap/` folder. |
 | `--plot_color_by` | | Comma-separated obs columns and genes to colour cells by. Replaces the default colours: the batch column (for a dataset with two or more batches) and `--label_key`. |
 | `--plot_dpi` | `150` | Resolution of the PNG figures (at least 50). |
-| `--umap_n_neighbors` | `15` | Neighbours of the kNN graph behind each UMAP (at least 2). |
 | `--umap_min_dist` | `0.5` | UMAP's `min_dist`. |
 
 ## scib-metrics

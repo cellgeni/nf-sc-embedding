@@ -42,11 +42,13 @@ so a CPU run and a GPU run never share a task.
 
 ## After every run
 
-These run on every distinct embedding task, not per route, and are shared by the runs that end in the same task:
+These run on every distinct embedding task, not per route, and are shared by the runs that end in the same task.
+The kNN graph is computed whatever the flags; the UMAP is drawn from it.
 
 | Step | Reads | CPU | GPU | `auto` |
 |---|---|---|---|---|
-| `umap` (`--umap`) | `umap_n_neighbors`, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
+| `neighbors` | `neighbors_n_neighbors`, `neighbors_engine` | scanpy, with scikit-learn's exact search | rapids-singlecell, exact (`brute`) | GPU |
+| `umap` (`--umap`) | the graph, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
 | `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes) | scanpy | none | CPU |
 | `scib` (`--scib`) | `scib_fraction`, `seed`, `label_key`, `batch_key`, `scib_engine` | scib-metrics (jax) | scib-metrics (jax) | GPU |
 
@@ -57,6 +59,7 @@ These run on every distinct embedding task, not per route, and are shared by the
 | dataset | `<name>.<modality>`; a part of a split dataset `<name>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-03` |
 | task | `<dataset>.<step>`, with `-NN` when the runs give that step several distinct parameter sets | `atlas.gex.preprocess-02` |
+| graph or UMAP task | its embedding task, then `.neighbors` or `.umap` | `atlas.gex.pca-02.neighbors` |
 
 A step's parameter set includes those of the steps before it. Its sets are numbered in the order the runs sheet
 first gives them, across every run, so a task keeps its number on every dataset. The log lists every run and its
