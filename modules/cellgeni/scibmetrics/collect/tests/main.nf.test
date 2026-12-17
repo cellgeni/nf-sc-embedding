@@ -9,12 +9,23 @@ nextflow_process {
 
     test("one table from two runs") {
         setup {
-            run("SCANPY_PREPROCESS") {
-                script "../../../scanpy/preprocess/main.nf"
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
                     input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
                     """
                 }
             }
@@ -22,8 +33,9 @@ nextflow_process {
                 script "../../../scanpy/pca/main.nf"
                 process {
                     """
-                    input[0] = SCANPY_PREPROCESS.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
                     }
                     """
                 }
@@ -68,12 +80,23 @@ nextflow_process {
 
     test("one scores file, named for two runs") {
         setup {
-            run("SCANPY_PREPROCESS") {
-                script "../../../scanpy/preprocess/main.nf"
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
                     input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
                     """
                 }
             }
@@ -81,8 +104,9 @@ nextflow_process {
                 script "../../../scanpy/pca/main.nf"
                 process {
                     """
-                    input[0] = SCANPY_PREPROCESS.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
                     }
                     """
                 }

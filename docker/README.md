@@ -5,8 +5,8 @@ Every module pins its image by tag; nothing uses `latest`. Images built from thi
 
 | Image | Built from | Used by |
 |---|---|---|
-| `community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90` | `scanpy/environment.yml` | CPU preprocess, PCA, LSI, UMAP, figures, inspect, assemble |
-| `community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81` | `snapatac2/environment.yml` | feature selection, CPU spectral |
+| `community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90` | `scanpy/environment.yml` | log1pnorm, HVG, TF-IDF, CPU PCA, CPU LSI, UMAP, figures, inspect, assemble |
+| `community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81` | `snapatac2/environment.yml` | accessible-peak selection, CPU spectral |
 | `community.wave.seqera.io/library/python_pip_scib-metrics_jaxcuda12_pruned:76f04a4c8c409e92` | `scib-metrics/environment.yml` | scib-metrics on CPU and GPU |
 | `quay.io/cellgeni/rapids-singlecell:0.18.1` | cellgeni/nf-metacells `docker/rapids-singlecell` | every GPU path except scib |
 | `quay.io/cellgeni/adata-cli:0.17.11` | cellgeni/adata-cli | convert, attach metadata, concat, split |

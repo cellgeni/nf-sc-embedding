@@ -29,7 +29,8 @@
                             "source": "S1.rna.pca.h5ad",
                             "source_key": "X_pca",
                             "steps": [
-                                "preprocess",
+                                "log1pnorm",
+                                "hvg",
                                 "pca"
                             ]
                         },
@@ -75,7 +76,7 @@
                 "umap/pca.npy"
             ]
         ],
-        "timestamp": "2026-12-17T19:53:43.375096467",
+        "timestamp": "2026-12-17T22:20:00.2484301",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
