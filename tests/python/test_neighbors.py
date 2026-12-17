@@ -1,5 +1,5 @@
-"""Tests of the kNN graph script: exact search on both engines. Run inside the scanpy image, and the GPU one (-k gpu)
-inside the rapids-singlecell image on a GPU node."""
+"""Tests of the kNN graph script (exact search on both engines) and of UMAP on a given graph. Run inside the scanpy
+image, and the GPU ones (-k gpu) inside the rapids-singlecell image on a GPU node."""
 
 import importlib.util
 from pathlib import Path
@@ -107,3 +107,42 @@ def test_gpu_graph_equals_cpu_graph(tmp_path, monkeypatch):
     assert differ <= 10
     difference = abs(cpu.obsp["connectivities"] - gpu.obsp["connectivities"])
     assert (difference > 1e-3).sum() <= 0.005 * cpu.obsp["connectivities"].nnz
+
+
+umap = load("modules/cellgeni/scanpy/umap/resources/usr/bin/scanpy_umap.py", "scanpy_umap")
+
+
+def test_umap_matches_the_graph_to_the_embedding_by_cell_name(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write_embedding("embedding.h5ad")
+    assert neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "g"]) == 0
+    graph = ad.read_h5ad("g.neighbors.h5ad")
+    shuffled = graph[np.random.default_rng(1).permutation(graph.n_obs)].copy()
+    shuffled.write_h5ad("shuffled.neighbors.h5ad")
+    for name in ("g", "shuffled"):
+        assert umap.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--neighbors", f"{name}.neighbors.h5ad",
+                          "--prefix", name]) == 0
+    first, second = ad.read_h5ad("g.umap.h5ad"), ad.read_h5ad("shuffled.umap.h5ad")
+    assert list(first.obs_names) == list(second.obs_names) == [f"cell{i}" for i in range(300)]
+    assert np.allclose(first.obsm["X_umap"], second.obsm["X_umap"], atol=1e-4)
+
+
+def test_umap_refuses_a_graph_of_other_cells(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write_embedding("embedding.h5ad")
+    write_embedding("other.h5ad", n=200)
+    assert neighbors.main(["--embedding", "other.h5ad", "--key", "X_pca", "--prefix", "other"]) == 0
+    with pytest.raises(SystemExit, match="other cells"):
+        umap.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--neighbors", "other.neighbors.h5ad",
+                   "--prefix", "u"])
+
+
+@pytest.mark.skipif(not GPU, reason="needs the rapids-singlecell image and a GPU")
+def test_gpu_umap_of_a_graph(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    write_embedding("embedding.h5ad", n=2000, dims=30)
+    assert neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "g", "--gpu"]) == 0
+    assert umap.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--neighbors", "g.neighbors.h5ad",
+                      "--prefix", "u", "--gpu"]) == 0
+    result = ad.read_h5ad("u.umap.h5ad").obsm["X_umap"]
+    assert result.shape == (2000, 2) and np.isfinite(result).all()

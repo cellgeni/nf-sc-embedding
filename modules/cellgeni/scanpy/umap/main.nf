@@ -1,10 +1,11 @@
 nextflow.enable.types = true
 
 /*
- * UMAP of an embedding (kNN graph on obsm[embedding_key], then UMAP) into a slim object: cell names and
- * obsm['X_umap']. Reads the embedding only. scanpy on CPU, rapids-singlecell when the task has an accelerator.
- * Options in scanpy_umap_args (per item) or ext.args (users): --n-neighbors (default 15), --metric (default
- * euclidean), --min-dist (default 0.5), --seed (default 0).
+ * UMAP of an embedding (obsm[embedding_key]) on its kNN graph (`neighbors`: a slim object with obsp connectivities
+ * and distances and uns['neighbors'], as SCANPY_NEIGHBORS writes it, matched by cell name) into a slim object: cell
+ * names and obsm['X_umap']. Reads the embedding and the graph only. scanpy on CPU, rapids-singlecell when the task
+ * has an accelerator. Options in scanpy_umap_args (per item) or ext.args (users): --min-dist (default 0.5), --seed
+ * (default 4).
  */
 process SCANPY_UMAP {
     tag id
@@ -20,11 +21,12 @@ process SCANPY_UMAP {
     ]
 
     input:
-    record(id: String, meta: Record?, embedding: Path, embedding_key: String?, scanpy_umap_args: String?,
-           output_prefix: String?)
+    record(id: String, meta: Record?, embedding: Path, embedding_key: String?, neighbors: Path,
+           scanpy_umap_args: String?, output_prefix: String?)
 
     stage:
     stageAs embedding, 'input/*'
+    stageAs neighbors, 'graph/*'
 
     output:
     record(id: id, meta: meta, umap: file("${task.ext.prefix}.umap.h5ad"), summary: file("${task.ext.prefix}.umap.json"))
@@ -41,7 +43,7 @@ process SCANPY_UMAP {
     export OMP_NUM_THREADS=${task.cpus} OPENBLAS_NUM_THREADS=${task.cpus} NUMBA_NUM_THREADS=${task.cpus}
     cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
     export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
-    scanpy_umap.py --embedding ${embedding} --prefix ${task.ext.prefix} \\
+    scanpy_umap.py --embedding ${embedding} --neighbors ${neighbors} --prefix ${task.ext.prefix} \\
         ${embedding_key ? "--key ${embedding_key}" : ''} ${task.accelerator ? '--gpu' : ''} ${task.ext.args}
     """
 

@@ -28,14 +28,26 @@ nextflow_process {
                     """
                 }
             }
+            run("SCANPY_NEIGHBORS") {
+                script "../../neighbors/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.map { p ->
+                        record(id: p.id, meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                               scanpy_neighbors_args: '--n-neighbors 10', output_prefix: null)
+                    }
+                    """
+                }
+            }
         }
         when {
             process {
                 """
-                input[0] = SCANPY_PCA.out.map { p ->
-                    record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
-                           scanpy_umap_args: '--n-neighbors 10', output_prefix: null)
-                }
+                input[0] = SCANPY_PCA.out.join(SCANPY_NEIGHBORS.out.map { n -> record(id: n.id, neighbors: n.neighbors) }, by: 'id')
+                    .map { p ->
+                        record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                               neighbors: p.neighbors, scanpy_umap_args: '--min-dist 0.3', output_prefix: null)
+                    }
                 """
             }
         }
@@ -56,7 +68,8 @@ nextflow_process {
             process {
                 """
                 input[0] = record(id: 'S1.rna.umap', meta: null, embedding: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                  embedding_key: null, scanpy_umap_args: null, output_prefix: null)
+                                  embedding_key: null, neighbors: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
+                                  scanpy_umap_args: null, output_prefix: null)
                 """
             }
         }

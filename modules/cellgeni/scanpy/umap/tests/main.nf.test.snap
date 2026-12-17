@@ -7,14 +7,13 @@
                 "n_obs": 400,
                 "params": {
                     "n_neighbors": 10,
-                    "metric": "euclidean",
-                    "min_dist": 0.5,
-                    "seed": 0
+                    "min_dist": 0.3,
+                    "seed": 4
                 },
                 "device": "cpu"
             }
         ],
-        "timestamp": "2026-12-08T19:09:09.443612244",
+        "timestamp": "2026-12-17T19:44:51.462935016",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
