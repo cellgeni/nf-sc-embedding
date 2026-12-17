@@ -265,9 +265,9 @@ workflow {
                embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
                adata: "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
     }
-    // runs: runs.csv, one row per run name (10) with every resolved parameter (runsTable, below)
-    runs = channel.of(runsTable(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
-        .collectFile(name: 'runs.csv')
+    // runs: Map, 10, e.g. pca_grid-01, the rows of index/runs.csv: one per run name, with every resolved parameter
+    // (runRows, below); the baselines are left out
+    runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
     // The subworkflows' channels as they are: plots (9), scores (7), scib (the score tables, 2), master (9) and
     // assembled (9 with --assemble)
     plots = vis.plots
@@ -304,9 +304,12 @@ output {
             header true
         }
     }
-    // index/runs.csv
-    runs: Channel<Path> {
-        path 'index'
+    // index/runs.csv only
+    runs: Channel<Map<String, String>> {
+        index {
+            path 'index/runs.csv'
+            header true
+        }
     }
     // every figure of a dataset, in its folder's plots/: gex/atlas/plots/pca_grid-01.celltype.png,
     // gex/atlas/plots/compare.celltype.png, ...
@@ -461,21 +464,20 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
 
 // RUNS
 
-// The runs as a table (runs.csv): one row per run name, its route, the datasets it is limited to and every parameter
+// The rows of runs.csv: one per run name, with its route, the datasets it is limited to and every parameter, each
+// row with the same keys in the same order (the index file's columns)
 //
-//   [RunSpec, ...] -> CSV text, parameters in alphabetical order
+//   [RunSpec, ...] -> [[run:, route:, datasets:, steps:, <every parameter, in alphabetical order>], ...]
 //
-//   e.g. run,route,datasets,steps,...,lsi_n_comps,...,pca_n_comps,...
-//        pca-01,gex:pca,,preprocess>pca,...,,...,30,...         a parameter the route does not read is empty
-//        lsi_wide,atac:lsi,atlas,lsi,...,100,...,,...
-def runsTable(specs: List<RunSpec>) -> String {
+//   e.g. [run: pca-01, route: gex:pca, datasets: '', steps: 'preprocess>pca', ..., lsi_n_comps: '', ...,
+//         pca_n_comps: '30', ...]                         a parameter the route does not read is empty
+//        [run: lsi_wide, route: atac:lsi, datasets: 'atlas', steps: 'selectfeatures>lsi', ..., lsi_n_comps: '100', ...]
+def runRows(specs: List<RunSpec>) -> List<Map<String, String>> {
     def keys = specs.collectMany { s -> s.params.keySet() }.toUnique().toSorted().toList()
-    def header = (['run', 'route', 'datasets', 'steps'] + keys).join(',')
-    def lines = specs.collect { s ->
-        def fixed = [s.run, s.route, s.datasets.join(';'), s.steps.join('>')]
-        (fixed + keys.collect { k -> s.params[k] ?: '' }.toList()).join(',')
+    return specs.collect { s ->
+        def fixed = [run: s.run, route: s.route, datasets: s.datasets.join(';'), steps: s.steps.join('>')]
+        fixed + keys.inject([:]) { acc, k -> acc + [(k): s.params[k] ?: ''] }
     }.toList()
-    return ([header] + lines).join('\n') + '\n'
 }
 
 // The runs as the log shows them at the start, the baselines (scib's references) last
