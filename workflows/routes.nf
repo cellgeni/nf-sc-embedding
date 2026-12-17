@@ -96,6 +96,20 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
     return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
 }
 
+// The baselines alone, for a launch that starts from existing embeddings (--embeddings, no runs sheet): with --scib,
+// one per modality, with the pipeline's parameters, as runSpecs makes them; main.nf gives each to the datasets scib
+// scores of its modality. No run shares their tasks, so they are named after their steps.
+//   --scib       -> RunSpec pca_baseline  gex:pca   tasks [preprocess: preprocess, pca: pca]
+//                   RunSpec lsi_baseline  atac:lsi  tasks [selectfeatures: selectfeatures, lsi: lsi]
+//   no --scib    -> []
+def baselineSpecs(scib: Boolean, engine: String, defaults: Map) -> List<RunSpec> {
+    if (!scib) {
+        return []
+    }
+    def points = baselineRuns().keySet().collectMany { m -> gridPoints(baselineEntry(m), defaults) }.toList()
+    return nameTasks(points.collect { p -> withEngines(p, engine) }.toList())
+}
+
 // The unintegrated baseline of each modality, which --scib adds: scib-metrics' PCR comparison scores every run of a
 // dataset against it. Its parameters are the pipeline's, so a plain run of the same route shares its tasks.
 def baselineRuns() -> Map<String, String> {

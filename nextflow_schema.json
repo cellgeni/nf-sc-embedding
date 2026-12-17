@@ -9,7 +9,6 @@
       "title": "Input/output options",
       "type": "object",
       "fa_icon": "fas fa-terminal",
-      "required": ["input"],
       "properties": {
         "input": {
           "type": "string",
@@ -17,8 +16,18 @@
           "schema": "assets/schema_input.json",
           "exists": true,
           "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
-          "description": "Samplesheet: id, dataset, gex, atac, metadata, split_by.",
+          "description": "Samplesheet: id, dataset, gex, atac, metadata, split_by. Needs --runs; or give --embeddings instead.",
           "help_text": "Rows with the same `dataset` are pooled into one dataset; a row without one is a dataset of its own. gex and atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder; every row needs at least one. metadata is a CSV of cell annotations with a barcode column. A sample listed in several datasets is ingested once. split_by cuts a one-row dataset into one dataset per value of an obs column.",
+          "fa_icon": "fas fa-file-csv"
+        },
+        "embeddings": {
+          "type": "string",
+          "format": "file-path",
+          "schema": "assets/schema_embeddings.json",
+          "exists": true,
+          "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
+          "description": "Start from existing embeddings instead of --input and --runs: dataset, modality, run, key, embeddings, adata, and optionally route and dir.",
+          "help_text": "Each row is obsm[key] of the file `embeddings` (an .h5ad or .zarr, e.g. a slim object of embeddings), an embedding named `run` of the dataset <name>.<modality> whose counts object is `adata`. Embeddings hold the dataset's cells, matched by name. A previous run's index/embeddings.csv works as it is. UMAPs, figures, scib scores (with --scib, against a baseline computed from the counts objects) and the slim objects are made as in a full run; the counts objects are not copied.",
           "fa_icon": "fas fa-file-csv"
         },
         "outdir": {
@@ -86,14 +95,13 @@
       "title": "Runs",
       "type": "object",
       "fa_icon": "fas fa-route",
-      "required": ["runs"],
       "properties": {
         "runs": {
           "type": "string",
           "format": "file-path",
           "exists": true,
           "pattern": "^\\S+\\.(ya?ml|json)$",
-          "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids.",
+          "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids. Needed with --input.",
           "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See assets/schema_runs.json and docs/usage.md."
         }
       }

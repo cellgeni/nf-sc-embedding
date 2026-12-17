@@ -31,9 +31,9 @@ workflow ASSEMBLE {
     // STEP 1: gather per dataset
     // per_dataset: record(dataset, dir, adata, files, names, keys, summaries), 9, e.g. atlas.gex with 10 files. Each
     // run gives its embedding, named after the run, and its UMAP, named X_umap_<run>, each with the obsm key it has in
-    // its file (X_pca, X_umap) and its step summary, so
-    // groupBy emits a dataset as soon as it has n_runs parts, or twice that with UMAPs. The parts are sorted by name
-    // (capitals first: the UMAPs).
+    // its file (X_pca, X_umap) and its step summary, so groupBy emits a dataset as soon as it has n_runs parts, or
+    // twice that with UMAPs. The parts are sorted by name (capitals first: the UMAPs). An embedding from the
+    // embeddings sheet has no step summary, so its dataset's parts pass none (summaries null).
     per_dataset = embeddings
         .map { e -> record(dataset: e.dataset, dir: e.dir, adata: e.adata, n_runs: e.n_runs, file: e.embedding,
                            key: e.key, summary: e.summary, name: e.run) }
@@ -45,7 +45,8 @@ workflow ASSEMBLE {
             def sorted = group[1].toSorted { p -> p.name }
             record(dataset: "${group[0]}", dir: sorted[0].dir, adata: sorted[0].adata,
                    files: sorted.collect { p -> p.file }.toList(), names: sorted.collect { p -> p.name }.toList(),
-                   keys: sorted.collect { p -> p.key }.toList(), summaries: sorted.collect { p -> p.summary }.toList())
+                   keys: sorted.collect { p -> p.key }.toList(),
+                   summaries: sorted.every { p -> p.summary != null } ? sorted.collect { p -> p.summary }.toList() : null)
         }
 
     // STEP 2: ANNDATA_ASSEMBLE_EMBEDDINGS, once per dataset

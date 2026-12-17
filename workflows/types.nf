@@ -18,6 +18,37 @@ record Row {
     split_by: String?
 }
 
+// One row of the embeddings sheet (--embeddings, assets/schema_embeddings.json), as given: obsm[key] of the file
+// `embeddings` (an .h5ad or .zarr) is an embedding named `run` of the dataset <name>.<modality>, whose counts object
+// is `adata`. route says how it was made (empty: external) and dir is the dataset's folder (empty: from its name).
+// A previous run's index/embeddings.csv is such a sheet: its other columns are ignored.
+record EmbeddingInput {
+    dataset: String
+    modality: String
+    run: String
+    key: String
+    embeddings: Path
+    adata: Path
+    route: String?
+    dir: String?
+}
+
+// An embedding of the embeddings sheet, resolved (importedOf in main.nf): its id <dataset>.<run>, its dataset's name
+// (without .<modality>), route and folder, and n_runs, the number of rows of its dataset
+record Imported {
+    id: String
+    dataset: String
+    name: String
+    modality: String
+    run: String
+    route: String
+    dir: String
+    key: String
+    embeddings: Path
+    adata: Path
+    n_runs: Integer
+}
+
 // One run of the runs sheet, before it meets a dataset: a route with one set of resolved parameters (every
 // parameter its steps read, as strings, engines resolved to cpu or gpu). `datasets` holds the sheet's glob patterns
 // (empty: every dataset of the modality); `tasks` maps each step to its task name, shared by every run that resolves
@@ -94,7 +125,8 @@ record Run {
 
 // The embedding a run produced, with its run's dataset fields. key is the obsm key inside the slim object
 // (X_<step>), task the id of the task that computed it (<dataset>.<task name>, shared by runs that resolve to the
-// same parameters).
+// same parameters), summary its step summary. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is
+// obsm['X_<run>'] of its dataset's slim object of imported embeddings, its task is its own id, and it has no summary.
 record Embedding {
     id: String
     run: String
@@ -105,7 +137,7 @@ record Embedding {
     task: String
     key: String
     embedding: Path
-    summary: Path
+    summary: Path?
     adata: Path
     nnz: Long
     n_batches: Integer
@@ -180,8 +212,10 @@ record Assembled {
     assembled: Path
 }
 
-// One row of datasets.csv: a dataset, its samples (;-separated), its folder and its published counts object and
-// summary
+// One row of datasets.csv: a dataset, its samples (;-separated), its folder and its counts object and summary. copy
+// is the counts object to publish into the folder (the same file as adata, so the index names the copy), or null for
+// a launch from the embeddings sheet, whose counts objects stay where the sheet points (the index names them there).
+// The index leaves copy out.
 record DatasetRow {
     id: String
     name: String
@@ -192,6 +226,7 @@ record DatasetRow {
     n_batches: Integer
     adata: Path
     summary: Path
+    copy: Path?
 }
 
 // One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its

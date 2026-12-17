@@ -17,6 +17,10 @@ nextflow.enable.types = true
  *   STEP 6   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects; copies of the counts objects
  *            with --assemble)
  *
+ * A launch can instead start from existing embeddings (--embeddings, the format of index/embeddings.csv, in place of
+ * --input and --runs): FROM_EMBEDDINGS gives its datasets (STEP 3) and embeddings (STEP 5), and STEP 4 and 5 compute
+ * only the scib baselines (with --scib), from the counts objects; STEP 6 is the same.
+ *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
  * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 36 runs (32 gex, 4 atac) and 2 scib baselines -> 36
  * embeddings -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 slim objects of embeddings.
@@ -37,15 +41,18 @@ include { EMBED_ATAC } from './subworkflows/local/embed_atac'
 include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
-include { baselineRuns; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
-include { Assembled; DatasetRow; EmbeddingRow; Master; Member; Plots } from './workflows/types'
+include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
+include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
+include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Plots } from './workflows/types'
 include { Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
 // and the Sanger GPU settings) are declared in nextflow.config.
 params {
-    // Input: the samplesheet, read with assets/schema_input.json
-    input: Channel<Row>
+    // Input: the samplesheet, read with assets/schema_input.json (with the runs sheet); or the embeddings sheet, read
+    // with assets/schema_embeddings.json, to start from existing embeddings
+    input: Channel<Row>?
+    embeddings: Channel<EmbeddingInput>?
     barcode_column: String = 'obs_names'
     barcode_delimiter: String?
     original_names_key: String = 'original_obs_names'
@@ -55,8 +62,8 @@ params {
     batch_key: String = 'sample'
     label_key: String = 'celltype'
 
-    // Runs
-    runs: Path
+    // Runs (with --input)
+    runs: Path?
 
     // Compute engine
     engine: String = 'auto'
@@ -122,10 +129,18 @@ workflow {
         validateParameters()
         log.info(paramsSummaryLog())
     }
+    // One input: the samplesheet and the runs sheet, or the embeddings sheet
+    if (params.embeddings != null && (params.input != null || params.runs != null)) {
+        error('--embeddings starts from existing embeddings, so it takes neither --input nor --runs')
+    }
+    if (params.embeddings == null && (params.input == null || params.runs == null)) {
+        error('Give --input and --runs to compute embeddings, or --embeddings to start from existing ones')
+    }
 
     // The runs (workflows/routes.nf): 10 RunSpecs, one per run name, e.g. RunSpec(run: 'pca_grid-01', route:
     // 'gex:pca', modality: 'gex', datasets: [], steps: ['preprocess', 'pca'], params: [hvg_n_top_genes: '2000', ...],
-    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']). baselines: [gex: 'pca_baseline', atac: 'lsi_baseline'].
+    // tasks: [preprocess: 'preprocess-02', pca: 'pca-02']); from the embeddings sheet, the baselines only (none
+    // without --scib). baselines: [gex: 'pca_baseline', atac: 'lsi_baseline'].
     // defaults: every step parameter's pipeline-wide value (stepParams in workflows/routes.nf lists which step reads
     // which), the value a run takes when its runs-sheet entry leaves the parameter out; unset ones are left out
     def defaults = [
@@ -153,7 +168,9 @@ workflow {
         spectral_engine: params.spectral_engine,
         seed: params.seed,
     ]
-    def specs = runSpecs(params.runs, params.scib, params.engine, defaults)
+    def specs = params.runs != null
+        ? runSpecs(params.runs, params.scib, params.engine, defaults)
+        : baselineSpecs(params.scib, params.engine, defaults)
     def baselines = baselineRuns()
     log.info(specsSummary(specs, baselines))
 
@@ -190,14 +207,18 @@ workflow {
     // rows: List<Row>, once: the samplesheet's 7 rows, gathered in samplesheet order (toList: collect's Bag does not
     // keep the order, which a pooled dataset is concatenated in) and checked against each other and against the
     // runs. Every problem is reported, then the run stops. (The check is a map: an error raised in flatMap is
-    // reported only as an UndeclaredThrowableException.)
-    rows = params.input.toList().map { list ->
-        def problems = checkRows(list, specs)
-        if (problems) {
-            error(problems.join('\n'))
+    // reported only as an UndeclaredThrowableException.) None from the embeddings sheet: toList gives an empty list,
+    // which flatMap drops (it also makes the Value a channel again).
+    rows = (params.input != null ? params.input : channel.empty())
+        .toList()
+        .flatMap { list -> params.input != null ? [list] : [] }
+        .map { list ->
+            def problems = checkRows(list, specs)
+            if (problems) {
+                error(problems.join('\n'))
+            }
+            list
         }
-        list
-    }
     // members: Member, 11, e.g. atlas.gex's S1.gex: one per row and modality it names, with the row's place in the
     // samplesheet
     members = rows.flatMap { rs -> membersOf(rs) }
@@ -205,8 +226,25 @@ workflow {
     // STEP 2: INGEST. assays: Assay, 6, e.g. S1.gex
     assays = INGEST(members, name_args, attach_args)
 
-    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.gex
-    datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args)
+    // From the embeddings sheet instead (none from a samplesheet), its rows gathered and checked against each other
+    // in the same way: imported: Imported, one per row, e.g. atlas.gex.scvi
+    imported = (params.embeddings != null ? params.embeddings : channel.empty())
+        .toList()
+        .flatMap { list -> params.embeddings != null ? [list] : [] }
+        .map { list ->
+            def problems = checkEmbeddingRows(list)
+            if (problems) {
+                error(problems.join('\n'))
+            }
+            list
+        }
+        .flatMap { list -> importedOf(list) }
+    // given.datasets: Dataset, one per dataset of the sheet, e.g. atlas.gex; given.embeddings: Embedding, one per row,
+    // e.g. atlas.gex.scvi
+    given = FROM_EMBEDDINGS(imported, inspect_args)
+
+    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.gex (from the embeddings sheet, given.datasets)
+    datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args).mix(given.datasets)
 
     // STEP 4: runs
     // runs: Run, 38, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
@@ -231,8 +269,9 @@ workflow {
     // more then.
     computed = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
         .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
-    // embeddings: Embedding, 36, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets
-    embeddings = computed.filter { e -> e.run != baselines[e.modality] }
+    // embeddings: Embedding, 36, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
+    // the embeddings sheet, given.embeddings)
+    embeddings = computed.filter { e -> e.run != baselines[e.modality] }.mix(given.embeddings)
     // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
     references = computed.filter { e -> e.run == baselines[e.modality] }
 
@@ -255,24 +294,28 @@ workflow {
     with_arrays = embeddings.join(asm.arrays, by: 'id')
 
     publish:
-    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv
+    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv: each counts
+    // object is copied into its folder, unless it comes from the embeddings sheet
     datasets = datasets.map { d ->
         record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
-               n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary)
+               n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary,
+               copy: params.embeddings != null ? null : d.adata)
     }
     // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
     // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy files (published with this row, so the index names
-    // their copies) and where the counts object is ('.../atlas.gex.h5ad')
+    // their copies) and where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points)
     embeddings = with_arrays.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
                key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
                embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
                embedding_npy: e.embedding_npy, umap_npy: e.umap_npy,
-               adata: "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
+               adata: params.embeddings != null
+                   ? "${e.adata}"
+                   : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
     }
     // runs: Map, 10, e.g. pca_grid-01, the rows of index/runs.csv: one per run name, with every resolved parameter
-    // (runRows, below); the baselines are left out
+    // (runRows, below); the baselines are left out (none from the embeddings sheet)
     runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
     // The subworkflows' channels as they are: plots (9), scores (7), scib (the score tables, 2), master (9) and
     // assembled (9 with --assemble)
@@ -301,15 +344,16 @@ workflow {
 // gex/pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run pca_grid-01.
 output {
     // index/datasets.csv, and each dataset's counts object and summary in its folder: gex/atlas/atlas.gex.h5ad,
-    // gex/atlas/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr)
+    // gex/atlas/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr). From the
+    // embeddings sheet, the counts objects are not copied (copy is null: a null path is not published).
     datasets: Channel<DatasetRow> {
         path { d ->
-            d.adata >> "${d.dir}/${d.id}.${d.adata.extension}"
+            d.copy >> "${d.dir}/${d.id}.${d.adata.extension}"
             d.summary >> "${d.dir}/${d.id}.inspect.json"
         }
         index {
             path 'index/datasets.csv'
-            header true
+            header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'adata', 'summary'])
         }
     }
     // index/embeddings.csv, and each run's embedding and UMAP as numpy files, gex/atlas/embeddings/pca_grid-01.npy
@@ -324,8 +368,9 @@ output {
             header true
         }
     }
-    // index/runs.csv only
+    // index/runs.csv only (none from the embeddings sheet)
     runs: Channel<Map<String, String>> {
+        enabled params.runs != null
         index {
             path 'index/runs.csv'
             header true
@@ -481,6 +526,82 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
     return pattern.endsWith('*') && matchesAny(name, [pattern])
 }
 
+// EMBEDDINGS SHEET
+
+// The embeddings of the embeddings sheet's rows (--embeddings), resolved: each with its id <dataset>.<run>, its
+// dataset's name (the dataset less its .<modality>), its route (external when the row gives none), its dataset's
+// folder, the number of rows of its dataset, and absolute paths (a sheet's relative paths are relative to the launch
+// folder, and the index files name the counts objects). The folder is the row's dir, or else the dataset's name with each '.'
+// a level (a split part's sko_split.D1 goes to sko_split/D1), under gex/ or atac/ when the sheet has both
+// modalities. (The rows come as a list: a row read from a sheet without the optional columns is not a complete
+// EmbeddingInput, so it cannot be passed as one.)
+//
+//   [EmbeddingInput(dataset: 'atlas.gex', modality: 'gex', run: 'scvi', key: 'X_scvi', embeddings: scvi.h5ad,
+//                   adata: atlas.h5ad, route: null, dir: null), ...]                 two rows of atlas.gex, gex only
+//     -> [Imported(id: 'atlas.gex.scvi', dataset: 'atlas.gex', name: 'atlas', modality: 'gex', run: 'scvi',
+//                  route: 'external', dir: 'atlas', key: 'X_scvi', embeddings: scvi.h5ad, adata: atlas.h5ad,
+//                  n_runs: 2), ...]
+//   a row of index/embeddings.csv (route 'gex:pca', dir 'gex/samples/S1')  -> route 'gex:pca', dir 'gex/samples/S1'
+def importedOf(rows: List<EmbeddingInput>) -> List<Imported> {
+    def both = rows.collect { r -> r.modality }.toUnique().size() > 1
+    return rows.collect { r ->
+        def name = r.dataset.substring(0, r.dataset.length() - r.modality.length() - 1)
+        def folder = name.replace('.', '/')
+        record(id: "${r.dataset}.${r.run}", dataset: r.dataset, name: name, modality: r.modality, run: r.run,
+               route: r.route ?: 'external', dir: r.dir ?: (both ? "${r.modality}/${folder}" : folder), key: r.key,
+               embeddings: file(r.embeddings.toUriString()), adata: file(r.adata.toUriString()),
+               n_runs: rows.findAll { o -> o.dataset == r.dataset }.size())
+    }.toList()
+}
+
+// The problems of the embeddings sheet that need several rows to see, as messages (the schema checks each value)
+//   - a dataset is <name>.<modality>, with its rows' modality
+//   - each dataset has one counts object and one folder, and no other dataset has that folder
+//   - a dataset's embeddings have different run names, none of them scib's baselines
+//   - no dataset's folder is index, where the index files go
+//
+//   dataset 'atlas.atac' on a gex row         -> ['Dataset atlas.atac: its name must end with .gex, its rows' modality']
+//   atlas.gex's rows name a.h5ad and b.h5ad   -> ['Dataset atlas.gex has several counts objects (adata): a.h5ad, b.h5ad']
+//   rows of a.gex and b.gex with dir 'x'      -> ['Datasets a.gex, b.gex have the same folder (dir): x']
+//   two rows of atlas.gex named scvi          -> ['Dataset atlas.gex has several embeddings named scvi: give each its own
+//                                                 run name']
+//   a row of atlas.gex named pca_baseline     -> ["Dataset atlas.gex: run name pca_baseline is reserved for scib's
+//                                                 baseline"]
+//   rows that agree                           -> []
+def checkEmbeddingRows(rows: List<EmbeddingInput>) -> List<String> {
+    def modalities = rows.findAll { r -> !r.dataset.endsWith(".${r.modality}") }
+        .collect { r -> "Dataset ${r.dataset}: its name must end with .${r.modality}, its rows' modality" }
+        .toUnique().toList()
+    def groups = rows.groupBy { r -> r.dataset }.entrySet()
+    def adatas = groups.findAll { e -> e.value.collect { r -> "${r.adata}" }.toUnique().size() > 1 }
+        .collect { e ->
+            "Dataset ${e.key} has several counts objects (adata): " +
+                e.value.collect { r -> "${r.adata}" }.toUnique().join(', ')
+        }.toList()
+    def dirs = groups.findAll { e -> e.value.collect { r -> r.dir ?: '' }.toUnique().size() > 1 }
+        .collect { e ->
+            "Dataset ${e.key} has several folders (dir): " +
+                e.value.collect { r -> r.dir ? "'${r.dir}'" : '(none)' }.toUnique().join(', ')
+        }.toList()
+    // the folders, of the rows whose dataset is <name>.<modality>, as importedOf needs
+    def valid = importedOf(rows.findAll { r -> r.dataset.endsWith(".${r.modality}") }.toList())
+    def shared = valid.groupBy { i -> i.dir }.entrySet()
+        .findAll { e -> e.value.collect { i -> i.dataset }.toUnique().size() > 1 }
+        .collect { e -> "Datasets ${e.value.collect { i -> i.dataset }.toUnique().join(', ')} have the same folder (dir): ${e.key}" }
+        .toList()
+    def index = valid.findAll { i -> i.dir == 'index' || i.dir.startsWith('index/') }
+        .collect { i -> "Dataset ${i.dataset}: its folder ${i.dir} is where the index files go: give it another dir" }
+        .toUnique().toList()
+    def repeated = groups.collectMany { e ->
+        def runs = e.value.collect { r -> r.run }.toList()
+        runs.findAll { n -> runs.findAll { m -> m == n }.size() > 1 }.toUnique()
+            .collect { n -> "Dataset ${e.key} has several embeddings named ${n}: give each its own run name" }.toList()
+    }.toList()
+    def reserved = rows.findAll { r -> r.run in baselineRuns().values() }
+        .collect { r -> "Dataset ${r.dataset}: run name ${r.run} is reserved for scib's baseline" }.toUnique().toList()
+    return modalities + adatas + dirs + shared + index + repeated + reserved
+}
+
 // RUNS
 
 // The rows of runs.csv: one per run name, with its route, the datasets it is limited to and every parameter, each
@@ -523,7 +644,8 @@ def versionsYaml(lines: List<String>, pipeline: String, version: String, nextflo
     return (blocks + ["Workflow:\n  ${pipeline}: ${version}\n  Nextflow: ${nextflowVersion}"]).join('\n') + '\n'
 }
 
-// The runs as the log shows them at the start, the baselines (scib's references) last
+// The runs as the log shows them at the start, the baselines (scib's references) last; from the embeddings sheet,
+// there are no runs, only the baselines with --scib
 //
 //   [RunSpec, ...] -> log text, one line per run
 //
@@ -535,7 +657,7 @@ def versionsYaml(lines: List<String>, pipeline: String, version: String, nextflo
 def specsSummary(specs: List<RunSpec>, baselines: Map<String, String>) -> String {
     def runs = specs.findAll { s -> !(s.run in baselines.values()) }.toList()
     def refs = specs.findAll { s -> s.run in baselines.values() }.toList()
-    def text = "\n${runs.size()} run(s):\n" + runs.collect { s -> specLine(s) }.join('\n') + '\n'
+    def text = runs ? "\n${runs.size()} run(s):\n" + runs.collect { s -> specLine(s) }.join('\n') + '\n' : '\n'
     if (!refs) {
         return text
     }
@@ -573,5 +695,13 @@ def helpBefore() -> String {
     - route: atac:lsi
 
     Each entry runs a route on every dataset of its modality; a list value is a grid axis. See docs/usage.md.
+
+    == or start from existing embeddings: --embeddings sheet.csv, without --input and --runs ==
+    dataset,modality,run,key,embeddings,adata
+    atlas.gex,gex,scvi,X_scvi,/path/atlas_scvi.h5ad,/path/atlas.h5ad
+
+    Each row is obsm[key] of an .h5ad or .zarr, an embedding of the dataset <name>.<modality> whose counts object
+    is adata. A previous run's index/embeddings.csv works as it is. UMAPs, figures and scib scores follow as in a
+    full run.
     '''.stripIndent()
 }

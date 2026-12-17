@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cellgeni/nf-sc-embedding/main/assets/schema_embeddings.json",
+  "title": "cellgeni/nf-sc-embedding embeddings sheet",
+  "description": "One row per existing embedding (--embeddings). A previous run's index/embeddings.csv is such a sheet: its other columns are ignored.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "dataset": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.(gex|atac)$",
+        "errorMessage": "dataset must be <name>.<modality>, e.g. atlas.gex: names of letters, digits, '_' or '-', and a modality gex or atac"
+      },
+      "modality": {
+        "type": "string",
+        "enum": ["gex", "atac"],
+        "errorMessage": "modality must be gex or atac"
+      },
+      "run": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "errorMessage": "run must be letters, digits, '_' or '-'"
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^\\S+$",
+        "errorMessage": "key must name the embedding's obsm entry in its file, without spaces"
+      },
+      "embeddings": {
+        "type": "string",
+        "format": "path",
+        "exists": true,
+        "pattern": "^\\S+\\.(h5ad|zarr)/?$",
+        "errorMessage": "embeddings must be an existing .h5ad file or .zarr store, without spaces"
+      },
+      "adata": {
+        "type": "string",
+        "format": "path",
+        "exists": true,
+        "pattern": "^\\S+\\.(h5ad|zarr)/?$",
+        "errorMessage": "adata must be the dataset's existing .h5ad file or .zarr store, without spaces"
+      },
+      "route": {
+        "type": "string",
+        "pattern": "^\\S+$",
+        "errorMessage": "route must have no spaces"
+      },
+      "dir": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$",
+        "errorMessage": "dir must be a folder under --outdir, such as gex/atlas: names of letters, digits, '_' or '-', joined by '/'"
+      }
+    },
+    "required": ["dataset", "modality", "run", "key", "embeddings", "adata"]
+  },
+  "uniqueEntries": ["dataset", "run"]
+}
