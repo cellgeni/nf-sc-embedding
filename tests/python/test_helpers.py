@@ -27,6 +27,8 @@ def load(module_path, name):
 
 
 lsi = load("modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py", "atac_lsi")
+log1pnorm = load("modules/cellgeni/scanpy/log1pnorm/resources/usr/bin/scanpy_log1pnorm.py", "scanpy_log1pnorm")
+hvg = load("modules/cellgeni/scanpy/hvg/resources/usr/bin/scanpy_hvg.py", "scanpy_hvg")
 label = load("modules/cellgeni/adata/concat/resources/usr/bin/adata_concat_label.py", "adata_concat_label")
 plots = load("modules/cellgeni/scanpy/plotembedding/resources/usr/bin/scanpy_plotembedding.py", "plotembedding")
 assemble = load("modules/cellgeni/anndata/assemble/resources/usr/bin/anndata_assemble.py", "assemble")
@@ -431,37 +433,88 @@ def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
     assert np.isfinite(evecs).all() and not evecs[isolated].any()
 
 
-@pytest.mark.parametrize("flavor", ["seurat", "cell_ranger", "seurat_v3"])
-def test_preprocess_leaves_out_genes_without_counts(tmp_path, flavor):
-    # cell_ranger's percentile bins failed ("Bin edges must be unique") with more than 10% of the genes at 0 (PBMC10K)
-    prep = load("modules/cellgeni/scanpy/preprocess/resources/usr/bin/scanpy_preprocess.py", "scanpy_preprocess")
+def rna_counts(tmp_path, n_empty=40):
+    """Counts of 200 cells x 300 genes, the first n_empty without counts, with a batch column, written to counts.h5ad."""
     rng = np.random.default_rng(6)
     counts = rng.poisson(rng.gamma(0.5, 2.0, size=300), size=(200, 300)).astype(np.float32)
-    counts[:, :40] = 0
-    data = ad.AnnData(X=sp.csr_matrix(counts))
+    counts[:, :n_empty] = 0
+    obs = pd.DataFrame({"batch": np.repeat(["a", "b"], 100)}, index=[f"c{i}" for i in range(200)])
+    data = ad.AnnData(X=sp.csr_matrix(counts), obs=obs, var=pd.DataFrame(index=[f"g{j}" for j in range(300)]))
     data.write_h5ad(tmp_path / "counts.h5ad")
-    args = ["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / flavor), "--flavor", flavor,
-            "--n-top-genes", "100"]
-    assert prep.main(args) == 0
-    selected = set(ad.read_h5ad(tmp_path / f"{flavor}.preprocess.h5ad").var_names)
-    assert len(selected) == 100 and not selected & set(data.var_names[:40])
-    assert json.loads((tmp_path / f"{flavor}.preprocess.json").read_text())["n_vars_in"] == 300
+    return data
 
 
-@pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
-def test_gpu_preprocess_selects_no_gene_without_counts(tmp_path):
-    prep = load("modules/cellgeni/scanpy/preprocess/resources/usr/bin/scanpy_preprocess.py", "scanpy_preprocess")
-    rng = np.random.default_rng(6)
-    counts = rng.poisson(rng.gamma(0.5, 2.0, size=300), size=(200, 300)).astype(np.float32)
-    counts[:, :40] = 0
-    data = ad.AnnData(X=sp.csr_matrix(counts))
-    data.write_h5ad(tmp_path / "counts.h5ad")
-    for device in ("cpu", "gpu"):
-        args = ["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / device), "--n-top-genes", "200"]
-        assert prep.main(args + (["--gpu"] if device == "gpu" else [])) == 0
-    cpu, gpu = (set(ad.read_h5ad(tmp_path / f"{device}.preprocess.h5ad").var_names) for device in ("cpu", "gpu"))
-    assert not gpu & set(data.var_names[:40]), "rapids-singlecell's cut-off lets genes without counts through"
-    assert len(gpu ^ cpu) <= 4, "the same genes, up to ties at the cut-off"
+def preprocess_reference(data, flavor, n_top_genes, batch_key=None):
+    """What SCANPY_PREPROCESS computed: genes without counts left out, normalize_total to 1e4, log1p, highly variable
+    genes (seurat_v3 on the counts), then the selected genes' log-normalised values."""
+    import scanpy as sc
+
+    counts = data.X
+    expressed = np.bincount(counts.indices[counts.data != 0], minlength=data.n_vars) > 0
+    adata = ad.AnnData(X=counts.copy(), obs=data.obs[[]].copy(), var=pd.DataFrame(index=data.var_names))
+    if batch_key:
+        adata.obs[batch_key] = pd.Categorical(data.obs[batch_key].astype(str).to_numpy())
+    adata = adata[:, expressed].copy()
+    adata.layers["counts"] = adata.X.copy()
+    sc.pp.normalize_total(adata, target_sum=1e4)
+    sc.pp.log1p(adata)
+    sc.pp.highly_variable_genes(adata, flavor=flavor, n_top_genes=n_top_genes, batch_key=batch_key,
+                                layer="counts" if flavor == "seurat_v3" else None)
+    return adata[:, adata.var["highly_variable"].to_numpy()].copy()
+
+
+@pytest.mark.parametrize("flavor, batch_key", [("seurat", None), ("cell_ranger", None), ("seurat_v3", None),
+                                               ("seurat", "batch"), ("seurat_v3", "batch")])
+def test_log1pnorm_then_hvg_is_the_old_preprocess(tmp_path, flavor, batch_key):
+    """Normalise, then select (select_on: normalized): the same genes and values as SCANPY_PREPROCESS gave."""
+    data = rna_counts(tmp_path)
+    assert log1pnorm.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "n"),
+                           "--target-sum", "10000"]) == 0
+    args = ["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "h"), "--normalized",
+            str(tmp_path / "n.log1pnorm.h5ad"), "--flavor", flavor, "--n-top-genes", "100"]
+    assert hvg.main(args + (["--batch-key", batch_key] if batch_key else [])) == 0
+    out = ad.read_h5ad(tmp_path / "h.hvg.h5ad")
+    ref = preprocess_reference(data, flavor, 100, batch_key)
+    assert list(out.var_names) == list(ref.var_names) and not set(out.var_names) & set(data.var_names[:40])
+    assert out.X.dtype == np.float32 and np.array_equal(out.X.toarray(), ref.X.toarray())
+    assert list(out.obs_names) == list(data.obs_names)
+
+
+def test_hvg_mask_then_log1pnorm_is_the_old_preprocess(tmp_path):
+    """Select on the counts, then normalise (select_on: counts): seurat_v3 gives the same genes and values."""
+    data = rna_counts(tmp_path)
+    assert hvg.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "h"), "--flavor",
+                     "seurat_v3", "--n-top-genes", "100"]) == 0
+    mask = ad.read_h5ad(tmp_path / "h.hvg.h5ad")
+    assert mask.n_obs == 0 and mask.n_vars == 300 and mask.var["selected"].sum() == 100
+    empty = np.asarray(data.X.sum(axis=0)).ravel() == 0  # the first 40, and a few the low rates leave empty
+    assert empty[:40].all() and (mask.var["variances"].isna().to_numpy() == empty).all(), \
+        "genes without counts get no statistics"
+    assert log1pnorm.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "n"),
+                           "--target-sum", "10000", "--selected", str(tmp_path / "h.hvg.h5ad")]) == 0
+    out = ad.read_h5ad(tmp_path / "n.log1pnorm.h5ad")
+    ref = preprocess_reference(data, "seurat_v3", 100)
+    assert list(out.var_names) == list(ref.var_names)
+    assert np.array_equal(out.X.toarray(), ref.X.toarray())
+    assert "variances" in out.var and "selected" not in out.var
+
+
+def test_hvg_aligns_the_normalised_object_by_name(tmp_path):
+    rna_counts(tmp_path)
+    log1pnorm.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "n")])
+    normalized = ad.read_h5ad(tmp_path / "n.log1pnorm.h5ad")
+    normalized[::-1, ::-1].copy().write_h5ad(tmp_path / "shuffled.h5ad")
+    for name, source in [("a", "n.log1pnorm.h5ad"), ("b", "shuffled.h5ad")]:
+        hvg.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / name), "--normalized",
+                  str(tmp_path / source), "--n-top-genes", "50"])
+    a, b = (ad.read_h5ad(tmp_path / f"{n}.hvg.h5ad") for n in "ab")
+    assert list(a.var_names) == list(b.var_names) and np.array_equal(a.X.toarray(), b.X.toarray())
+
+
+def test_hvg_on_counts_refuses_log_flavours(tmp_path):
+    rna_counts(tmp_path)
+    with pytest.raises(SystemExit, match="give --normalized"):
+        hvg.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "h"), "--flavor", "seurat"])
 
 
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")

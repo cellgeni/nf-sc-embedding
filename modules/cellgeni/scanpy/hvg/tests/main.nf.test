@@ -1,0 +1,91 @@
+nextflow_process {
+
+    name "Test Process SCANPY_HVG"
+    script "../main.nf"
+    process "SCANPY_HVG"
+
+    tag "modules"
+    tag "scanpy/hvg"
+
+    test("300 seurat genes of a normalised object") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                    record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                           scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.selected).name == 'S1.rna.hvg.h5ad' },
+                { assert snapshot(summary.subMap(['n_obs', 'n_vars', 'n_selected', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("a seurat_v3 mask within batches, counts from a layer") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                                  normalized: null, scanpy_hvg_args: '--counts-key layers/counts --flavor seurat_v3 --n-top-genes 300 --batch-key batch',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_selected == 300
+            assert summary.params.normalized == false
+        }
+    }
+
+    test("seurat without a normalised object is refused") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  normalized: null, scanpy_hvg_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains('give --normalized') } || process.stderr.any { line -> line.contains('give --normalized') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  normalized: null, scanpy_hvg_args: null, output_prefix: 'S1')
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].selected).name == 'S1.hvg.h5ad'
+        }
+    }
+}

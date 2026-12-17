@@ -1,0 +1,24 @@
+{
+    "300 seurat genes of a normalised object": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars": 1000,
+                "n_selected": 300,
+                "params": {
+                    "counts_key": "X",
+                    "flavor": "seurat",
+                    "n_top_genes": 300,
+                    "batch_key": null,
+                    "normalized": true
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-17T21:50:51.217020603",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

@@ -1,0 +1,22 @@
+{
+    "every gene, target sum 10000": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars_in": 1000,
+                "n_vars": 1000,
+                "params": {
+                    "counts_key": "X",
+                    "target_sum": 10000.0,
+                    "selected": false
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-17T21:52:01.655036338",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

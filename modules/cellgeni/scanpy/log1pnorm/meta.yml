@@ -1,0 +1,72 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scanpy/log1pnorm
+version: 0.1.0
+kind: Process
+description: >
+  Normalises each cell's total counts, then log1p-transforms them (scanpy's normalize_total and log1p), into a
+  normalised object (X log-normalised, the cell names and the genes, no counts). Cell totals are over every gene; with
+  a feature mask, only the selected genes are written. CPU only.
+keywords:
+  - scanpy
+  - normalisation
+  - log1p
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scanpy:
+      description: Single-cell analysis in Python.
+      homepage: https://scanpy.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: Optional metadata, passed through unchanged.
+    - name: adata
+      type: file
+      description: RNA object with whole-number counts.
+      pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Optional feature mask (var['selected'], e.g. from scanpy/hvg), matched by name. Only the selected genes are written; cell totals stay over every gene.
+      pattern: "*.h5ad"
+    - name: scanpy_log1pnorm_args
+      type: string
+      description: Optional per-item options (--counts-key, --target-sum); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: Optional metadata, passed through unchanged.
+    - name: normalized
+      type: file
+      description: The normalised object.
+      pattern: "*.log1pnorm.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.log1pnorm.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scanpy`.
+    - name: version
+      type: string
+      description: versions topic, the scanpy version.

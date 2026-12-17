@@ -1,0 +1,72 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scanpy/hvg
+version: 0.1.0
+kind: Process
+description: >
+  Selects highly variable genes with scanpy: into a feature mask (every gene with var['selected'] and the selection
+  statistics, no cells), or, given a normalised object, into the selected genes of that object. Genes without counts
+  are never selected. CPU only.
+keywords:
+  - scanpy
+  - highly variable genes
+  - feature selection
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scanpy:
+      description: Single-cell analysis in Python.
+      homepage: https://scanpy.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: Optional metadata, passed through unchanged.
+    - name: adata
+      type: file
+      description: RNA object with whole-number counts (and the --batch-key column).
+      pattern: "*.{h5ad,zarr}"
+    - name: normalized
+      type: file
+      description: Optional normalised object of every gene (scanpy/log1pnorm), aligned by cell and gene name. seurat and cell_ranger select on it and need it; with it, the output is its selected genes instead of a mask.
+      pattern: "*.h5ad"
+    - name: scanpy_hvg_args
+      type: string
+      description: Optional per-item options (--counts-key, --flavor, --n-top-genes, --batch-key); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: Optional metadata, passed through unchanged.
+    - name: selected
+      type: file
+      description: The feature mask, or the selected genes of `normalized`.
+      pattern: "*.hvg.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.hvg.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scanpy`.
+    - name: version
+      type: string
+      description: versions topic, the scanpy version.
