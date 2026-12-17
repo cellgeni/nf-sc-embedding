@@ -7,14 +7,25 @@ nextflow_process {
     tag "modules"
     tag "scanpy/pca"
 
-    test("30 components of a prepared object") {
+    test("30 components of 300 log-normalised seurat genes") {
         setup {
-            run("SCANPY_PREPROCESS") {
-                script "../../preprocess/main.nf"
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
                 process {
                     """
                     input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                                      selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
                     """
                 }
             }
@@ -22,8 +33,9 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PREPROCESS.out.map { p ->
-                    record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 30 --seed 0', output_prefix: null)
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: h.id, meta: null, adata: h.selected, selected: null, scanpy_pca_args: '--n-comps 30 --seed 0',
+                           output_prefix: null)
                 }
                 """
             }
@@ -39,13 +51,43 @@ nextflow_process {
         }
     }
 
+    test("the counts of a seurat_v3 mask's genes") {
+        setup {
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      normalized: null, scanpy_hvg_args: '--flavor seurat_v3 --n-top-genes 200', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: h.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), selected: h.selected,
+                           scanpy_pca_args: '--n-comps 10', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_vars == 200
+            assert summary.n_dims == 10
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {
             process {
                 """
                 input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                  scanpy_pca_args: null, output_prefix: null)
+                                  selected: null, scanpy_pca_args: null, output_prefix: null)
                 """
             }
         }

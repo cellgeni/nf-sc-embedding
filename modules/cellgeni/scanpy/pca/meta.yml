@@ -1,10 +1,10 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/pca
-version: 0.1.1
+version: 0.1.2
 kind: Process
 description: >
-  PCA of a prepared RNA object into a slim embedding (cell names, obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on
-  CPU, rapids-singlecell when the task has an accelerator.
+  PCA of an RNA matrix (normally the log-normalised highly variable genes) into a slim embedding (cell names,
+  obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on CPU, rapids-singlecell when the task has an accelerator.
 keywords:
   - scanpy
   - pca
@@ -38,11 +38,15 @@ input:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
-      description: Prepared object from scanpy/preprocess.
+      description: RNA object holding the matrix (normally scanpy/hvg's output).
+      pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Optional feature mask (var['selected'], e.g. from scanpy/hvg), matched by name; PCA of those genes only.
       pattern: "*.h5ad"
     - name: scanpy_pca_args
       type: string
-      description: Optional per-item options (--n-comps, --scale, --scale-max-value, --no-zero-center, --svd-solver, --seed); ext.args, set by users, replaces them.
+      description: Optional per-item options (--matrix-key, --n-comps, --scale, --scale-max-value, --no-zero-center, --svd-solver, --seed); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
