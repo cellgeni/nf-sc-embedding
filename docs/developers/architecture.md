@@ -1,8 +1,19 @@
-# nf-sc-embedding architecture
+---
+title: Architecture
+parent: Developers
+nav_order: 1
+---
+
+# Architecture
+{: .no_toc }
 
 Status: design approved on 2026-12-08; phases 0–2 implemented on `dev` (the routes nf-metacells had, datasets, runs
-with grids, engines, figures, scib-metrics). This page is the design that new code follows, and the roadmap at the
-end tracks progress.
+with grids, engines, figures, scib-metrics), then reworked by the 2026 pipeline review (records carried end to end,
+an includable `main.nf`, per-dataset folders, numpy files, starting from embeddings). This page is the design that
+new code follows, and the roadmap at the end tracks progress.
+
+1. TOC
+{:toc}
 
 ## Why this pipeline exists
 
@@ -216,7 +227,7 @@ main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset
   datasets it is in.
 - Subworkflows: `subworkflows/local/{ingest,datasets,from_embeddings,embed_gex,embed_atac,visualise,evaluate,assemble}`.
 - Joint multiome routes come later, as `embed_joint`.
-- [docs/flow.md](flow.md) follows the channels through each workflow on one example, with a glossary and one
+- [Data flow](flow.md) follows the channels through each workflow on one example, with a glossary and one
   sample traced from its samplesheet rows to its published files.
 
 ## Records
@@ -342,7 +353,6 @@ or gene can be used.
 - **Default:** the batch key (when the dataset has two or more batches) and `--label_key`. A given
   `--plot_color_by` replaces this list rather than adding to it. nf-cluster appended to a default `leiden`, which was
   then always plotted.
-- **Per run:** `plot_color_by` is a flat param, so a runs-sheet entry can set its own list.
 - **Missing keys:** a key a dataset lacks is skipped with a warning, so one list serves datasets with different
   columns.
 - **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
@@ -396,8 +406,8 @@ conf/base.config          labels process_single|low|medium|high|long|high_memory
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
 assets/schema_input.json, assets/schema_runs.json, assets/schema_embeddings.json, nextflow_schema.json (flat params)
 docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
-docs/{usage,output,architecture,flow}.md, CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
-tests/                    pipeline nf-tests, test-data generator, gpu/ smoke and parity scripts; .github/workflows/ci.yml
+docs/                     the documentation site (Jekyll, Just the Docs); CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
+tests/                    synthetic test data and its generator, Python tests of the module scripts; .github/workflows/ci.yml
 ```
 
 ## Containers
@@ -474,6 +484,8 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 - **Registry:** `cellgeni/anndata/concat` and `cellgeni/anndata/concatondisk`.
 
 ## Testing
+
+How to run the tests today: [Testing](testing.md). The design:
 
 - **Synthetic test data:** gex, atac, paired multiome, a multi-sample object (for `split_by`), and spatial
   coordinates over two slices.
