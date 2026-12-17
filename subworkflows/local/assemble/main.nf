@@ -36,7 +36,7 @@ workflow ASSEMBLE {
     // embeddings sheet has no step summary, so its dataset's parts pass none (summaries null).
     per_dataset = embeddings
         .map { e -> record(dataset: e.dataset, dir: e.dir, adata: e.adata, n_runs: e.n_runs, file: e.embedding,
-                           key: e.key, summary: e.summary, name: e.run) }
+                           key: e.key, summary: e.summaries ? e.summaries.last() : null, name: e.run) }
         .mix(umaps.map { u -> record(dataset: u.dataset, dir: u.dir, adata: u.adata, n_runs: u.n_runs, file: u.umap,
                                      key: 'X_umap', summary: u.summary, name: "X_umap_${u.run}") })
         .map { p -> tuple(p.dataset, p.n_runs * (with_umaps ? 2 : 1), p) }

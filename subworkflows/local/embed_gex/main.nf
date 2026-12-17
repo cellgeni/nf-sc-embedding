@@ -66,16 +66,19 @@ workflow EMBED_GEX {
     )
 
     emit:
-    // STEP 3. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files,
-    // joined by task id (many runs to one task: pca, pca_grid-04 and pca_baseline get atlas.gex.pca-01's)
+    // STEP 3. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files and
+    // summary, joined by task id (many runs to one task: pca, pca_grid-04 and pca_baseline get atlas.gex.pca-01's),
+    // then its preprocess task's summary, joined by that task's id (many to one)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route == 'gex:pca' }
-        .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, modality: r.modality,
-                           dir: r.dir, route: r.route, adata: r.adata, nnz: r.nnz, n_batches: r.n_batches,
-                           n_runs: r.n_runs) }
+        .map { r -> record(task: taskId(r, 'pca'), upstream: taskId(r, 'preprocess'), id: r.id, run: r.run,
+                           dataset: r.dataset, modality: r.modality, dir: r.dir, route: r.route, params: r.params,
+                           adata: r.adata, nnz: r.nnz, n_batches: r.n_batches, n_runs: r.n_runs) }
         .join(pca.map { p -> record(task: p.id, embedding: p.embedding, summary: p.summary) }, by: 'task')
+        .join(prepared.map { p -> record(upstream: p.id, upstream_summary: p.summary) }, by: 'upstream')
         .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, dir: e.dir, route: e.route,
-                           task: e.task, key: 'X_pca', embedding: e.embedding, summary: e.summary, adata: e.adata,
-                           nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
+                           task: e.task, key: 'X_pca', embedding: e.embedding,
+                           summaries: [e.upstream_summary, e.summary], params: e.params, adata: e.adata, nnz: e.nnz,
+                           n_batches: e.n_batches, n_runs: e.n_runs) }
 }
 
 // A run's task id for one step: its dataset's id, then the step's task name from the run's `tasks` map.

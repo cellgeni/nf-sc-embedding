@@ -125,8 +125,10 @@ record Run {
 
 // The embedding a run produced, with its run's dataset fields. key is the obsm key inside the slim object
 // (X_<step>), task the id of the task that computed it (<dataset>.<task name>, shared by runs that resolve to the
-// same parameters), summary its step summary. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is
-// obsm['X_<run>'] of its dataset's slim object of imported embeddings, its task is its own id, and it has no summary.
+// same parameters), summaries the step summaries of the run's tasks in route order (preprocess, then pca), params
+// the run's resolved parameters (its RunSpec's). An embedding from the embeddings sheet (FROM_EMBEDDINGS) is
+// obsm['X_<run>'] of its dataset's slim object of imported embeddings, its task is its own id, and it has no
+// summaries or parameters.
 record Embedding {
     id: String
     run: String
@@ -137,7 +139,8 @@ record Embedding {
     task: String
     key: String
     embedding: Path
-    summary: Path?
+    summaries: List<Path>
+    params: Map<String, String>
     adata: Path
     nnz: Long
     n_batches: Integer
