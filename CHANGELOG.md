@@ -65,8 +65,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   matrices, `neighbors/<run>.connectivities.npz` and `.distances.npz`, for clustering. Exact search because on
   PBMC10K scanpy's default, pynndescent, kept only 94% of the exact neighbours (cellgeni/rapids-comparison).
 - **Figures:** a UMAP of every run (`--umap`, on by default), drawn from its kNN graph, with figures coloured by obs
-  columns and genes (`--plot_color_by`, scanpy's `color`; a gene by id or symbol), per run and side by side (framed
-  panels, with the legend on the last one).
+  columns and genes (`--plot_color_by`, scanpy's `color`; a gene by id or symbol), side by side (framed panels, with
+  the legend on the last one) and per run, filed by colour: `plots/<colour>[.<page>].png` and
+  `plots/<colour>/<run>.png`.
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
   `--label_key` (default `celltype`), on a stratified subsample (`--scib_fraction`). Only the cells with a label are
   scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, PCR comparison),
@@ -153,5 +154,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - Removed parameters: `--preprocess_engine` (normalisation and selection run on the CPU), and
   `--spectral_distance_metric` and `--spectral_sample_size`: the spectral embedding has no Jaccard similarity and no
   Nyström sampling, which ignored feature weights.
+- Figures are filed by colour: the side-by-side figure is `plots/<colour>[.<page>].png` (was
+  `plots/compare.<colour>[.<page>].png`), and each run's is `plots/<colour>/<run>.png` (was
+  `plots/<run>.<colour>.png`), so a folder holds one colour however many runs there are (SCANPY_PLOTEMBEDDING 0.2.0).
 - The spectral embedding reads the TF-IDF by default, not the IDF-weighted counts inside snapATAC2, so its
   embeddings differ from earlier builds. LSI and PCA give the same embeddings as before on CPU.

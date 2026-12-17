@@ -2,8 +2,8 @@
 
     python3 collect_figures.py <outdir> <docs>
 
-For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type goes to
-<docs>/assets/pbmc10k/<modality>.<run>.png, and each dataset's side-by-side figure to
+For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (plots/celltype/<run>.png) goes to
+<docs>/assets/pbmc10k/<modality>.<run>.png, and each dataset's side-by-side figure (plots/celltype.png) to
 <docs>/assets/pbmc10k/<modality>.compare.png. The embedding step's numbers (route, step, components, parameters,
 device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run, which the method pages read as
 site.data.pbmc10k.<modality>.<run>.
@@ -34,7 +34,7 @@ def main(outdir: Path, docs: Path) -> None:
         if entry is None:
             raise SystemExit(f"run {row['run']} is not in {folder}/embeddings/embeddings.json")
         summary = entry["steps"][-1]  # the embedding step; the steps before it select and normalise
-        figure = folder / "plots" / f"{row['run']}.{COLOR}.png"
+        figure = folder / "plots" / COLOR / f"{row['run']}.png"
         target = assets / f"{row['modality']}.{row['run']}.png"
         shutil.copyfile(figure, target)
         numbers.setdefault(row["modality"], {})[row["run"]] = {
@@ -49,7 +49,7 @@ def main(outdir: Path, docs: Path) -> None:
             "versions": summary.get("versions", {}),
             "figure": f"assets/pbmc10k/{target.name}",
         }
-        compare = folder / "plots" / f"compare.{COLOR}.png"
+        compare = folder / "plots" / f"{COLOR}.png"
         if compare.exists():
             shutil.copyfile(compare, assets / f"{row['modality']}.compare.png")
 

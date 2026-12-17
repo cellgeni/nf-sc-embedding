@@ -111,7 +111,8 @@ results/
       processed/<task>.h5ad          each matrix an embedding read (normalised, selected), and a listing
       neighbors/<run>.*.npz          each run's kNN graph, for clustering
       umap/<run>.npy
-      plots/<run>.<colour>.png       one figure per run and colour, and compare.<colour>.png
+      plots/<colour>.png             every run side by side, per colour
+      plots/<colour>/<run>.png       one figure per run and colour
     samples/S1/, samples/S2/         the samples, under samples/ because a row names a dataset
   atac/
     ...

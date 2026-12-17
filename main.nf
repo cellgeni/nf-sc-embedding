@@ -396,8 +396,8 @@ output {
             header true
         }
     }
-    // every figure of a dataset, in its folder's plots/: gex/atlas/plots/pca_grid-01.celltype.png,
-    // gex/atlas/plots/compare.celltype.png, ...
+    // every figure of a dataset, in its folder's plots/: a comparison per colour, gex/atlas/plots/celltype.png, and a
+    // folder per colour with a figure per run, gex/atlas/plots/celltype/pca_grid-01.png, ...
     plots: Channel<Plots> {
         enabled params.umap
         path { p -> "${p.dir}/" }

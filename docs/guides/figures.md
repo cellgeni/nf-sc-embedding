@@ -20,9 +20,9 @@ computed either way (`neighbors/`).
   (`--neighbors_n_neighbors`, default 15, exact search, Euclidean; [Outputs](../reference/outputs.md#knn-graphs)),
   with `--umap_min_dist` (default 0.5), seeded by `--seed`. Runs that share their last task share its graph and
   UMAP.
-- **Per dataset, one PNG per run and colour:** `plots/<run>.<colour>.png`.
-- **With two or more runs, one comparison per colour:** `plots/compare.<colour>.png`, a panel per run, 3 panels per
-  row and 12 per page (`compare.<colour>.<page>.png` beyond that).
+- **With two or more runs, one comparison per colour:** `plots/<colour>.png`, a panel per run, 3 panels per row and
+  12 per page (`<colour>.<page>.png` beyond that).
+- **Per dataset, one PNG per run and colour,** in a folder per colour: `plots/<colour>/<run>.png`.
 
 ![A run's figure: the PCA of PBMC10K coloured by cell type]({{ '/assets/pbmc10k/gex.pca.png' | relative_url }})
 

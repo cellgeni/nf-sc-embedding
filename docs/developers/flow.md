@@ -125,7 +125,7 @@ Sample `S1`, followed on its RNA side. Its ATAC side goes the same way into `S1.
 | EMBED_GEX | join back to the runs | 5 embeddings; `pca` and `pca_grid-04` both point at `pca-01`'s file | `S1.gex.pca`, … | `S1.gex.pca-01.pca.h5ad` |
 | NEIGHBORS | SCANPY_NEIGHBORS | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
 | VISUALISE | SCANPY_UMAP | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
-| VISUALISE | SCANPY_PLOTEMBEDDING | the dataset's figures, coloured by `celltype` only (one batch) | `S1.gex` | `pca.celltype.png` … `compare.celltype.png` (6) |
+| VISUALISE | SCANPY_PLOTEMBEDDING | the dataset's figures, coloured by `celltype` only (one batch) | `S1.gex` | `celltype.png`, `celltype/pca.png` … `celltype/pca_grid-04.png` (6) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
 | ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `pca.npy`, `pca.connectivities.npz`, … |
 | ASSEMBLE | STEP 5 | the 2 matrices the PCAs read, and their listing | `S1.gex.hvg-01`, `-02` | `processed/hvg-01.h5ad`, `processed/processed.csv` |
@@ -140,7 +140,7 @@ neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
 embeddings/<run>.npy, umap/<run>.npy        5 runs each (pca and pca_grid-04 hold the same values)
 processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes the PCAs read
 neighbors/<run>.connectivities.npz, <run>.distances.npz
-plots/<run>.celltype.png, compare.celltype.png
+plots/celltype.png, celltype/<run>.png
 ```
 
 and one row in `index/datasets.csv`, five in `index/embeddings.csv` and two in `index/processed.csv`. `index/runs.csv`

@@ -76,8 +76,8 @@ workflow VISUALISE {
         }
 
     // STEP 4: SCANPY_PLOTEMBEDDING, once per dataset
-    // plotted: record(id, meta, plots), 9, e.g. atlas.gex ([pca.sample.png, pca.celltype.png, ...,
-    // compare.celltype.png])
+    // plotted: record(id, meta, plots), 9, e.g. atlas.gex ([sample.png, celltype.png, sample/pca.png,
+    // celltype/pca.png, ...])
     plotted = SCANPY_PLOTEMBEDDING(
         per_dataset.map { p ->
             def colours = plot_color_by ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')

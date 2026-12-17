@@ -92,7 +92,8 @@ results/
     processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes each PCA read
     neighbors/pca.connectivities.npz, pca.distances.npz, ...   the kNN graphs
     umap/pca.npy, pca_seurat_v3.npy
-    plots/pca.celltype.png, pca_seurat_v3.celltype.png, compare.celltype.png
+    plots/celltype.png              every run side by side, coloured by cell type
+    plots/celltype/pca.png, pca_seurat_v3.png, ...   one figure per run
   atac/pbmc10k/
     ...                            the same for lsi and spectral
   index/embeddings.csv             one row per embedding, with the paths of its files

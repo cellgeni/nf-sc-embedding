@@ -384,9 +384,9 @@ or gene can be used.
 - **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
   `ext.args`.
 - **Files:**
-  - `<dataset>/plots/<run>.<colour>.png`: one UMAP per run and colour.
-  - `<dataset>/plots/compare.<colour>[.<page>].png`: per colour, one panel per run of the dataset, to compare routes
-    and grid points side by side. Large grids are split across pages.
+  - `<dataset>/plots/<colour>[.<page>].png`: per colour, one panel per run of the dataset, to compare routes and grid
+    points side by side. Large grids are split across pages.
+  - `<dataset>/plots/<colour>/<run>.png`: one UMAP per run and colour, a folder per colour.
   - All are rasterised PNGs at `--plot_dpi` (default 150).
 - **Memory:** a plot task reads the slim embedding, the requested obs columns and the requested genes, never the
   whole object. nf-cluster's plot loaded the full h5ad into memory.
@@ -410,7 +410,7 @@ results/
     processed/processed.csv, <task>.h5ad   each matrix an embedding read (X only), named after its task
     neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
     umap/umap.csv, umap.json, <run>.npy
-    plots/<run>.<colour>.png, compare.<colour>[.<page>].png
+    plots/<colour>[.<page>].png, <colour>/<run>.png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble
 ```

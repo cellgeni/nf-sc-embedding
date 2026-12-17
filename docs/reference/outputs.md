@@ -70,8 +70,8 @@ gex/atlas/
   neighbors/<run>.distances.npz        the distances to each cell's neighbours, cells x cells (CSR, float32)
   umap/umap.csv, umap.json        one row per run's UMAP, as for the graphs (--umap)
   umap/<run>.npy                  one run's UMAP, cells x 2 (--umap)
-  plots/<run>.<colour>.png        one UMAP per run and colour (--umap)
-  plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--umap, two or more runs)
+  plots/<colour>[.<page>].png     every run of the dataset side by side (--umap, two or more runs)
+  plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
                                   every run that shares it, so the run column holds the task id
   scib/atlas.gex.scib.csv         every run's scores, with Bio conservation, Batch correction and Total (--scib)
