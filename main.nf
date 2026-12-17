@@ -3,8 +3,8 @@ nextflow.enable.types = true
 /*
  * nf-sc-embedding: cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, per sample or pooled, with
  * hyperparameter grids, UMAP figures and scib-metrics scores.
- * Design, contracts and roadmap: docs/architecture.md
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Design, contracts and roadmap: docs/developers/architecture.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  * Other pipelines include this workflow: its params block is the input (the samplesheet as a channel of Row
  * records, the runs sheet and the settings) and its publish section the output, one channel per entry.
@@ -338,7 +338,7 @@ workflow {
         .collectFile(name: 'software_versions.yml')
 }
 
-// OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/output.md).
+// OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/reference/outputs.md).
 // The outputs of a step that is off (--umap, --scib, --assemble) are off too, so no empty index file is written.
 // A dataset's files go in its folder (`dir`), e.g. gex/atlas for atlas.gex, gex/samples/S1 for S1.gex and
 // gex/pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run pca_grid-01.
@@ -694,7 +694,7 @@ def helpBefore() -> String {
       pca_n_comps: [30, 50]
     - route: atac:lsi
 
-    Each entry runs a route on every dataset of its modality; a list value is a grid axis. See docs/usage.md.
+    Each entry runs a route on every dataset of its modality; a list value is a grid axis.
 
     == or start from existing embeddings: --embeddings sheet.csv, without --input and --runs ==
     dataset,modality,run,key,embeddings,adata
@@ -703,5 +703,7 @@ def helpBefore() -> String {
     Each row is obsm[key] of an .h5ad or .zarr, an embedding of the dataset <name>.<modality> whose counts object
     is adata. A previous run's index/embeddings.csv works as it is. UMAPs, figures and scib scores follow as in a
     full run.
+
+    Documentation: https://cellgeni.github.io/nf-sc-embedding/
     '''.stripIndent()
 }

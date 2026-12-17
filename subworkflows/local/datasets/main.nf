@@ -6,7 +6,7 @@ include { ANNDATA_INSPECT } from '../../../modules/cellgeni/anndata/inspect'
 include { Member; Assay; Dataset } from '../../../workflows/types'
 
 /*
- * DATASETS: the datasets embeddings are computed on (docs/architecture.md, "Inputs, datasets and batches"), from
+ * DATASETS: the datasets embeddings are computed on (docs/developers/architecture.md, "Inputs, datasets and batches"), from
  * the samplesheet's members and their ingested assays.
  *   - one member, no split: the assay's object, as it is
  *   - several members: concatenated with adata-cli, in samplesheet order, once the dataset's own members are
@@ -14,7 +14,7 @@ include { Member; Assay; Dataset } from '../../../workflows/types'
  *   - split: one dataset per value of the split column, named <dataset>.<value>
  * Every dataset is then inspected: its cell and batch counts decide which runs and scores apply to it.
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   each dataset's members, gathered once they are ingested
  *   STEP 2   ADATA_CONCAT     once per pooled dataset

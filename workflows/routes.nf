@@ -4,7 +4,7 @@ include { samplesheetToList } from 'plugin/nf-schema'
 include { RunSpec } from './types'
 
 /*
- * The route catalogue, the run specs built from it, and each step's arguments (docs/architecture.md, "Routes and
+ * The route catalogue, the run specs built from it, and each step's arguments (docs/developers/architecture.md, "Routes and
  * runs").
  *
  * A route is a chain of steps. A run spec is one route with one resolved set of parameters, before it meets a

@@ -110,8 +110,8 @@ With the example samplesheet, that makes:
 
 The parameters each route reads are the `stepParams()` lists in
 [workflows/routes.nf](../workflows/routes.nf), and their pipeline defaults are in
-`nextflow run cellgeni/nf-sc-embedding --helpFull`. More in
-[docs/usage.md](../docs/usage.md#runs).
+`nextflow run cellgeni/nf-sc-embedding --helpFull`. More in [Runs and grids](../docs/guides/runs.md) and
+[Runs sheet](../docs/reference/runs-sheet.md).
 
 ## Cell metadata
 

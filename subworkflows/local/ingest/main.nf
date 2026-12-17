@@ -10,7 +10,7 @@ include { Member; Assay } from '../../../workflows/types'
  * INGEST: each sample's file of each modality, as one AnnData file (an assay), once however many datasets the
  * sample is in.
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   one assay per sample and modality
  *   STEP 2   ADATA_CONVERT_GEX, _ATAC  a 10x input (.h5 file or mtx folder) into an .h5ad of the modality's

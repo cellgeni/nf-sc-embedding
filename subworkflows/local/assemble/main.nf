@@ -10,7 +10,7 @@ include { Embedding; Umap; Master; Arrays; Assembled } from '../../../workflows/
  * entry as a numpy file (rows in the slim object's cell order, which obs_names.txt gives); with --assemble, also a
  * copy of its counts object with the same obsm entries.
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   gather per dataset            a dataset's embeddings and UMAPs, as soon as every run has given its own
  *   STEP 2   ANNDATA_ASSEMBLE_EMBEDDINGS   once per dataset: the slim object and its numpy files (--slim --arrays)

@@ -11,7 +11,7 @@ include { Embedding; Scores; ScoreTable } from '../../../workflows/types'
  * --scib adds as a reference and never as a run) for pcr_comparison; each run gets its task's scores; then one table
  * per dataset, with a row per run.
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SCIBMETRICS_BENCHMARK  once per embedding task on a dataset with two or more batches
  *   STEP 2   back to runs           each run picks up its embedding task's scores

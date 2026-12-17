@@ -10,7 +10,7 @@ include { Embedding; Umap; Plots } from '../../../workflows/types'
  * the batch column (when the dataset has two or more batches) and the label column. Each embedding carries its
  * dataset's run count, so a dataset's figures start as soon as its own UMAPs are done.
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SCANPY_UMAP           once per embedding task: a slim object with obsm['X_umap']
  *   STEP 2   back to runs          each run picks up its embedding task's UMAP

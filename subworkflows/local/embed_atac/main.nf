@@ -11,7 +11,7 @@ include { lsiArgs; selectArgs; spectralArgs } from '../../../workflows/routes'
  *   atac:lsi       feature selection -> TF-IDF -> SVD
  *   atac:spectral  feature selection -> spectral embedding
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SNAPATAC2_SELECTFEATURES  once per feature-selection task: a feature mask (var['selected'], no cells)
  *   STEP 2   ATAC_LSI                  once per LSI task, on the counts and its feature-selection task's mask: a slim

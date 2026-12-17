@@ -9,7 +9,7 @@ include { preprocessArgs; pcaArgs } from '../../../workflows/routes'
  * EMBED_GEX: the gex routes, from runs to embeddings.
  *   gex:pca  preprocess (normalise -> log1p -> HVG) -> PCA
  *
- * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SCANPY_PREPROCESS  once per preprocess task: normalised, log1p, HVG-only object
  *   STEP 2   SCANPY_PCA         once per PCA task, on its preprocess task's object: a slim object with X_pca

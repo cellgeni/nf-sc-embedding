@@ -1,7 +1,7 @@
 nextflow.enable.types = true
 
 /*
- * Pipeline records, in the order the pipeline creates them (docs/architecture.md, "Records" has the id table). Each
+ * Pipeline records, in the order the pipeline creates them (docs/developers/architecture.md, "Records" has the id table). Each
  * record's fields are documented here, once; the workflows only say which record a channel holds. Modules declare
  * their own records inline.
  */

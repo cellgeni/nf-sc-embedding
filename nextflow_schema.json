@@ -102,7 +102,7 @@
           "exists": true,
           "pattern": "^\\S+\\.(ya?ml|json)$",
           "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids. Needed with --input.",
-          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See assets/schema_runs.json and docs/usage.md."
+          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See https://cellgeni.github.io/nf-sc-embedding/reference/runs-sheet/."
         }
       }
     },
