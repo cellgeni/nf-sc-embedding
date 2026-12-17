@@ -50,8 +50,55 @@ nextflow_process {
                 // Half of each label's cells, rounded per label: about 200 of 400
                 { assert Math.abs(summary.n_cells - 200) <= 5 },
                 { assert summary.jax_backend == 'cpu' },
+                { assert summary.metrics == 'all' && summary.n_labelled == 400 },
                 { assert 'PCR comparison' in metrics },
                 { assert metrics.size() >= 8 }
+            )
+        }
+    }
+
+    test("label-free scores when no cell has a label") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../../scanpy/preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: p.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding, embedding_key: 'X_pca',
+                           baseline: p.embedding, baseline_key: 'X_pca', name: 'pca',
+                           scibmetrics_benchmark_args: '--batch-key batch --label-key no_such_column',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def metrics = file(out.scores).readLines().drop(1).collect { line -> line.split(',')[1] }
+            assertAll(
+                { assert process.success },
+                { assert summary.metrics == 'label-free' && summary.n_labelled == 0 && summary.n_cells == 400 },
+                { assert metrics.toSorted() == ['KBET (global)', 'PCR comparison', 'iLISI'] }
             )
         }
     }

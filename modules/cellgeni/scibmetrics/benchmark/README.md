@@ -1,6 +1,6 @@
 # cellgeni/scibmetrics/benchmark
 
-scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; pcr_comparison against a baseline embedding in a pass of its own. jax runs on the GPU when the task has an accelerator and fails rather than fall back to the CPU.
+scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; pcr_comparison against a baseline embedding in a pass of its own. Only the cells with a label are scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, pcr_comparison). jax runs on the GPU when the task has an accelerator and fails rather than fall back to the CPU.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.

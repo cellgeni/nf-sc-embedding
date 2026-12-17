@@ -269,9 +269,58 @@ def test_gpu_pca_leaves_out_genes_without_values(tmp_path):
     assert np.allclose(gpu.uns["pca"]["variance_ratio"], cpu.uns["pca"]["variance_ratio"], rtol=1e-3)
 
 
+bench = load("modules/cellgeni/scibmetrics/benchmark/resources/usr/bin/scibmetrics_benchmark.py", "bench")
+collect = load("modules/cellgeni/scibmetrics/collect/resources/usr/bin/scibmetrics_collect.py", "collect")
+
+
+def test_scib_labels_are_values_neither_missing_nor_blank():
+    obs = pd.DataFrame({"celltype": pd.Categorical(["T", None, "B", " ", ""])})
+    assert bench.has_label(obs, "celltype").tolist() == [True, False, True, False, False]
+    assert not bench.has_label(obs, "nope").any()
+
+
+def test_scib_table_without_labels_has_no_total(tmp_path, monkeypatch):
+    rows = [("a", "iLISI", 0.2), ("a", "KBET (global)", 0.5), ("b", "iLISI", 0.4), ("b", "KBET (global)", 0.6)]
+    for run in ("a", "b"):
+        pd.DataFrame([{"run": r, "metric": m, "type": "Batch correction", "value": v} for r, m, v in rows if r == run]
+                     ).to_csv(tmp_path / f"{run}.csv", index=False)
+    monkeypatch.chdir(tmp_path)
+    assert collect.main(["--scores", "a.csv", "b.csv", "--prefix", "ds"]) == 0
+    table = pd.read_csv(tmp_path / "ds.scib.csv", index_col="run")
+    assert table.index.tolist() == ["b", "a"], "sorted by batch correction when there is no total"
+    assert table["Bio conservation"].isna().all() and table["Total"].isna().all()
+    assert table.loc["b", "Batch correction"] == pytest.approx(0.5)
+    assert (tmp_path / "ds.scib.svg").exists()
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
+@pytest.mark.parametrize("labels, batches, metrics, n_cells", [
+    (["T", "B"] * 60 + [None] * 80, ["s1", "s1", "s2", "s2"] * 50, "all", 120),
+    (["T", "B"] * 60 + [None] * 80, ["s1"] * 120 + ["s2"] * 80, "bio conservation", 120),
+    ([None] * 200, ["s1", "s2"] * 100, "label-free", 200),
+])
+def test_scib_scores_the_labelled_cells(tmp_path, monkeypatch, labels, batches, metrics, n_cells):
+    cells = [f"c{i}" for i in range(200)]
+    obs = pd.DataFrame({"celltype": pd.Categorical(labels), "batch": batches}, index=cells)
+    ad.AnnData(obs=obs).write_h5ad(tmp_path / "data.h5ad")
+    values = np.random.default_rng(0).normal(size=(200, 10)).astype(np.float32)
+    ad.AnnData(obs=pd.DataFrame(index=cells), obsm={"X_pca": values}).write_h5ad(tmp_path / "run.h5ad")
+    monkeypatch.chdir(tmp_path)
+    assert bench.main(["--adata", "data.h5ad", "--embedding", "run.h5ad", "--baseline", "run.h5ad", "--name", "pca",
+                       "--batch-key", "batch", "--label-key", "celltype", "--prefix", "out"]) == 0
+    summary = json.loads((tmp_path / "out.scib.json").read_text())
+    assert (summary["metrics"], summary["n_cells"]) == (metrics, n_cells)
+    assert summary["n_labelled"] == sum(label is not None for label in labels)
+    scores = pd.read_csv(tmp_path / "out.scib.csv")
+    kinds = set(scores["type"])
+    assert kinds == {"all": {"Bio conservation", "Batch correction"}, "bio conservation": {"Bio conservation"},
+                     "label-free": {"Batch correction"}}[metrics]
+    if metrics == "label-free":
+        assert set(scores["metric"]) == {"iLISI", "KBET (global)", "PCR comparison"}
+
+
 @pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
 def test_stratified_sample_keeps_every_label():
-    bench = load("modules/cellgeni/scibmetrics/benchmark/resources/usr/bin/scibmetrics_benchmark.py", "bench")
     labels = pd.Series(["a"] * 90 + ["b"] * 9 + ["c"], dtype="category")
     keep = bench.stratified(labels, 0.1, seed=0)
     kept = labels.iloc[keep]

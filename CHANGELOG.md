@@ -46,11 +46,12 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color_by`, scanpy's
   `color`; a gene by id or symbol), per run and side by side (framed panels, with the legend on the last one).
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
-  `--label_key` (default `celltype`), on a stratified subsample
-  (`--scib_fraction`). PCR comparison scores against an unintegrated baseline, which `--scib` adds as a run of its
-  own: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), with the pipeline's parameters, sharing the tasks
-  of a run that has the same ones. Each embedding is scored once, for every run that shares it. Outputs are a table
-  with a row per run and scib-metrics' results figure, both unscaled.
+  `--label_key` (default `celltype`), on a stratified subsample (`--scib_fraction`). Only the cells with a label are
+  scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, PCR comparison),
+  and the table has no Total. PCR comparison scores against an unintegrated baseline, which `--scib` adds as a run
+  of its own: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), with the pipeline's parameters, sharing the
+  tasks of a run that has the same ones. Each embedding is scored once, for every run that shares it. Outputs are a
+  table with a row per run and scib-metrics' results figure, both unscaled.
 - **Outputs:** every dataset's object as `<dataset>/<dataset>.h5ad` (an input used as it is too), slim embedding
   objects (cell names and obsm), step summaries, `embeddings.csv` (each run's embedding and counts object, for
   nf-metacells), and one object per dataset with every run's embedding and UMAP (`--assemble`, on by default; an

@@ -6,9 +6,9 @@ include { Embedding; Scores; ScoreTable } from '../../../workflows/types'
 
 /*
  * EVALUATE: scib-metrics on datasets with two or more batches (with one, batch correction has no meaning). Every
- * embedding task is scored once against its dataset's batch and label columns, with the dataset's baseline run (an
- * unintegrated embedding) for pcr_comparison; each run gets its task's scores; then one table per dataset, with a
- * row per run.
+ * embedding task is scored once against its dataset's batch and label columns, on the cells with a label (on every
+ * cell, with the label-free metrics, when none has one), with the dataset's baseline run (an unintegrated embedding)
+ * for pcr_comparison; each run gets its task's scores; then one table per dataset, with a row per run.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
  *

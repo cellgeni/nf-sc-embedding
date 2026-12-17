@@ -126,6 +126,12 @@ colour with a panel per run.
 - bio conservation: isolated labels, k-means NMI and ARI, silhouette label, cLISI;
 - batch correction: BRAS, iLISI, kBET, graph connectivity, PCR comparison.
 
+Only the cells with a label (a value that is neither missing nor blank) are scored. If those cells are all in one
+batch, they get the bio-conservation metrics only. If no cell has a label, or the column is missing, every cell gets
+the metrics that need no labels: iLISI, kBET over all cells (`KBET (global)`; scib-metrics' kBET is per label) and
+PCR comparison. A table then has no Total, which needs both kinds. Each score's JSON summary (in the work directory)
+records how many cells had a label (`n_labelled`).
+
 How it is run:
 - **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
 - **Baseline:** PCR comparison scores each run against an unintegrated baseline. `--scib` adds it as a run of its

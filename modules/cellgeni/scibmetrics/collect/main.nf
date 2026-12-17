@@ -4,8 +4,8 @@ nextflow.enable.types = true
  * The scib-metrics table of one dataset from its runs' scores: a CSV with every metric and the unscaled aggregates
  * (Bio conservation, Batch correction, Total = 0.6 x Bio + 0.4 x Batch), and scib-metrics' results-table figure.
  * `names`, in the order of `scores` and `summaries`, names each file's row; a file scored once for several runs is
- * given once per run. Without it, each file's own run column names its row. Fails when runs were scored on
- * different cells.
+ * given once per run. Without it, each file's own run column names its row. A metric a run lacks is left empty, and
+ * so is an aggregate with no metric (no Total without labels). Fails when runs were scored on different cells.
  */
 process SCIBMETRICS_COLLECT {
     tag id

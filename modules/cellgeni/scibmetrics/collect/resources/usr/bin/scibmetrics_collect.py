@@ -10,6 +10,10 @@ are the means of their metrics, Total = 0.6 x Bio + 0.4 x Batch), all unscaled s
 datasets; and <prefix>.scib.svg, scib-metrics' results table of the same unscaled values, or a plain table for a
 single run or when scib-metrics cannot draw it.
 
+A metric a run was not scored on is left empty, and so is an aggregate with no metric: a dataset without cell labels
+has only label-free batch-correction metrics, and one whose labelled cells are all in one batch only bio-conservation
+ones; neither has a Total. Rows are sorted by Total, then by the aggregates.
+
 The figure is not min-max scaled: with the few runs a dataset usually has, scaling turns every metric into 0 or 1
 (two runs) or blanks it (one run), and its totals then disagree with the CSV. scib-metrics colours each metric
 relative to the other runs, which needs at least two.
@@ -31,8 +35,10 @@ def draw_scib_table(wide, types, path):
 
     results = wide.T.copy()
     results["Metric Type"] = pd.Series(types)
-    bm = Benchmarker(None, None, None, [None], bio_conservation_metrics=BioConservation(),
-                     batch_correction_metrics=BatchCorrection())
+    present = set(types.values())
+    bm = Benchmarker(None, None, None, [None],
+                     bio_conservation_metrics=BioConservation() if TYPES[0] in present else None,
+                     batch_correction_metrics=BatchCorrection() if TYPES[1] in present else None)
     bm._results = results
     bm._embedding_obsm_keys = list(wide.index)
     bm._benchmarked = True
@@ -48,7 +54,7 @@ def draw_plain_table(table, types, path):
     import matplotlib.pyplot as plt
 
     shown = table.T
-    cells = [[types.get(metric, "Aggregate score"), *(f"{value:.2f}" for value in row)]
+    cells = [[types.get(metric, "Aggregate score"), *("" if value != value else f"{value:.2f}" for value in row)]
              for metric, row in zip(shown.index, shown.values)]
     fig, ax = plt.subplots(figsize=(4 + 1.2 * shown.shape[1], 0.3 * (shown.shape[0] + 1)))
     ax.axis("off")
@@ -83,6 +89,9 @@ def main(argv=None):
         digests[args.names[i] if args.names else summary["run"]] = summary["cells_sha256"]
     if len(set(digests.values())) > 1:
         raise SystemExit(f"runs were scored on different cells: {digests}")
+    if args.summaries:
+        log.info("%s cells scored, %s metrics; %s cells have a label", summary.get("n_cells"),
+                 summary.get("metrics", "all"), summary.get("n_labelled"))
 
     frames = [pd.read_csv(p) for p in args.scores]
     for name, frame in zip(args.names, frames):
@@ -97,7 +106,7 @@ def main(argv=None):
         columns = [m for m in metrics if types[m] == kind]
         table[kind] = wide[columns].mean(axis=1) if columns else float("nan")
     table["Total"] = 0.6 * table["Bio conservation"] + 0.4 * table["Batch correction"]
-    table = table.sort_values("Total", ascending=False)
+    table = table.sort_values(["Total", *TYPES], ascending=False, na_position="last")
     table.index.name = "run"
     table.to_csv(f"{args.prefix}.scib.csv")
 

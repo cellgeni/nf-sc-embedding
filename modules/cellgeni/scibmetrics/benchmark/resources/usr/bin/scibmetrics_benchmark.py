@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
-"""scib-metrics scores of one embedding: bio conservation (needs --label-key) and batch correction (needs
---batch-key with at least two batches).
+"""scib-metrics scores of one embedding: bio conservation (needs cell labels, --label-key) and batch correction
+(needs --batch-key with at least two batches).
 
 Inputs: the dataset object (only its obs is read), the run's slim embedding (--embedding, --key) and, for
 pcr_comparison, an unintegrated baseline embedding of the same cells (--baseline, --baseline-key). Everything is
-matched by cell name. --fraction keeps that fraction of the cells, stratified by label and seeded, so every run of a
-dataset is scored on the same cells; the JSON summary records a digest of them for the collect step to check.
+matched by cell name.
+
+Which cells and metrics:
+- the cells with a label (a value in --label-key that is neither missing nor blank) get every metric;
+- if those cells are all in one batch, they get the bio-conservation metrics only;
+- if no cell has a label (or the column is missing), every cell gets the label-free metrics: iLISI, kBET over all
+  cells ("KBET (global)"; scib-metrics' "KBET" is per label) and pcr_comparison.
+
+--fraction keeps that fraction of those cells, stratified by label (by batch without labels) and seeded, so every run
+of a dataset is scored on the same cells; the JSON summary records a digest of them for the collect step to check,
+and how many cells had a label (n_labelled).
 
 pcr_comparison runs in its own pass after the other metrics: on a GPU it needs one contiguous cells x batches block,
 which fails on memory fragmented by the earlier metrics (tic-4101). With --gpu, jax must actually be on the GPU:
@@ -47,6 +56,27 @@ def read_slim(path, key):
     if key not in slim.obsm:
         raise SystemExit(f"no obsm['{key}'] in {path}")
     return slim.obs_names, np.asarray(slim.obsm[key], dtype=np.float32)
+
+
+def has_label(obs, label_key):
+    """Which cells have a label: a value that is neither missing nor blank (none, without the column)."""
+    import numpy as np
+
+    if label_key not in obs:
+        return np.zeros(len(obs), dtype=bool)
+    labels = obs[label_key]
+    return (labels.notna() & (labels.astype(str).str.strip() != "")).to_numpy()
+
+
+def neighbors(X, k, how, n_jobs):
+    """k nearest neighbours as scib-metrics' Benchmarker computes them (pynndescent, or jax on the metrics' device)."""
+    if how == "jax":
+        from scib_metrics.nearest_neighbors import jax_approx_min_k
+
+        return jax_approx_min_k(X, k)
+    from scib_metrics.nearest_neighbors import pynndescent
+
+    return pynndescent(X, n_neighbors=k, random_state=0, n_jobs=n_jobs)
 
 
 def stratified(labels, fraction, seed):
@@ -111,14 +141,16 @@ def main(argv=None):
 
         with h5py.File(args.adata, "r") as handle:
             obs = read_elem(handle["obs"])
-    for key in (args.batch_key, args.label_key):
-        if key not in obs:
-            raise SystemExit(f"no obs column {key} in the dataset")
+    if args.batch_key not in obs:
+        raise SystemExit(f"no obs column {args.batch_key} in the dataset")
     names, embedding = read_slim(args.embedding, args.key)
     missing = names.difference(obs.index)
     if len(missing):
         raise SystemExit(f"{len(missing)} cells of the embedding are not in the dataset (e.g. {missing[0]})")
-    obs = obs.loc[names, [args.batch_key, args.label_key]].astype(str).astype("category")
+    obs = obs.loc[names, [k for k in (args.batch_key, args.label_key) if k in obs]]
+    labelled = has_label(obs, args.label_key)
+    n_labelled = int(labelled.sum())
+    obs = obs.astype(str).astype("category")
     baseline = None
     if args.baseline:
         base_names, base_values = read_slim(args.baseline, args.baseline_key)
@@ -128,46 +160,72 @@ def main(argv=None):
             base_values = base_values[pd.Index(base_names).get_indexer(names)]
         baseline = base_values
 
-    keep = stratified(obs[args.label_key], args.fraction, args.seed)
-    obs = obs.iloc[keep]
+    if n_labelled:
+        if n_labelled < len(names):
+            log.info("%d of %d cells have a label in %s: scoring those", n_labelled, len(names), args.label_key)
+        obs, embedding = obs[labelled], embedding[labelled]
+        baseline = baseline[labelled] if baseline is not None else None
+        strata = obs[args.label_key]
+    else:
+        log.warning("no cell has a label in %s: label-free metrics only (iLISI, KBET (global), PCR comparison)",
+                    args.label_key)
+        strata = obs[args.batch_key]
+    keep = stratified(strata, args.fraction, args.seed)
+    obs = obs.iloc[keep].apply(lambda column: column.cat.remove_unused_categories())
     embedding = embedding[keep]
     if baseline is not None:
         baseline = baseline[keep]
     n_batches = obs[args.batch_key].nunique()
+    metrics = "all" if n_labelled else "label-free"
     if n_batches < 2:
-        raise SystemExit(f"{n_batches} batch in {args.batch_key}: batch-correction metrics need two or more")
+        if not n_labelled:
+            raise SystemExit(f"{n_batches} batch in {args.batch_key} and no labels: nothing to score")
+        log.warning("the labelled cells are all in one batch (%s): bio-conservation metrics only", args.batch_key)
+        metrics = "bio conservation"
+    n_labels = int(obs[args.label_key].nunique()) if n_labelled else 0
     digest = hashlib.sha256("\n".join(obs.index).encode()).hexdigest()
-    log.info("%d cells, %d batches, %d labels", len(obs), n_batches, obs[args.label_key].nunique())
+    log.info("%d cells, %d batches, %d labels: %s metrics", len(obs), n_batches, n_labels, metrics)
 
-    adata = ad.AnnData(obs=obs, obsm={"X_run": embedding} | ({"X_pre": baseline} if baseline is not None else {}))
-    no_pcr = BatchCorrection(**{f.name: f.name != "pcr_comparison" and getattr(BatchCorrection(), f.name)
-                                for f in dataclasses.fields(BatchCorrection)})
-    bm = Benchmarker(
-        adata, batch_key=args.batch_key, label_key=args.label_key, embedding_obsm_keys=["X_run"],
-        pre_integrated_embedding_obsm_key="X_pre" if baseline is not None else None,
-        bio_conservation_metrics=BioConservation(), batch_correction_metrics=no_pcr, n_jobs=args.n_jobs,
-    )
     timings = {}
-    t0 = time.time()
-    if args.neighbors == "jax":
-        from scib_metrics.nearest_neighbors import jax_approx_min_k
-
-        bm.prepare(neighbor_computer=lambda X, k: jax_approx_min_k(X, k))
+    rows = []
+    if n_labelled:
+        adata = ad.AnnData(obs=obs, obsm={"X_run": embedding} | ({"X_pre": baseline} if baseline is not None else {}))
+        no_pcr = BatchCorrection(**{f.name: f.name != "pcr_comparison" and getattr(BatchCorrection(), f.name)
+                                    for f in dataclasses.fields(BatchCorrection)})
+        bm = Benchmarker(
+            adata, batch_key=args.batch_key, label_key=args.label_key, embedding_obsm_keys=["X_run"],
+            pre_integrated_embedding_obsm_key="X_pre" if baseline is not None else None,
+            bio_conservation_metrics=BioConservation(),
+            batch_correction_metrics=no_pcr if n_batches > 1 else None, n_jobs=args.n_jobs,
+        )
+        t0 = time.time()
+        bm.prepare(neighbor_computer=lambda X, k: neighbors(X, k, args.neighbors, args.n_jobs))
+        timings["prepare_s"] = round(time.time() - t0, 1)
+        t0 = time.time()
+        bm.benchmark()
+        timings["metrics_s"] = round(time.time() - t0, 1)
+        results = bm.get_results(min_max_scale=False)
+        types = results.loc["Metric Type"]
+        values = results.loc["X_run"]
+        rows = [
+            {"run": args.name, "metric": metric, "type": types[metric], "value": float(values[metric])}
+            for metric in results.columns
+            if types[metric] in ("Bio conservation", "Batch correction")
+        ]
     else:
-        bm.prepare()
-    timings["prepare_s"] = round(time.time() - t0, 1)
-    t0 = time.time()
-    bm.benchmark()
-    timings["metrics_s"] = round(time.time() - t0, 1)
-    results = bm.get_results(min_max_scale=False)
-    types = results.loc["Metric Type"]
-    values = results.loc["X_run"]
-    rows = [
-        {"run": args.name, "metric": metric, "type": types[metric], "value": float(values[metric])}
-        for metric in results.columns
-        if types[metric] in ("Bio conservation", "Batch correction")
-    ]
-    if baseline is not None:
+        batches = obs[args.batch_key].to_numpy()
+        t0 = time.time()
+        knn = neighbors(embedding, 90, args.neighbors, args.n_jobs)  # as the Benchmarker: 90 for iLISI, 50 for kBET
+        timings["prepare_s"] = round(time.time() - t0, 1)
+        t0 = time.time()
+        rows = [
+            {"run": args.name, "metric": "iLISI", "type": "Batch correction",
+             "value": float(scib_metrics.ilisi_knn(knn, batches))},
+            {"run": args.name, "metric": "KBET (global)", "type": "Batch correction",
+             "value": float(scib_metrics.kbet(knn.subset_neighbors(n=50), batches)[0])},
+        ]
+        timings["metrics_s"] = round(time.time() - t0, 1)
+    if baseline is not None and n_batches > 1:
         t0 = time.time()
         pcr = scib_metrics.pcr_comparison(baseline, embedding, obs[args.batch_key].cat.codes.to_numpy(),
                                           scale=True, categorical=True)
@@ -181,8 +239,10 @@ def main(argv=None):
         "fraction": args.fraction,
         "seed": args.seed,
         "cells_sha256": digest,
+        "n_labelled": n_labelled,
+        "metrics": metrics,
         "n_batches": int(n_batches),
-        "n_labels": int(obs[args.label_key].nunique()),
+        "n_labels": n_labels,
         "neighbors": args.neighbors,
         "jax_backend": backend,
         "jax_devices": [str(d) for d in jax.devices()],

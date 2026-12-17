@@ -2,8 +2,10 @@ nextflow.enable.types = true
 
 /*
  * scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; with a
- * baseline (an unintegrated embedding of the same cells), pcr_comparison too, in a pass of its own. jax runs on the
- * GPU when the task has an accelerator and fails rather than fall back to the CPU. Options in
+ * baseline (an unintegrated embedding of the same cells), pcr_comparison too, in a pass of its own. Only the cells
+ * with a label are scored: all in one batch, they get the bio-conservation metrics only; when no cell has a label,
+ * every cell gets the label-free ones (iLISI, kBET over all cells, pcr_comparison). jax runs on the GPU when the task
+ * has an accelerator and fails rather than fall back to the CPU. Options in
  * scibmetrics_benchmark_args (per item) or ext.args (users): --batch-key, --label-key (both required), --fraction
  * (stratified subsample), --seed, --neighbors pynndescent|jax, --n-jobs.
  */
