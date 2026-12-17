@@ -1,15 +1,17 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 1.2.0
+version: 2.0.0
 kind: Process
 description: >
   Writes a dataset object with embeddings from other objects in obsm, matched by cell name: a copy of the dataset
-  object, or with --slim its obs and obsm only. A JSON and a CSV list the entries; with --arrays each entry is also
-  written as a numpy file.
+  object, or with --slim its obs and obsm only. A JSON and a CSV per group list the entries, with extra fields and
+  every step summary of each; with --arrays each entry is also written as a numpy file, and kNN graphs as scipy npz
+  files.
 keywords:
   - anndata
   - obsm
   - embedding
+  - knn
   - single-cell
 license: MIT
 authors:
@@ -37,21 +39,33 @@ input:
       pattern: "*.{h5ad,zarr}"
     - name: embeddings
       type: file
-      description: "Objects holding the embeddings (slim or not: only the cell names and one obsm entry are read)."
+      description: "Objects holding the entries (slim or not: only the cell names and one obsm entry, or the obsp graph, are read)."
       pattern: "*.{h5ad,zarr}"
     - name: names
       type: list
-      description: obsm names, in the order of embeddings (X_ is prefixed when missing); an entry the dataset object already has is replaced, with a warning.
+      description: "Entry names, in the order of embeddings: unique within a group, without '/'. An obsm entry is written as obsm['X_<name>'] by default (a name that starts with X_ is used as it is)."
     - name: keys
       type: list
-      description: "Optional obsm key to take from each object, in the order of embeddings (default: each object's first entry)."
+      description: "Optional obsm key to take from each object, in the order of embeddings (default: each object's first entry). `obsp` marks a graph: the object's obsp connectivities and distances, written only as arrays (needs `--arrays`), never in the object."
+    - name: targets
+      type: list
+      description: "Optional obsm key each entry is written under, in the order of embeddings (default X_<name>); unique across entries, ignored for a graph. An entry the dataset object already has is replaced, with a warning."
+    - name: fields
+      type: list
+      description: "Optional extra listing columns of each entry, in the order of embeddings: name=value pairs joined by ';' (e.g. `route=gex:pca;task=pca-03`), or an empty string. A field named like a fixed column is refused."
+    - name: groups
+      type: list
+      description: "Optional listing each entry goes in, in the order of embeddings: `<prefix>.<group>.csv` and `.json`, and its arrays in `<prefix>.arrays/<group>/`."
     - name: summaries
       type: file
-      description: "Optional step summaries (JSON), in the order of embeddings; each entry of the output JSON carries its own."
+      description: "Optional step summaries (JSON). An entry's are in its listing's `steps`, in the order given; its last gives device and runtime_s."
       pattern: "*.json"
+    - name: summary_names
+      type: list
+      description: "Optional entry of each summary, in the order of summaries (`<group>/<name>` with groups), so an entry has any number of them. Without it, summaries has one per entry, in the order of embeddings."
     - name: anndata_assemble_args
       type: string
-      description: "Optional per-item options: `--slim` keeps only the dataset's obs and the obsm entries; `--arrays` also writes each entry as a numpy file. ext.args, set by users, replaces them."
+      description: "Optional per-item options: `--slim` keeps only the dataset's obs and the obsm entries; `--arrays` also writes each entry as a numpy or npz file. ext.args, set by users, replaces them."
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -66,17 +80,17 @@ output:
       type: file
       description: "The assembled object, `<prefix>.h5ad`."
       pattern: "*.h5ad"
-    - name: summary
+    - name: listings
       type: file
-      description: "`<prefix>.json`: n_obs, slim, and the entries (name, key, source, source_key, n_dims, n_missing, summary)."
+      description: "One JSON per group, `<prefix>.<group>.json` (without groups `<prefix>.json`): n_obs, slim, and the entries, each with its CSV row's values (fields included) plus source, source_key (the obsm key read, or obsp) and steps (its summaries, in order)."
       pattern: "*.json"
-    - name: table
+    - name: tables
       type: file
-      description: "`<prefix>.csv`: one row per entry, with name, key, step, n_dims, n_missing, device, runtime_s."
+      description: "One CSV per group, `<prefix>.<group>.csv` (without groups `<prefix>.csv`), a row per entry: name, key, the fields, n_dims, n_missing, device, runtime_s (a graph has no key or n_dims; a cell is empty where a row has no value)."
       pattern: "*.csv"
     - name: arrays
       type: directory
-      description: "With `--arrays`: `<prefix>.arrays/`, each entry as `<key>.npy` (float32, a row per cell in the object's order, NaN where a cell has no value) and `obs_names.txt`, the cell names in that order."
+      description: "With `--arrays`: `<prefix>.arrays/`, with `obs_names.txt`, the cell names in the object's order, and each entry in that order: `<group>/<name>.npy` (float32, NaN where a cell has no value), or a graph's `<group>/<name>.connectivities.npz` and `<group>/<name>.distances.npz` (scipy CSR, float32; a cell without a value has an empty row and column). Without groups, `<target>.npy` and `<name>.*.npz`."
       pattern: "*.arrays"
 topics:
   - - name: process
