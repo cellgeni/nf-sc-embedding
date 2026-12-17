@@ -43,7 +43,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - steps shared between runs run once;
   - `runs.csv` maps run names to parameters.
 - **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.
-- **Figures:** a UMAP of every run, with figures coloured by obs columns and genes (`--plot_color_by`, scanpy's
+- **Figures:** a UMAP of every run (`--umap`, on by default), with figures coloured by obs columns and genes (`--plot_color_by`, scanpy's
   `color`; a gene by id or symbol), per run and side by side (framed panels, with the legend on the last one).
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
   `--label_key` (default `celltype`), on a stratified subsample (`--scib_fraction`). Only the cells with a label are
@@ -85,3 +85,4 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - The scib baseline is no longer a run: it has no rows in `runs.csv`, `embeddings.csv`, the figures or the scib
   tables.
 - `--assemble` is off by default.
+- `--plot` is `--umap`: one flag computes the UMAPs and draws their figures.

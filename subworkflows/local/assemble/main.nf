@@ -6,7 +6,7 @@ include { Embedding; Umap; Master; Assembled } from '../../../workflows/types'
 
 /*
  * ASSEMBLE: each dataset's embeddings in one object. Every dataset gets a slim one, its obs with every run's
- * embedding (obsm X_<run>) and, with --plot, its UMAP (obsm X_umap_<run>), and a CSV and JSON listing them; with
+ * embedding (obsm X_<run>) and, with --umap, its UMAP (obsm X_umap_<run>), and a CSV and JSON listing them; with
  * --assemble, also a copy of its counts object with the same obsm entries.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/flow.md
@@ -21,8 +21,8 @@ include { Embedding; Umap; Master; Assembled } from '../../../workflows/types'
 workflow ASSEMBLE {
     take:
     embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01
-    umaps: Channel<Umap>            // 36: the runs' UMAPs, e.g. atlas.gex.pca_grid-01; none with --plot false
-    with_umaps: Boolean             // true (--plot): every run also gives a UMAP
+    umaps: Channel<Umap>            // 36: the runs' UMAPs, e.g. atlas.gex.pca_grid-01; none with --umap false
+    with_umaps: Boolean             // true (--umap): every run also gives a UMAP
     assemble: Boolean               // false (--assemble): also copy each counts object with the obsm entries
 
     main:

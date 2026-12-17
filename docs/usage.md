@@ -110,7 +110,7 @@ override it, and so does a runs-sheet entry.
 
 ## Figures
 
-With `--plot` (default on), every run gets a UMAP (a kNN graph on its embedding, `--umap_n_neighbors`,
+With `--umap` (default on), every run gets a UMAP (a kNN graph on its embedding, `--umap_n_neighbors`,
 `--umap_min_dist`). Each dataset gets one PNG per run and colour, and, with two or more runs, one comparison per
 colour with a panel per run.
 

@@ -184,7 +184,7 @@ record DatasetRow {
     summary: Path
 }
 
-// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key without --plot null) in its
+// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key without --umap null) in its
 // dataset's slim object (embeddings), and where its dataset's counts object is published (adata, for nf-metacells,
 // which reads the counts from there)
 record EmbeddingRow {

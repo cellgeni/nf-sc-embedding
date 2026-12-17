@@ -14,7 +14,7 @@ nextflow.enable.types = true
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
  *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
- *   STEP 6   VISUALISE (--plot), EVALUATE (--scib), ASSEMBLE (the slim objects; copies of the counts objects
+ *   STEP 6   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects; copies of the counts objects
  *            with --assemble)
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
@@ -89,7 +89,7 @@ params {
     seed: Integer = 4
 
     // Figures
-    plot: Boolean = true
+    umap: Boolean = true
     plot_color_by: String?
     plot_dpi: Integer = 150
     umap_n_neighbors: Integer = 15
@@ -236,19 +236,19 @@ workflow {
     // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
     references = computed.filter { e -> e.run == baselines[e.modality] }
 
-    // STEP 6: figures and scores, each turned on by its flag (`filter { _e -> params.plot }` passes every embedding
+    // STEP 6: figures and scores, each turned on by its flag (`filter { _e -> params.umap }` passes every embedding
     // or none, so no task of that subworkflow starts when the flag is off), and each dataset's slim object of
     // embeddings, with a copy of its counts object with --assemble.
     // vis.umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
     vis = VISUALISE(
-        embeddings.filter { _e -> params.plot }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
+        embeddings.filter { _e -> params.umap }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
         params.label_key, plot_args
     )
     // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
     // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad); asm.assembled: Assembled, 9 with --assemble,
     // else none, e.g. atlas.gex (atlas.gex.assembled.h5ad)
-    asm = ASSEMBLE(embeddings, vis.umaps, params.plot, params.assemble)
+    asm = ASSEMBLE(embeddings, vis.umaps, params.umap, params.assemble)
 
     publish:
     // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv
@@ -261,7 +261,7 @@ workflow {
     // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad') and where the counts object is ('.../atlas.gex.h5ad')
     embeddings = embeddings.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
-               key: "X_${e.run}", umap_key: params.plot ? "X_umap_${e.run}" : null,
+               key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
                embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
                adata: "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
     }
@@ -290,7 +290,7 @@ workflow {
 }
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/output.md).
-// The outputs of a step that is off (--plot, --scib, --assemble) are off too, so no empty index file is written.
+// The outputs of a step that is off (--umap, --scib, --assemble) are off too, so no empty index file is written.
 // A dataset's files go in its folder (`dir`), e.g. gex/atlas for atlas.gex, gex/samples/S1 for S1.gex and
 // gex/pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run pca_grid-01.
 output {
@@ -323,7 +323,7 @@ output {
     // every figure of a dataset, in its folder's plots/: gex/atlas/plots/pca_grid-01.celltype.png,
     // gex/atlas/plots/compare.celltype.png, ...
     plots: Channel<Plots> {
-        enabled params.plot
+        enabled params.umap
         path { p -> "${p.dir}/" }
     }
     // gex/atlas/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column

@@ -29,7 +29,7 @@ include { Embedding; Umap; Plots } from '../../../workflows/types'
  */
 workflow VISUALISE {
     take:
-    embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --plot
+    embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --umap
     umap_args: String               // '--n-neighbors 15 --min-dist 0.5 --seed 4'
     umap_engine: String             // 'gpu': cpu or gpu, from --umap_engine or --engine (auto: gpu)
     plot_color_by: String?          // null: --plot_color_by, the obs columns and genes to colour by

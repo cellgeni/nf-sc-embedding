@@ -43,11 +43,11 @@ gex/atlas/
                                   .zarr store keeps its extension)
   atlas.gex.inspect.json          cells, features, stored values, batch and label counts
   atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
-                                  UMAP (obsm X_umap_<run>, with --plot); no count matrix, var or layers
+                                  UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
   embeddings/embeddings.csv       one row per obsm entry of the slim object
   embeddings/embeddings.json      the same entries, each with its step's full summary
-  plots/<run>.<colour>.png        one UMAP per run and colour (--plot)
-  plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--plot, two or more runs)
+  plots/<run>.<colour>.png        one UMAP per run and colour (--umap)
+  plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--umap, two or more runs)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
                                   every run that shares it, so the run column holds the task id
   scib/atlas.gex.scib.csv         every run's scores, with Bio conservation, Batch correction and Total (--scib)
@@ -103,7 +103,7 @@ dataset's folder, relative to `--outdir`.
 |---|---|
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
 | `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
-| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--plot`), embeddings (the slim object), adata (the counts object) |
+| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), adata (the counts object) |
 | `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 

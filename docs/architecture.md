@@ -189,7 +189,7 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ EMBED_ATAC  atac:lsi      SNAPATAC2_SELECTFEATURES → ATAC_LSI                one selection task shared by
  │             atac:spectral SNAPATAC2_SELECTFEATURES → SNAPATAC2_SPECTRAL      both routes
  │             +harmony [phase 3]; atac:peakvi [phase 4]
- ├ VISUALISE   --plot (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
+ ├ VISUALISE   --umap (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
  │             figure per run and colour, and one comparison figure per colour
  ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against the
  │             modality's baseline (a hidden reference); SCIBMETRICS_COLLECT per dataset (table and figure, a row per

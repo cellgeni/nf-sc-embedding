@@ -158,7 +158,7 @@
       "type": "object",
       "fa_icon": "fas fa-chart-area",
       "properties": {
-        "plot": { "type": "boolean", "default": true, "description": "Draw a UMAP of every run." },
+        "umap": { "type": "boolean", "default": true, "description": "Compute a UMAP of every run and draw its figures." },
         "plot_color_by": {
           "type": "string",
           "description": "Comma-separated obs columns and genes to colour cells by (scanpy's color).",
