@@ -23,7 +23,8 @@ process SCANPY_PLOTEMBEDDING {
 
     stage:
     stageAs adata, 'input/*'
-    // Every run's UMAP is named <dataset>.<step>.umap.h5ad by its task, so each gets its own directory
+    // UMAPs can share a file name (in this pipeline a UMAP is <task>.umap.umap.h5ad, e.g.
+    // atlas.rna.pca-02.umap.umap.h5ad, and runs that share a task list the same file), so each gets its own directory
     stageAs umaps, 'umap*/*'
 
     output:

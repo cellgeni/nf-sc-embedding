@@ -129,7 +129,7 @@ def main(argv=None):
     colours = keys or [None]
     for name, view in runs:
         for key in colours:
-            fig = sc.pl.embedding(view, basis="umap", color=key, show=False, return_fig=True, frameon=False,
+            fig = sc.pl.embedding(view, basis="umap", color=key, show=False, return_fig=True,
                                   size=args.point_size, title=f"{name}" + (f" — {key}" if key else ""))
             fig.savefig(f"plots/{safe(name)}.{safe(key or 'umap')}.png", dpi=args.dpi, bbox_inches="tight")
             plt.close(fig)
@@ -143,7 +143,7 @@ def main(argv=None):
                 fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4.5 * nrows), squeeze=False)
                 for index, (name, view) in enumerate(page):
                     last = index == len(page) - 1
-                    sc.pl.embedding(view, basis="umap", color=key, ax=axes.flat[index], show=False, frameon=False,
+                    sc.pl.embedding(view, basis="umap", color=key, ax=axes.flat[index], show=False,
                                     size=args.point_size, title=name,
                                     legend_loc="right margin" if last else "none", colorbar_loc="right" if last else None)
                 for ax in list(axes.flat)[len(page):]:
