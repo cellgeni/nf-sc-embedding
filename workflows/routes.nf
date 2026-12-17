@@ -38,12 +38,12 @@ def stepParams() -> Map<String, List<String>> {
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
 def autoGpuSteps() -> List<String> {
-    return ['lsi', 'spectral', 'umap', 'scib']
+    return ['lsi', 'spectral', 'neighbors', 'umap', 'scib']
 }
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['preprocess', 'pca', 'lsi', 'spectral', 'umap', 'scib']
+    return ['preprocess', 'pca', 'lsi', 'spectral', 'neighbors', 'umap', 'scib']
 }
 
 def stringValues(values: Map) -> Map<String, String> {
@@ -285,6 +285,15 @@ def preprocessArgs(values: Map<String, String>) -> String {
         "--n-top-genes ${values['hvg_n_top_genes']}",
         values['hvg_batch_key'] ? "--batch-key '${values['hvg_batch_key']}'" : '',
     ].findAll { a -> a }.join(' ')
+}
+
+// The kNN graph and the UMAP take the pipeline's parameters, the same for every run (as main.nf passes them)
+def neighborsArgs(values: Map<String, String>) -> String {
+    return "--n-neighbors ${values['neighbors_n_neighbors']}"
+}
+
+def umapArgs(values: Map<String, String>) -> String {
+    return "--min-dist ${values['umap_min_dist']} --seed ${values['seed']}"
 }
 
 def pcaArgs(values: Map<String, String>) -> String {

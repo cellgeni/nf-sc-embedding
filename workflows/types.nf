@@ -147,15 +147,42 @@ record Embedding {
     n_runs: Integer
 }
 
-// A two-dimensional UMAP of one run's embedding and its step summary, with what ASSEMBLE needs from the run (adata,
-// n_runs)
+// The kNN graph of one run's embedding: graph is a slim object with the cell names, obsp connectivities and
+// distances and uns['neighbors'], computed once per embedding task (task: <embedding_task>.neighbors, shared by the
+// runs of that task) with params (neighbors_n_neighbors, and neighbors_engine resolved to cpu or gpu); summary is its
+// step summary. It carries the run's embedding (embedding_task, key, embedding), which UMAP reads with it, and what
+// later steps need from the run's dataset (adata, nnz, n_batches, n_runs).
+record Neighbors {
+    id: String
+    run: String
+    dataset: String
+    dir: String
+    embedding_task: String
+    key: String
+    embedding: Path
+    task: String
+    graph: Path
+    summary: Path
+    params: Map<String, String>
+    adata: Path
+    nnz: Long
+    n_batches: Integer
+    n_runs: Integer
+}
+
+// A two-dimensional UMAP of one run's embedding, drawn from its kNN graph once per embedding task (task:
+// <embedding_task>.umap) with params (umap_min_dist, seed, and umap_engine resolved to cpu or gpu), and its step
+// summary, with what ASSEMBLE needs from the run (key, the embedding's obsm key; adata; n_runs)
 record Umap {
     id: String
     run: String
     dataset: String
     dir: String
+    key: String
+    task: String
     umap: Path
     summary: Path
+    params: Map<String, String>
     adata: Path
     n_runs: Integer
 }

@@ -1,0 +1,56 @@
+nextflow.enable.types = true
+
+include { SCANPY_NEIGHBORS } from '../../../modules/cellgeni/scanpy/neighbors'
+include { Embedding; Neighbors } from '../../../workflows/types'
+include { neighborsArgs } from '../../../workflows/routes'
+
+/*
+ * NEIGHBORS: the kNN graph of every embedding, once per embedding task (runs that share one share its graph), by
+ * exact search on both engines. UMAP reads it, and each run's graph is published as two npz files (ASSEMBLE).
+ *
+ * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
+ *
+ *   STEP 1   SCANPY_NEIGHBORS   once per embedding task: a slim object with obsp connectivities and distances
+ *   STEP 2   back to runs       each run picks up its embedding task's graph
+ *
+ * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
+ * where 5 runs have 4 PCA tasks, so 4 graph tasks:
+ *
+ *   run           embedding task    graph task
+ *   pca           atlas.gex.pca-01  atlas.gex.pca-01.neighbors
+ *   pca_grid-01   atlas.gex.pca-02  atlas.gex.pca-02.neighbors
+ *   pca_grid-02   atlas.gex.pca-03  atlas.gex.pca-03.neighbors
+ *   pca_grid-03   atlas.gex.pca-04  atlas.gex.pca-04.neighbors
+ *   pca_grid-04   atlas.gex.pca-01  atlas.gex.pca-01.neighbors   the same embedding as pca, so the same graph
+ */
+workflow NEIGHBORS {
+    take:
+    embeddings: Channel<Embedding>          // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01
+    neighbors_params: Map<String, String>   // [neighbors_n_neighbors: '15', neighbors_engine: 'gpu']
+
+    main:
+    // STEP 1: SCANPY_NEIGHBORS, once per embedding task
+    // graphs: record(id, meta, neighbors, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.neighbors
+    // (atlas.gex.pca-02.neighbors.neighbors.h5ad). Runs that share an embedding task give the same record: unique
+    // keeps one.
+    graphs = SCANPY_NEIGHBORS(
+        embeddings.map { e -> record(id: "${e.task}.neighbors", embedding: e.embedding, key: e.key) }
+            .unique()
+            .map { t -> record(id: t.id, meta: record(engine: neighbors_params['neighbors_engine']),
+                               embedding: t.embedding, embedding_key: t.key,
+                               scanpy_neighbors_args: neighborsArgs(neighbors_params), output_prefix: t.id) }
+    )
+
+    emit:
+    // STEP 2: back to runs. Neighbors, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's graph,
+    // joined by graph task id (many runs to one task)
+    neighbors: Channel<Neighbors> = embeddings
+        .map { e -> record(task: "${e.task}.neighbors", id: e.id, run: e.run, dataset: e.dataset, dir: e.dir,
+                           embedding_task: e.task, key: e.key, embedding: e.embedding, adata: e.adata, nnz: e.nnz,
+                           n_batches: e.n_batches, n_runs: e.n_runs) }
+        .join(graphs.map { g -> record(task: g.id, graph: g.neighbors, summary: g.summary) }, by: 'task')
+        .map { n -> record(id: n.id, run: n.run, dataset: n.dataset, dir: n.dir, embedding_task: n.embedding_task,
+                           key: n.key, embedding: n.embedding, task: n.task, graph: n.graph, summary: n.summary,
+                           params: neighbors_params, adata: n.adata, nnz: n.nnz, n_batches: n.n_batches,
+                           n_runs: n.n_runs) }
+}

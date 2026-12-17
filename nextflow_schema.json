@@ -116,12 +116,13 @@
           "default": "auto",
           "enum": ["cpu", "gpu", "auto"],
           "description": "Where GPU-capable steps run: cpu, gpu, or auto (per tool, the measured winner).",
-          "help_text": "auto puts lsi, spectral, umap and scib on the GPU, preprocess and pca on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
+          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU, preprocess and pca on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
         },
         "preprocess_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of RNA normalisation and HVG selection." },
         "pca_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PCA." },
         "lsi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ATAC LSI." },
         "spectral_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the ATAC spectral embedding." },
+        "neighbors_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the kNN graphs (exact search on both)." },
         "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
       }
@@ -162,8 +163,22 @@
         "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
       }
     },
+    "neighbors_options": {
+      "title": "kNN graph",
+      "type": "object",
+      "fa_icon": "fas fa-project-diagram",
+      "properties": {
+        "neighbors_n_neighbors": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 2,
+          "description": "Neighbours per cell in each embedding's kNN graph, the cell itself included.",
+          "help_text": "The graph is found by exact search on both engines and published as neighbors/<run>.connectivities.npz and .distances.npz; the UMAPs are drawn from it."
+        }
+      }
+    },
     "figure_options": {
-      "title": "Figures",
+      "title": "UMAPs and figures",
       "type": "object",
       "fa_icon": "fas fa-chart-area",
       "properties": {
@@ -174,7 +189,6 @@
           "help_text": "Replaces the default colours (the batch column when a dataset has two or more batches, and --label_key). Genes are drawn as log-normalised expression. A key a dataset lacks is skipped with a warning."
         },
         "plot_dpi": { "type": "integer", "default": 150, "minimum": 50, "description": "Resolution of the PNG figures." },
-        "umap_n_neighbors": { "type": "integer", "default": 15, "minimum": 2, "description": "Neighbours of the kNN graph behind each UMAP." },
         "umap_min_dist": { "type": "number", "default": 0.5, "description": "UMAP min_dist." }
       }
     },
@@ -235,6 +249,7 @@
     { "$ref": "#/$defs/engine_options" },
     { "$ref": "#/$defs/gex_options" },
     { "$ref": "#/$defs/atac_options" },
+    { "$ref": "#/$defs/neighbors_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },
     { "$ref": "#/$defs/output_options" },

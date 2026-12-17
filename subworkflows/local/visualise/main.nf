@@ -2,17 +2,18 @@ nextflow.enable.types = true
 
 include { SCANPY_UMAP } from '../../../modules/cellgeni/scanpy/umap'
 include { SCANPY_PLOTEMBEDDING } from '../../../modules/cellgeni/scanpy/plotembedding'
-include { Embedding; Umap; Plots } from '../../../workflows/types'
+include { Neighbors; Umap; Plots } from '../../../workflows/types'
+include { umapArgs } from '../../../workflows/routes'
 
 /*
- * VISUALISE: a UMAP of every embedding (once per embedding task: runs that share one share its UMAP), then the
- * figures of each dataset: one per run and colour, and one comparison per colour. Colours: --plot_color_by, or else
+ * VISUALISE: a UMAP of every embedding, drawn from its kNN graph (once per embedding task: runs that share one share
+ * its UMAP), then the figures of each dataset: one per run and colour, and one comparison per colour. Colours: --plot_color_by, or else
  * the batch column (when the dataset has two or more batches) and the label column. Each embedding carries its
  * dataset's run count, so a dataset's figures start as soon as its own UMAPs are done.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
- *   STEP 1   SCANPY_UMAP           once per embedding task: a slim object with obsm['X_umap']
+ *   STEP 1   SCANPY_UMAP           once per embedding task, from its graph: a slim object with obsm['X_umap']
  *   STEP 2   back to runs          each run picks up its embedding task's UMAP
  *   STEP 3   gather per dataset    a dataset's UMAPs, as soon as all of its runs have one
  *   STEP 4   SCANPY_PLOTEMBEDDING  once per dataset: the PNG figures
@@ -29,40 +30,41 @@ include { Embedding; Umap; Plots } from '../../../workflows/types'
  */
 workflow VISUALISE {
     take:
-    embeddings: Channel<Embedding>  // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01; none without --umap
-    umap_args: String               // '--n-neighbors 15 --min-dist 0.5 --seed 4'
-    umap_engine: String             // 'gpu': cpu or gpu, from --umap_engine or --engine (auto: gpu)
-    plot_color_by: String?          // null: --plot_color_by, the obs columns and genes to colour by
-    batch_key: String               // 'sample': coloured by when the dataset has two or more batches
-    label_key: String               // 'celltype': coloured by when --plot_color_by is not given
-    plot_args: String               // "--dpi 150 --counts-key 'X'"
+    graphs: Channel<Neighbors>         // 36: each run's embedding and its kNN graph, e.g. atlas.gex.pca_grid-01; none
+                                       // without --umap
+    umap_params: Map<String, String>   // [umap_min_dist: '0.5', seed: '4', umap_engine: 'gpu']
+    plot_color_by: String?             // null: --plot_color_by, the obs columns and genes to colour by
+    batch_key: String                  // 'sample': coloured by when the dataset has two or more batches
+    label_key: String                  // 'celltype': coloured by when --plot_color_by is not given
+    plot_args: String                  // "--dpi 150 --counts-key 'X'"
 
     main:
     // STEP 1: SCANPY_UMAP, once per embedding task
     // umaps: record(id, meta, umap, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap (atlas.gex.pca-02.umap.umap.h5ad).
     // Runs that share an embedding task give the same record: unique keeps one.
     umaps = SCANPY_UMAP(
-        embeddings.map { e -> record(id: "${e.task}.umap", embedding: e.embedding, key: e.key) }
+        graphs.map { g -> record(id: "${g.embedding_task}.umap", embedding: g.embedding, key: g.key, graph: g.graph) }
             .unique()
-            .map { t -> record(id: t.id, meta: record(engine: umap_engine), embedding: t.embedding,
-                               embedding_key: t.key, scanpy_umap_args: umap_args, output_prefix: t.id) }
+            .map { t -> record(id: t.id, meta: record(engine: umap_params['umap_engine']), embedding: t.embedding,
+                               embedding_key: t.key, neighbors: t.graph, scanpy_umap_args: umapArgs(umap_params),
+                               output_prefix: t.id) }
     )
 
     // STEP 2: back to runs
     // run_umaps: Umap, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
     // id (many runs to one task)
-    run_umaps = embeddings
-        .map { e -> record(umap_task: "${e.task}.umap", id: e.id, run: e.run, dataset: e.dataset, dir: e.dir,
-                           adata: e.adata, n_runs: e.n_runs) }
-        .join(umaps.map { u -> record(umap_task: u.id, umap: u.umap, summary: u.summary) }, by: 'umap_task')
-        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, dir: u.dir, umap: u.umap, summary: u.summary,
-                           adata: u.adata, n_runs: u.n_runs) }
+    run_umaps = graphs
+        .map { g -> record(task: "${g.embedding_task}.umap", id: g.id, run: g.run, dataset: g.dataset, dir: g.dir,
+                           key: g.key, adata: g.adata, n_runs: g.n_runs) }
+        .join(umaps.map { u -> record(task: u.id, umap: u.umap, summary: u.summary) }, by: 'task')
+        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, dir: u.dir, key: u.key, task: u.task,
+                           umap: u.umap, summary: u.summary, params: umap_params, adata: u.adata, n_runs: u.n_runs) }
 
     // STEP 3: gather per dataset
     // per_dataset: record(dataset, dir, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 5 UMAPs. groupBy
     // emits a dataset as soon as its n_runs UMAPs are in; they are sorted by run name.
-    per_dataset = embeddings
-        .map { e -> record(id: e.id, nnz: e.nnz, n_batches: e.n_batches) }
+    per_dataset = graphs
+        .map { g -> record(id: g.id, nnz: g.nnz, n_batches: g.n_batches) }
         .join(run_umaps, by: 'id')
         .map { u -> tuple(u.dataset, u.n_runs, u) }
         .groupBy()

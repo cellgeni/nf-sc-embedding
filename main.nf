@@ -38,6 +38,7 @@ include { INGEST } from './subworkflows/local/ingest'
 include { DATASETS } from './subworkflows/local/datasets'
 include { EMBED_GEX } from './subworkflows/local/embed_gex'
 include { EMBED_ATAC } from './subworkflows/local/embed_atac'
+include { NEIGHBORS } from './subworkflows/local/neighbors'
 include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
@@ -71,6 +72,7 @@ params {
     pca_engine: String?
     lsi_engine: String?
     spectral_engine: String?
+    neighbors_engine: String?
     umap_engine: String?
     scib_engine: String?
 
@@ -95,11 +97,13 @@ params {
     spectral_weighted_by_sd: Boolean = true
     seed: Integer = 4
 
-    // Figures
+    // kNN graph of every embedding
+    neighbors_n_neighbors: Integer = 15
+
+    // UMAPs and figures
     umap: Boolean = true
     plot_color_by: String?
     plot_dpi: Integer = 150
-    umap_n_neighbors: Integer = 15
     umap_min_dist: Float = 0.5
 
     // scib-metrics
@@ -182,7 +186,6 @@ workflow {
     //                                   names, with --barcode_delimiter)
     //   concat_args   '--join outer'    ADATA_CONCAT
     //   inspect_args  "--batch-key 'sample' --label-key 'celltype'"   ANNDATA_INSPECT
-    //   umap_args     '--n-neighbors 15 --min-dist 0.5 --seed 4'      SCANPY_UMAP
     //   plot_args     "--dpi 150 --counts-key 'X'"                    SCANPY_PLOTEMBEDDING
     //   scib_args     "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def name_args = params.barcode_delimiter
@@ -194,14 +197,19 @@ workflow {
     def attach_args = attach_on ? "--on '${attach_on}'" : ''
     def concat_args = "--join ${params.concat_join}"
     def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}'"
-    def umap_args = "--n-neighbors ${params.umap_n_neighbors} --min-dist ${params.umap_min_dist} --seed ${params.seed}"
     def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}'"
     def scib_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--fraction ${params.scib_fraction} --seed ${params.seed}"
-    // Engines of UMAP and scib-metrics (a route step's engine is a run parameter, resolved in runSpecs); with
-    // --engine auto (the default), both 'gpu'
+    // Engines of the kNN graph, UMAP and scib-metrics (a route step's engine is a run parameter, resolved in
+    // runSpecs); with --engine auto (the default), all 'gpu'
+    def neighbors_engine = resolveEngine('neighbors', params.neighbors_engine ?: params.engine)
     def umap_engine = resolveEngine('umap', params.umap_engine ?: params.engine)
     def scib_engine = resolveEngine('scib', params.scib_engine ?: params.engine)
+    // The parameters of the kNN graph and the UMAP, the same for every run (routes.nf builds their arguments, and the
+    // listings show them): [neighbors_engine: 'gpu', neighbors_n_neighbors: '15'] and
+    // [seed: '4', umap_engine: 'gpu', umap_min_dist: '0.5']
+    def neighbors_params = [neighbors_engine: neighbors_engine, neighbors_n_neighbors: "${params.neighbors_n_neighbors}"]
+    def umap_params = [seed: "${params.seed}", umap_engine: umap_engine, umap_min_dist: "${params.umap_min_dist}"]
 
     // STEP 1: members
     // rows: List<Row>, once: the samplesheet's 7 rows, gathered in samplesheet order (toList: collect's Bag does not
@@ -275,13 +283,16 @@ workflow {
     // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
     references = computed.filter { e -> e.run == baselines[e.modality] }
 
-    // STEP 6: figures and scores, each turned on by its flag (`filter { _e -> params.umap }` passes every embedding
-    // or none, so no task of that subworkflow starts when the flag is off), and each dataset's slim object of
+    // STEP 6: the kNN graph of every embedding. graphs: Neighbors, 36, e.g. atlas.gex.pca_grid-01
+    graphs = NEIGHBORS(embeddings, neighbors_params)
+
+    // STEP 7: figures and scores, each turned on by its flag (`filter { _g -> params.umap }` passes every graph or
+    // none, so no task of that subworkflow starts when the flag is off), and each dataset's slim object of
     // embeddings, with a copy of its counts object with --assemble.
     // vis.umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
     vis = VISUALISE(
-        embeddings.filter { _e -> params.umap }, umap_args, umap_engine, params.plot_color_by, params.batch_key,
-        params.label_key, plot_args
+        graphs.filter { _g -> params.umap }, umap_params, params.plot_color_by, params.batch_key, params.label_key,
+        plot_args
     )
     // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
