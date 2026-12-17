@@ -18,9 +18,10 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   names in obs `original_obs_names`, or the column `--original_names_key` names: objects often have a `barcode`
   column already). RNA features are named by gene id, with the symbols in `var['gene_symbols']`.
 - **Routes:**
-  - `gex:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
-    counts is never selected (rapids-singlecell 0.18's cut-off let them through), and the GPU PCA leaves out any it is
-    given (rapids-singlecell refuses them);
+  - `gex:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. Genes without
+    counts are left out before the selection, as scanpy's `recipe_zheng17` does: `cell_ranger`'s percentile bins
+    failed when more than 10% of the genes had none (PBMC10K), and rapids-singlecell 0.18's cut-off let them through.
+    The GPU PCA leaves out any gene without values it is given (rapids-singlecell refuses them);
   - `atac:lsi`: feature selection → TF-IDF → SVD, with SciPy or CuPy. TF-IDF divides by the cell's counts over
     every feature, as in Signac, and the SVD is of the selected features. TF-IDF scales the counts in place, with no
     copy of the matrix (muon's diagonal products failed on the GPU at 1.35e9 non-zeros). On CPU, ARPACK's sparse

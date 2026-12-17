@@ -7,7 +7,8 @@ their raw counts, var the selection statistics, obs the cell names (and the batc
 
 Counts are read from --counts-key (X, layers/<name> or raw/X) and must be whole numbers: X is never assumed to hold
 counts. Flavours seurat and cell_ranger select on the log-normalised values, seurat_v3 and seurat_v3_paper on the
-counts; --batch-key selects within each batch and merges. A gene without counts is never selected.
+counts; --batch-key selects within each batch and merges. Genes without counts are left out before the selection,
+as scanpy's recipe_zheng17 does.
 """
 
 import argparse
@@ -118,6 +119,15 @@ def main(argv=None):
         if args.batch_key not in obs:
             raise SystemExit(f"--batch-key {args.batch_key} is not an obs column")
         adata.obs[args.batch_key] = pd.Categorical(obs[args.batch_key].astype(str).to_numpy())
+    # Genes without counts are left out before the selection, as scanpy's recipe_zheng17 does: cell_ranger bins genes by
+    # percentiles of their mean, which fails when more than 10% of them have no counts (pandas: "Bin edges must be
+    # unique") and otherwise skews the lowest bin. rapids-singlecell 0.18 also let them through its cut-off (their
+    # normalised dispersion is NaN, which it maps to 0).
+    n_genes = adata.n_vars
+    expressed = np.bincount(counts.indices[counts.data != 0], minlength=n_genes) > 0
+    if not expressed.all():
+        log.info("%d genes without counts left out before the selection", int((~expressed).sum()))
+        adata = adata[:, expressed].copy()
     adata.layers["counts"] = adata.X.copy()
     hvg_options = {
         "flavor": args.flavor,
@@ -144,14 +154,7 @@ def main(argv=None):
         sc.pp.log1p(adata)
         sc.pp.highly_variable_genes(adata, **hvg_options)
 
-    # A gene without counts is never highly variable. rapids-singlecell 0.18 keeps scanpy's old cut-off, which lets
-    # genes with no normalised dispersion (NaN) through whenever the n-th highest one is <= 0.
-    raw = sp.csr_matrix(adata.layers["counts"])
-    expressed = np.bincount(raw.indices[raw.data != 0], minlength=adata.n_vars) > 0
-    flagged = adata.var["highly_variable"].to_numpy(dtype=bool)
-    if (flagged & ~expressed).any():
-        log.info("%d genes without counts left out of the highly variable genes", int((flagged & ~expressed).sum()))
-    selected = flagged & expressed
+    selected = adata.var["highly_variable"].to_numpy(dtype=bool)
     if selected.sum() < 2:
         raise SystemExit(f"only {int(selected.sum())} highly variable genes: raise --n-top-genes")
     prepared = adata[:, selected].copy()
@@ -167,7 +170,7 @@ def main(argv=None):
     summary = {
         "step": "preprocess",
         "n_obs": int(prepared.n_obs),
-        "n_vars_in": int(adata.n_vars),
+        "n_vars_in": int(n_genes),
         "n_vars": int(prepared.n_vars),
         "params": params,
         "device": "gpu" if args.gpu else "cpu",

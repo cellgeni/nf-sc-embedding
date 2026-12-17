@@ -216,8 +216,13 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead
   (the TF-IDF kernel in `atac_lsi.py`).
 - **rapids-singlecell 0.18.1's HVG cut-off lets genes without counts through:** their normalised dispersion is NaN,
-  which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). The preprocess drops
-  them. Its sparse PCA also refuses them ("There are genes with zero expression"): `scanpy_pca.py` masks them out.
+  which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). Its sparse PCA also
+  refuses them ("There are genes with zero expression"): `scanpy_pca.py` masks them out.
+- **scanpy's `cell_ranger` HVG flavour bins genes by percentiles of their mean** and fails ("Bin edges must be
+  unique") when more than 10% of them have no counts, as in most raw 10x matrices (PBMC10K: 7,079 of 36,601). Below
+  that, those genes skew its lowest bin: on REQ-85978's pooled object (7.5%) they changed 921 of 2,000 selected genes.
+  The preprocess leaves genes without counts out before selecting, as `recipe_zheng17` does; that changed at most 4
+  genes of 2,000–5,000 for `seurat` and `seurat_v3`.
 - **Cells similar to no other cell** (most have no counts in the selected peaks) are embedded at the origin by both
   engines. snapATAC2 alone gives each cell without counts an eigenvalue-1 component of its own (6 of the 27 kept on
   REQ-85978's pooled object), mixed with the trivial one, and fails (ARPACK error -9999) on a cell whose peaks no

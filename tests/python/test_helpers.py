@@ -290,6 +290,23 @@ def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
     assert np.isfinite(evecs).all() and not evecs[isolated].any()
 
 
+@pytest.mark.parametrize("flavor", ["seurat", "cell_ranger", "seurat_v3"])
+def test_preprocess_leaves_out_genes_without_counts(tmp_path, flavor):
+    # cell_ranger's percentile bins failed ("Bin edges must be unique") with more than 10% of the genes at 0 (PBMC10K)
+    prep = load("modules/cellgeni/scanpy/preprocess/resources/usr/bin/scanpy_preprocess.py", "scanpy_preprocess")
+    rng = np.random.default_rng(6)
+    counts = rng.poisson(rng.gamma(0.5, 2.0, size=300), size=(200, 300)).astype(np.float32)
+    counts[:, :40] = 0
+    data = ad.AnnData(X=sp.csr_matrix(counts))
+    data.write_h5ad(tmp_path / "counts.h5ad")
+    args = ["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / flavor), "--flavor", flavor,
+            "--n-top-genes", "100"]
+    assert prep.main(args) == 0
+    selected = set(ad.read_h5ad(tmp_path / f"{flavor}.preprocess.h5ad").var_names)
+    assert len(selected) == 100 and not selected & set(data.var_names[:40])
+    assert json.loads((tmp_path / f"{flavor}.preprocess.json").read_text())["n_vars_in"] == 300
+
+
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
 def test_gpu_preprocess_selects_no_gene_without_counts(tmp_path):
     prep = load("modules/cellgeni/scanpy/preprocess/resources/usr/bin/scanpy_preprocess.py", "scanpy_preprocess")
