@@ -7,16 +7,15 @@
       "n_dims": 50,
       "n_obs": 10849,
       "params": {
-        "counts_key": "X",
         "drop_first": false,
+        "matrix_key": "X",
         "n_comps": 50,
         "n_features": 100000,
         "scale_embeddings": true,
-        "scale_factor": 10000.0,
         "seed": 4
       },
       "route": "atac:lsi",
-      "runtime_s": 343.3,
+      "runtime_s": 95.0,
       "step": "lsi",
       "versions": {
         "anndata": "0.13.4",
@@ -33,16 +32,15 @@
       "n_dims": 50,
       "n_obs": 10849,
       "params": {
-        "counts_key": "X",
         "drop_first": true,
+        "matrix_key": "X",
         "n_comps": 50,
         "n_features": 100000,
         "scale_embeddings": true,
-        "scale_factor": 10000.0,
         "seed": 4
       },
       "route": "atac:lsi",
-      "runtime_s": 178.2,
+      "runtime_s": 133.5,
       "step": "lsi",
       "versions": {
         "anndata": "0.13.4",
@@ -59,16 +57,14 @@
       "n_dims": 44,
       "n_obs": 10849,
       "params": {
-        "counts_key": "X",
-        "distance_metric": "cosine",
+        "matrix_key": "X",
         "n_comps": 50,
         "n_features": 100000,
-        "sample_size": null,
         "seed": 4,
         "weighted_by_sd": true
       },
       "route": "atac:spectral",
-      "runtime_s": 173.8,
+      "runtime_s": 145.0,
       "step": "spectral",
       "versions": {
         "anndata": "0.13.4",
@@ -85,6 +81,7 @@
       "n_dims": 50,
       "n_obs": 10849,
       "params": {
+        "matrix_key": "X",
         "n_comps": 50,
         "scale": false,
         "scale_max_value": null,
@@ -93,7 +90,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 46.3,
+      "runtime_s": 5.6,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",
@@ -108,6 +105,7 @@
       "n_dims": 50,
       "n_obs": 10849,
       "params": {
+        "matrix_key": "X",
         "n_comps": 50,
         "scale": false,
         "scale_max_value": null,
@@ -116,7 +114,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 140.5,
+      "runtime_s": 7.3,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",
@@ -131,6 +129,7 @@
       "n_dims": 50,
       "n_obs": 10849,
       "params": {
+        "matrix_key": "X",
         "n_comps": 50,
         "scale": false,
         "scale_max_value": null,
@@ -139,7 +138,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 12.5,
+      "runtime_s": 7.8,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",

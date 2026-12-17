@@ -75,10 +75,11 @@ The `pca` run at the defaults: 5,000 highly variable genes (seurat flavour), 50 
 
 {% include pbmc10k.md modality="gex" runs="pca" %}
 
-B cells (memory and naive, with the few plasma cells), the myeloid cells (classical and non-classical monocytes,
-DC2) and the pDCs form groups of their own, and the NK cells one next to the T cells. The T-cell subsets (naive and
+B cells (memory and naive), the myeloid cells (classical and non-classical monocytes, DC2), the few plasma cells
+and the pDCs form groups of their own, and the NK cells one next to the T cells. The T-cell subsets (naive and
 memory, helper and cytotoxic, MAIT, regulatory) make one continuous group, with the naive cytotoxic and MAIT cells
-at its edges: their expression differs in a few genes. The classical monocytes split into two islands.
+at its edges: their expression differs in a few genes. A smaller group of classical monocytes lies apart from the
+main one, next to the non-classical monocytes.
 
 ## References
 

@@ -88,8 +88,6 @@ $$\hat m_i^\top (\hat M^\top \mathbf{1}) - 1$$ leaves float32 rounding noise).
 
 ## On PBMC10K
 
-<!-- PBMC10K: rerun (the run now embeds the TF-IDF instead of the IDF-weighted counts: the figure, the component count, the description and the correlations below change) -->
-
 The `spectral` run on the same 100,000 peaks as LSI. Of the 50 eigenvectors computed, 44 had positive eigenvalues
 and were kept.
 
@@ -99,7 +97,7 @@ The groups are those of LSI, with the monocytes and dendritic cells to one side,
 and the T-cell subsets in one group, the cytotoxic ones to one side of it.
 
 The first eigenvector, the trivial one proportional to $$\sqrt{d_i}$$, correlates with the cells' log total counts
-at 0.87 (no other above 0.17): a cell with more counts is similar to more cells. snapATAC2 keeps it, as the
+at 0.88 (no other above 0.25): a cell with more counts is similar to more cells. snapATAC2 keeps it, as the
 pipeline does; it is one of 44 components here.
 
 ## References

@@ -33,15 +33,12 @@ peaks by their total TF-IDF, `select: none` keeps every peak, and `normalize: no
 The three ATAC runs side by side: LSI with its first component kept and dropped, and the spectral embedding, all of
 the same TF-IDF of the same 100,000 peaks.
 
-<!-- PBMC10K: rerun (the spectral embedding now embeds the TF-IDF: its figure, component count and the sentence below change) -->
-
 {% include pbmc10k.md modality="atac" runs="lsi,lsi_drop_first,spectral" compare=true %}
 
 From accessibility alone, all three separate what the RNA separates: B cells, the myeloid cells (classical and
 non-classical monocytes, DC2, pDC), NK cells and the T cells. Within the T cells, the cytotoxic subsets (naive
 cytotoxic, MAIT, effector memory) and the helper subsets fall to different sides of one group. The spectral
 embedding kept 44 of its 50 eigenvectors: the others had negative eigenvalues.
-<!-- PBMC10K: rerun (44 came from the IDF-weighted counts) -->
 
 ## References
 
