@@ -46,8 +46,8 @@ those on CPU.
 ## kNN graphs
 
 Every graph is an exact search: each cell's distance to every other cell, so its cost grows with the square of the
-cell count. On the GPU (the default) that stays short; on a CPU (`--neighbors_engine cpu`), at a million cells, it
-takes hours. The pipeline does not offer an approximate search: on PBMC10K, scanpy's default (pynndescent) kept 94%
+cell count. On the GPU (the default) REQ-85978's 17,888-cell ATAC object took 11 s; keep large datasets there rather
+than on a CPU (`--neighbors_engine cpu`). The pipeline does not offer an approximate search: on PBMC10K, scanpy's default (pynndescent) kept 94%
 of the exact neighbours, and rapids-singlecell's approximate methods 38–98%
 ([cellgeni/rapids-comparison](https://github.com/cellgeni/rapids-comparison)).
 

@@ -255,6 +255,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   rapids' approximate searches 38–98%. rapids-singlecell keeps each cell as its own neighbour at distance 0 in
   `distances`, scanpy does not: SCANPY_NEIGHBORS drops the diagonal from both matrices, so the engines agree up to
   float32 ties at the k-th neighbour.
+- **GPU UMAPs repeat only on the same GPU model:** on REQ-85978, every phase 10 UMAP computed on tiger22's L40S was
+  bit-identical when phase 11 recomputed it there, but 14 of the 15 computed on a `gpu`-queue A100 differed (15-NN
+  overlap in the UMAP 0.40–0.86): float32 differences between GPUs, which UMAP's layout amplifies. Compare GPU
+  outputs on the same model, by structure rather than coordinates.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
