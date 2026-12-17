@@ -60,6 +60,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     `<dataset>.embeddings.h5ad`, with the cell names, obs and every run's embedding (`X_<run>`) and UMAP
     (`X_umap_<run>`), and no count matrix;
   - `embeddings/embeddings.csv` and `.json` list its entries with each step's summary (dimensions, device, runtime);
+  - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, with rows in
+    the order of `embeddings/obs_names.txt`, so one run loads without the others;
   - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key and
     counts object, for nf-metacells) and `scib.csv`;
   - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
@@ -74,8 +76,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   (`nnz` in each dataset's summary): 58 GB for LSI of 1.35e9 values, which peaked at 37 GB, where a request by file
   size asked for 178 GB. Module caches go to a per-user `/tmp` directory when the job has no `TMPDIR`.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
-  ANNDATA_ASSEMBLE 1.1.0 adds a slim mode (`--slim`: obs and obsm only) and writes a table and a JSON list of its
-  entries with their step summaries.
+  ANNDATA_ASSEMBLE 1.2.0 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
+  entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
+  the cell names, and writes each entry as a numpy file (`--arrays`).
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders

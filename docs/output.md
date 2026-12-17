@@ -27,7 +27,8 @@ results/
       atlas.gex.h5ad              the dataset's counts object
       atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
       atlas.gex.inspect.json
-      embeddings/embeddings.csv, embeddings.json
+      embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
+      umap/<run>.npy
       plots/  scib/
     pbmc/D1/ ...  pbmc/D2/ ...    a split dataset: one folder per value
     samples/S1/ ...  samples/S2/ ...
@@ -46,6 +47,9 @@ gex/atlas/
                                   UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
   embeddings/embeddings.csv       one row per obsm entry of the slim object
   embeddings/embeddings.json      the same entries, each with its step's full summary
+  embeddings/obs_names.txt        the cell names, one per line: the row order of every .npy file below
+  embeddings/<run>.npy            one run's embedding, cells x components (float32)
+  umap/<run>.npy                  one run's UMAP, cells x 2 (--umap)
   plots/<run>.<colour>.png        one UMAP per run and colour (--umap)
   plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--umap, two or more runs)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
@@ -76,19 +80,21 @@ matrix.
 step-specific counts such as the spectral embedding's `n_isolated` (cells similar to no other cell, which it puts at
 the origin).
 
-Load the whole object, or read one entry without the others:
+Load the whole object, or only the runs you need from their numpy files:
 
 ```python
 import anndata as ad
-import h5py
+import numpy as np
 
 emb = ad.read_h5ad("results/gex/atlas/atlas.gex.embeddings.h5ad")
 emb.obsm["X_pca_grid-01"]          # cells x components, indexed by emb.obs_names
 
-with h5py.File("results/gex/atlas/atlas.gex.embeddings.h5ad") as f:
-    x = ad.io.read_elem(f["obsm/X_pca_grid-01"])
-    cells = ad.io.read_elem(f["obs"]).index
+x = np.load("results/gex/atlas/embeddings/pca_grid-01.npy")
+cells = open("results/gex/atlas/embeddings/obs_names.txt").read().split("\n")[:-1]
 ```
+
+Every `.npy` file of a dataset has one row per cell of its slim object, in `obs_names.txt`'s order (the counts
+object's order). A cell without a value is NaN.
 
 Cell names are the dataset's own: barcodes are made unique once, at ingest (`--barcode_delimiter`), so every file
 of a dataset, and every dataset holding the same sample, refers to the same names. Match by name, never by row
@@ -103,7 +109,7 @@ dataset's folder, relative to `--outdir`.
 |---|---|
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
 | `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
-| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), adata (the counts object) |
+| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, umap_npy (empty without `--umap`), adata (the counts object) |
 | `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 

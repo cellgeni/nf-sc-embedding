@@ -104,8 +104,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): `gex/` or `atac/` when the samplesheet
   has both, then the dataset's name (`/<value>` for a split part), with the samples under `samples/` when any row
   names a dataset. `membersOf` works it out and every record after it carries it, so the output block only reads
-  `dir`. Each folder holds the counts object and the slim object of every embedding and UMAP; `index/` holds the
-  index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run reports.
+  `dir`. Each folder holds the counts object, the slim object of every embedding and UMAP, and each run's embedding
+  and UMAP as numpy files (`embeddings/<run>.npy`, `umap/<run>.npy`, rows in `obs_names.txt`'s order); `index/`
+  holds the index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run
+  reports.
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
   a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
 - **Data between steps is standard AnnData:**

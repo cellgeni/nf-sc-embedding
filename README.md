@@ -92,7 +92,8 @@ results/
     <dataset>/        each named dataset; a split dataset has a folder per value
       <dataset>.gex.h5ad              the counts object
       <dataset>.gex.embeddings.h5ad   obs + every run's embedding (obsm X_<run>) and UMAP (X_umap_<run>)
-      embeddings/embeddings.csv, embeddings.json
+      embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
+      umap/<run>.npy
       plots/<run>.<colour>.png, compare.<colour>.png
       scib/<dataset>.gex.scib.csv, <dataset>.gex.scib.svg
     samples/<sample>/ the samples, at the top when no dataset is named

@@ -230,9 +230,10 @@ record Umap       { id; run; dataset; dir; umap; summary; adata; n_runs }   // o
 record Plots      { id; dataset; dir; plots }                         // a dataset's figures
 record Scores     { id; run; dataset; dir; scores }                   // one run's scib scores (its task's)
 record ScoreTable { id; dataset; dir; table; figure }                 // a dataset's scib table
-record Master     { id; dataset; dir; embeddings; table; summary }    // a dataset's slim object and its listing
+record Master     { id; dataset; dir; embeddings; table; summary; obs_names }   // a dataset's slim object, listing
+record Arrays     { id; embedding_npy; umap_npy? }                    // one run's numpy files
 record Assembled  { id; dataset; dir; assembled }                     // --assemble
-record DatasetRow, EmbeddingRow                                       // the rows of datasets.csv, embeddings.csv
+record DatasetRow, EmbeddingRow, UmapFile                             // index rows; a run's UMAP numpy file
 ```
 
 | Item | id | Example |
@@ -354,12 +355,12 @@ results/
   index/
     datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
     runs.csv         run, route, datasets, steps, every resolved parameter
-    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, adata
+    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy, umap_npy, adata
     scib.csv         id, dataset, dir, table, figure
   [gex|atac/]<dataset>[/<part>]/, [gex|atac/][samples/]<sample>/
     <dataset id>.h5ad              the counts object
     <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
-    embeddings/embeddings.csv, embeddings.json
+    embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy;  umap/<run>.npy
     plots/<run>.<colour>.png, compare.<colour>[.<page>].png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble
