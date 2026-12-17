@@ -1,0 +1,22 @@
+{
+    "TF-IDF of 1000 selected peaks": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars_in": 3000,
+                "n_vars": 1000,
+                "params": {
+                    "counts_key": "X",
+                    "scale_factor": 10000.0,
+                    "selected": true
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-17T21:49:49.893879371",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

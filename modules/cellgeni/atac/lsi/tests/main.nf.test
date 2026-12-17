@@ -7,14 +7,14 @@ nextflow_process {
     tag "modules"
     tag "atac/lsi"
 
-    test("30 LSI components of the selected peaks, first dropped") {
+    test("30 LSI components of TF-IDF, first dropped") {
         setup {
-            run("SNAPATAC2_SELECTFEATURES") {
-                script "../../../snapatac2/selectfeatures/main.nf"
+            run("ATAC_TFIDF") {
+                script "../../tfidf/main.nf"
                 process {
                     """
                     input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
-                                      snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
+                                      selected: null, atac_tfidf_args: null, output_prefix: null)
                     """
                 }
             }
@@ -22,8 +22,8 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SNAPATAC2_SELECTFEATURES.out.map { s ->
-                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
+                input[0] = ATAC_TFIDF.out.map { n ->
+                    record(id: n.id, meta: null, adata: n.normalized, selected: null,
                            atac_lsi_args: '--n-comps 30 --drop-first', output_prefix: null)
                 }
                 """
@@ -40,13 +40,43 @@ nextflow_process {
         }
     }
 
+    test("SVD of the counts of 1000 selected peaks") {
+        setup {
+            run("SNAPATAC2_SELECTFEATURES") {
+                script "../../../snapatac2/selectfeatures/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SNAPATAC2_SELECTFEATURES.out.map { s ->
+                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
+                           atac_lsi_args: '--n-comps 20', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.params.n_features == 1000
+            assert summary.n_dims == 20
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {
             process {
                 """
                 input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
-                                  selected: file("${projectDir}/tests/data/atac.h5ad"), atac_lsi_args: null, output_prefix: null)
+                                  selected: null, atac_lsi_args: null, output_prefix: null)
                 """
             }
         }

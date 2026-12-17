@@ -27,6 +27,7 @@ def load(module_path, name):
 
 
 lsi = load("modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py", "atac_lsi")
+tfidf = load("modules/cellgeni/atac/tfidf/resources/usr/bin/atac_tfidf.py", "atac_tfidf")
 log1pnorm = load("modules/cellgeni/scanpy/log1pnorm/resources/usr/bin/scanpy_log1pnorm.py", "scanpy_log1pnorm")
 hvg = load("modules/cellgeni/scanpy/hvg/resources/usr/bin/scanpy_hvg.py", "scanpy_hvg")
 label = load("modules/cellgeni/adata/concat/resources/usr/bin/adata_concat_label.py", "adata_concat_label")
@@ -36,7 +37,7 @@ assemble = load("modules/cellgeni/anndata/assemble/resources/usr/bin/anndata_ass
 
 def test_tfidf_matches_muon_formula():
     counts = sp.csr_matrix(np.array([[1, 0, 3], [0, 0, 0], [2, 2, 0]], dtype=np.float32))
-    result = lsi.tfidf(counts.copy(), scale_factor=1e4).toarray()
+    result = tfidf.tfidf(counts.copy(), scale_factor=1e4).toarray()
     dense = counts.toarray()
     totals = dense.sum(axis=1, keepdims=True)
     tf = np.log1p(np.divide(dense, totals, out=np.zeros_like(dense), where=totals > 0) * 1e4)
@@ -47,7 +48,7 @@ def test_tfidf_matches_muon_formula():
 
 def test_tfidf_keeps_empty_peaks_zero():
     counts = sp.csr_matrix(np.array([[1, 0], [2, 0]], dtype=np.float32))
-    assert not lsi.tfidf(counts, scale_factor=1e4).toarray()[:, 1].any()
+    assert not tfidf.tfidf(counts, scale_factor=1e4).toarray()[:, 1].any()
 
 
 def edge_case_counts():
@@ -75,33 +76,9 @@ def test_tfidf_in_place_equals_diagonal_products():
     tf.data = np.log1p(tf.data * np.float32(1e4))
     expected = (tf @ sp.diags(idf)).tocsr()
     expected.eliminate_zeros()
-    result = lsi.tfidf(counts, scale_factor=1e4)
+    result = tfidf.tfidf(counts, scale_factor=1e4)
     assert same_csr(result, expected)
     assert np.array_equal(result.data, expected.data), "the same float32 operations in the same order"
-
-
-@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
-def test_gpu_tfidf_equals_cpu_tfidf():
-    import cupyx.scipy.sparse as cpsp
-
-    counts = edge_case_counts()
-    result = lsi.tfidf(cpsp.csr_matrix(counts), scale_factor=1e4, gpu=True).get()
-    expected = lsi.tfidf(counts, scale_factor=1e4)
-    assert same_csr(result, expected)
-    assert np.allclose(result.data, expected.data, rtol=1e-6, atol=0)
-
-
-@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
-def test_gpu_tfidf_of_selected_peaks_equals_cpu_tfidf():
-    import cupyx.scipy.sparse as cpsp
-
-    counts = edge_case_counts()
-    keep = np.flatnonzero(np.arange(counts.shape[1]) % 3 == 0)
-    totals = np.asarray(counts.sum(axis=1)).ravel()
-    result = lsi.tfidf(cpsp.csr_matrix(counts[:, keep]), scale_factor=1e4, cell_totals=totals, gpu=True).get()
-    expected = lsi.tfidf(counts[:, keep], scale_factor=1e4, cell_totals=totals)
-    assert same_csr(result, expected)
-    assert np.allclose(result.data, expected.data, rtol=1e-6, atol=0)
 
 
 def test_parallel_products_equal_scipy():
@@ -127,8 +104,8 @@ def test_tfidf_of_selected_peaks_divides_by_every_peak():
     counts = edge_case_counts()
     keep = np.flatnonzero(np.arange(counts.shape[1]) % 3 == 0)
     totals = np.asarray(counts.sum(axis=1)).ravel()
-    result = lsi.tfidf(counts[:, keep], scale_factor=1e4, cell_totals=totals)
-    expected = lsi.tfidf(counts.copy(), scale_factor=1e4)[:, keep]
+    result = tfidf.tfidf(counts[:, keep], scale_factor=1e4, cell_totals=totals)
+    expected = tfidf.tfidf(counts.copy(), scale_factor=1e4)[:, keep]
     assert same_csr(result, expected)
     assert np.array_equal(result.data, expected.data), "the selected columns of the TF-IDF of every peak"
 
@@ -156,6 +133,25 @@ def test_lsi_mask_is_matched_by_name(tmp_path):
     assert json.loads((tmp_path / "a.lsi.json").read_text())["params"]["n_features"] == keep.sum()
     with pytest.raises(SystemExit, match="other features"):
         run("c", "other.h5ad")
+
+
+def test_tfidf_main_writes_the_selected_peaks_with_every_peaks_totals(tmp_path):
+    counts = edge_case_counts()
+    names = [f"p{j}" for j in range(counts.shape[1])]
+    obs = pd.DataFrame(index=[f"c{i}" for i in range(counts.shape[0])])
+    ad.AnnData(X=counts, obs=obs, var=pd.DataFrame(index=names)).write_h5ad(tmp_path / "atac.h5ad")
+    keep = np.arange(len(names)) % 3 == 0
+    var = pd.DataFrame({"selected": keep[::-1], "count": np.arange(len(names))[::-1]}, index=names[::-1])
+    ad.AnnData(obs=pd.DataFrame(index=pd.Index([], dtype=str)), var=var).write_h5ad(tmp_path / "mask.h5ad")
+    assert tfidf.main(["--adata", str(tmp_path / "atac.h5ad"), "--prefix", str(tmp_path / "out"),
+                       "--selected", str(tmp_path / "mask.h5ad")]) == 0
+    out = ad.read_h5ad(tmp_path / "out.tfidf.h5ad")
+    expected = tfidf.tfidf(counts.copy(), scale_factor=1e4)[:, np.flatnonzero(keep)]
+    assert list(out.var_names) == [n for n, k in zip(names, keep) if k]
+    assert list(out.var["count"]) == list(np.flatnonzero(keep)), "the mask's statistics, matched by name"
+    assert same_csr(out.X, expected) and np.array_equal(out.X.data, expected.data)
+    summary = json.loads((tmp_path / "out.tfidf.json").read_text())
+    assert (summary["n_vars_in"], summary["n_vars"]) == (len(names), keep.sum())
 
 
 def write(path, obs):

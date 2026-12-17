@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""Latent semantic indexing of ATAC counts: TF-IDF with muon's formula, then a truncated SVD.
+"""Latent semantic indexing of an ATAC matrix: the truncated SVD that follows TF-IDF.
 
 Writes <prefix>.lsi.h5ad, a slim embedding: the cell names, obsm['X_lsi'] and uns['lsi'] (stdev = singular value /
 sqrt(n_cells - 1)). Also <prefix>.lsi.json, a summary. NumPy/SciPy on CPU, CuPy with --gpu.
 
-Features: var['selected'] of --selected (a feature mask from snapatac2/selectfeatures, matched to the input by name)
-or every feature. TF = counts / total counts of the cell x --scale-factor, then log1p; IDF = number of cells / total
-counts of the peak, then log1p; TF-IDF = TF x IDF. The cell totals are over every feature and the SVD is of the
-selected ones, as in Signac (RunTFIDF on every peak, RunSVD on the top ones). Empty cells and peaks stay zero.
-Components are ordered by decreasing singular value and signed so that each cell vector's largest entry is positive
-(sklearn's svd_flip); cell embeddings are z-scored per component unless --no-scale-embeddings; --drop-first drops the
-first component, which mostly tracks sequencing depth (muon keeps it). Counts come from --counts-key (X, layers/<name>
-or raw/X).
+The matrix is --matrix-key of --adata (X, layers/<name> or raw/X): normally the TF-IDF from atac/tfidf, or the counts
+when a run skips normalisation. Features: var['selected'] of --selected (a feature mask, matched to the input by name)
+or every feature. Components are ordered by decreasing singular value and signed so that each cell vector's largest
+entry is positive (sklearn's svd_flip); cell embeddings are z-scored per component unless --no-scale-embeddings;
+--drop-first drops the first component, which mostly tracks sequencing depth (muon keeps it).
 
 The SVD is ARPACK's, through SciPy's svds as in muon (cupyx's svds on the GPU), from a start vector seeded by --seed.
 ARPACK spends nearly all its time in sparse matrix-vector products, which SciPy computes on one thread: here they use
@@ -67,65 +64,6 @@ def versions(*packages):
     return found
 
 
-def tfidf(counts, scale_factor, cell_totals=None, gpu=False):
-    """CSR float32 TF-IDF of a CSR count matrix (scipy, or cupyx with gpu=True), as muon's tfidf.
-
-    cell_totals, each cell's total counts, default to the sums of the matrix's own columns; main passes the totals
-    over every feature when the matrix holds the selected ones.
-
-    The stored values are scaled where they are, so a float32 CSR input is changed in place, and an entry stored twice
-    would be transformed twice (main sums duplicates first). muon multiplies by diagonal matrices instead, which copies
-    the matrix twice; on the GPU that is a cuSPARSE SpGEMM, which failed with CUSPARSE_STATUS_INSUFFICIENT_RESOURCES at
-    1.35e9 non-zeros.
-    """
-    if gpu:
-        import cupy as xp
-    else:
-        import numpy as xp
-    counts = counts.tocsr()
-    if counts.dtype != xp.float32:
-        counts = counts.astype(xp.float32)
-    n_cells = counts.shape[0]
-    if cell_totals is None:
-        cell_totals = counts.sum(axis=1)
-    cell_totals = xp.asarray(cell_totals, dtype=xp.float32).ravel()
-    peak_totals = xp.asarray(counts.sum(axis=0)).ravel()
-    inv_cell = xp.where(cell_totals > 0, 1.0 / xp.maximum(cell_totals, 1), 0).astype(xp.float32)
-    idf = xp.log1p(xp.where(peak_totals > 0, n_cells / xp.maximum(peak_totals, 1), 0)).astype(xp.float32)
-    scale = xp.float32(scale_factor if scale_factor not in (None, 0) else 1)
-    data = counts.data
-    if gpu:
-        gpu_tfidf_kernel()(counts.indptr, counts.indices, inv_cell, idf, scale, n_cells, data)
-    else:
-        data *= xp.repeat(inv_cell, xp.diff(counts.indptr))
-        if scale != 1:
-            data *= scale
-        xp.log1p(data, out=data)
-        data *= idf[counts.indices]
-    if not bool(xp.all(data)):
-        counts.eliminate_zeros()  # only when needed: cupyx copies the matrix to do it
-    return counts
-
-
-def gpu_tfidf_kernel():
-    """CUDA kernel computing, in place, the TF-IDF of each stored value of a CSR matrix: one thread per value."""
-    import cupy
-
-    return cupy.ElementwiseKernel(
-        "raw I indptr, raw I indices, raw T inv_cell, raw T idf, T scale, int64 n_rows",
-        "T data",
-        """
-        long long lo = 0, hi = n_rows;  // binary search of the value's row: indptr[lo] <= i < indptr[lo + 1]
-        while (hi - lo > 1) {
-            long long mid = (lo + hi) / 2;
-            if (indptr[mid] <= i) lo = mid; else hi = mid;
-        }
-        data = log1pf(data * inv_cell[lo] * scale) * idf[indices[i]];
-        """,
-        "lsi_tfidf",
-    )
-
-
 def parallel_operator(matrix):
     """A float64 LinearOperator of a SciPy CSR matrix whose products with vectors use every CPU thread (numba).
 
@@ -160,9 +98,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
     parser.add_argument("--prefix", required=True, help="output name prefix")
-    parser.add_argument("--counts-key", default="X", help="element with the peak counts: X, layers/<name> or raw/X")
-    parser.add_argument("--selected", help="feature mask from snapatac2/selectfeatures (default: every feature)")
-    parser.add_argument("--scale-factor", type=float, default=1e4, help="multiplies TF before the log")
+    parser.add_argument("--matrix-key", default="X", help="element with the matrix: X, layers/<name> or raw/X")
+    parser.add_argument("--selected", help="feature mask, var['selected'] (default: every feature)")
     parser.add_argument("--n-comps", type=int, default=50)
     parser.add_argument("--no-scale-embeddings", action="store_true", help="keep the raw left singular vectors")
     parser.add_argument("--drop-first", action="store_true", help="drop the first component")
@@ -180,20 +117,18 @@ def main(argv=None):
 
     store = open_store(args.adata)
     try:
-        if args.counts_key not in store:
-            raise SystemExit(f"no element {args.counts_key} in the input")
+        if args.matrix_key not in store:
+            raise SystemExit(f"no element {args.matrix_key} in the input")
         obs_group, var_group = store["obs"], store["var"]
         obs_names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
         var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
-        counts = read_elem(store[args.counts_key])
+        matrix = read_elem(store[args.matrix_key])
     finally:
         if hasattr(store, "close"):
             store.close()
-    counts = sp.csr_matrix(counts) if not sp.issparse(counts) or counts.format != "csr" else counts
-    counts.sum_duplicates()  # tfidf scales stored values, so each entry must be stored once
-    if counts.dtype != np.float32:
-        counts = counts.astype(np.float32)
-    cell_totals = np.asarray(counts.sum(axis=1)).ravel()  # over every feature, before the selection
+    matrix = sp.csr_matrix(matrix) if not sp.issparse(matrix) or matrix.format != "csr" else matrix
+    if matrix.dtype != np.float32:
+        matrix = matrix.astype(np.float32)
     if args.selected:
         selection = ad.read_h5ad(args.selected).var["selected"]
         if not selection.index.equals(var_names):
@@ -204,26 +139,25 @@ def main(argv=None):
     else:
         mask = np.ones(len(var_names), dtype=bool)
     if not mask.all():
-        counts = counts[:, np.flatnonzero(mask)]
-    log.info("%d cells x %d of %d peaks, %d non-zeros", counts.shape[0], counts.shape[1], len(var_names), counts.nnz)
+        matrix = matrix[:, np.flatnonzero(mask)]
+    log.info("%d cells x %d of %d peaks, %d non-zeros", matrix.shape[0], matrix.shape[1], len(var_names), matrix.nnz)
 
     n_extra = int(args.drop_first)
-    n_comps = min(args.n_comps + n_extra, min(counts.shape) - 1)
+    n_comps = min(args.n_comps + n_extra, min(matrix.shape) - 1)
     if n_comps < 1 + n_extra:
-        raise SystemExit(f"cannot compute LSI of a {counts.shape[0]} x {counts.shape[1]} matrix")
+        raise SystemExit(f"cannot compute LSI of a {matrix.shape[0]} x {matrix.shape[1]} matrix")
     if n_comps < args.n_comps + n_extra:
         log.warning("%d components requested, %d possible", args.n_comps, n_comps - n_extra)
 
     if args.gpu:
-        if counts.nnz > NNZ_LIMIT:
-            raise SystemExit(f"{counts.nnz} non-zeros overflow cuSPARSE's int32 indices: run lsi on CPU")
+        if matrix.nnz > NNZ_LIMIT:
+            raise SystemExit(f"{matrix.nnz} non-zeros overflow cuSPARSE's int32 indices: run lsi on CPU")
         gpu_init()
         import cupy as xp
         import cupyx.scipy.sparse as cpsp
         from cupyx.scipy.sparse.linalg import svds
 
-        matrix = tfidf(cpsp.csr_matrix(counts), args.scale_factor, cell_totals, gpu=True)
-        del counts
+        matrix = cpsp.csr_matrix(matrix)
         svd_start = time.time()
         xp.random.seed(args.seed)  # cupyx's svds draws its start vector from cupy.random
         u, s, _ = svds(matrix, k=n_comps)
@@ -231,8 +165,6 @@ def main(argv=None):
         import numpy as xp
         from scipy.sparse.linalg import svds
 
-        matrix = tfidf(counts, args.scale_factor, cell_totals)
-        del counts
         svd_start = time.time()
         u, s, _ = svds(parallel_operator(matrix), k=n_comps, random_state=args.seed)
     del matrix
@@ -254,8 +186,7 @@ def main(argv=None):
         uns={"lsi": {"stdev": np.asarray(s / np.sqrt(len(obs_names) - 1), dtype=np.float64)}},
     )
     slim.write_h5ad(f"{args.prefix}.lsi.h5ad")
-    params = {"counts_key": args.counts_key, "n_features": int(mask.sum()), "scale_factor": args.scale_factor,
-              "n_comps": int(u.shape[1]),
+    params = {"matrix_key": args.matrix_key, "n_features": int(mask.sum()), "n_comps": int(u.shape[1]),
               "scale_embeddings": not args.no_scale_embeddings, "drop_first": args.drop_first, "seed": args.seed}
     summary = {
         "step": "lsi",

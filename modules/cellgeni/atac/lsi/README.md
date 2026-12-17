@@ -1,6 +1,6 @@
 # cellgeni/atac/lsi
 
-LSI of ATAC counts (TF-IDF with muon's formula, then a truncated SVD of the selected features) into a slim embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
@@ -19,9 +19,9 @@ ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, selected: …, atac_l
 |---|---|---|
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
-| `adata` | file | ATAC object. |
-| `selected` | file | Feature mask from snapatac2/selectfeatures (var['selected']), matched by name. TF-IDF divides by each cell's counts over every feature; the SVD is of the selected ones. |
-| `atac_lsi_args` | string | Optional per-item options (--counts-key, --scale-factor, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them. |
+| `adata` | file | ATAC object holding the matrix to decompose (normally atac/tfidf's output). |
+| `selected` | file | Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name; the SVD is of the selected features. |
+| `atac_lsi_args` | string | Optional per-item options (--matrix-key, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 
 ## Output

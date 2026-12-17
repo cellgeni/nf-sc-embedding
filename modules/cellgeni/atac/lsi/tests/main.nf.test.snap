@@ -1,14 +1,13 @@
 {
-    "30 LSI components of the selected peaks, first dropped": {
+    "30 LSI components of TF-IDF, first dropped": {
         "content": [
             {
                 "key": "X_lsi",
                 "n_obs": 400,
                 "n_dims": 30,
                 "params": {
-                    "counts_key": "X",
-                    "n_features": 1000,
-                    "scale_factor": 10000.0,
+                    "matrix_key": "X",
+                    "n_features": 3000,
                     "n_comps": 30,
                     "scale_embeddings": true,
                     "drop_first": true,
@@ -17,7 +16,7 @@
                 "device": "cpu"
             }
         ],
-        "timestamp": "2026-12-16T17:20:19.633115547",
+        "timestamp": "2026-12-17T21:48:58.9486583",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

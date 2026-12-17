@@ -1,0 +1,74 @@
+nextflow_process {
+
+    name "Test Process ATAC_TFIDF"
+    script "../main.nf"
+    process "ATAC_TFIDF"
+
+    tag "modules"
+    tag "atac/tfidf"
+
+    test("TF-IDF of 1000 selected peaks") {
+        setup {
+            run("SNAPATAC2_SELECTFEATURES") {
+                script "../../../snapatac2/selectfeatures/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SNAPATAC2_SELECTFEATURES.out.map { s ->
+                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
+                           atac_tfidf_args: null, output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.normalized).name == 'S1.atac.tfidf.h5ad' },
+                { assert snapshot(summary.subMap(['n_obs', 'n_vars_in', 'n_vars', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("every peak") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  selected: null, atac_tfidf_args: '--scale-factor 1000', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_vars == summary.n_vars_in
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  selected: null, atac_tfidf_args: null, output_prefix: 'S1')
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].normalized).name == 'S1.tfidf.h5ad'
+        }
+    }
+}
