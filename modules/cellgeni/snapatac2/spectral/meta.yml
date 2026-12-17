@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/spectral
-version: 2.0.0
+version: 0.2.0
 kind: Process
 description: >
   Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'],

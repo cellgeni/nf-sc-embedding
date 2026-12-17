@@ -97,12 +97,13 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   method pages show each route's UMAP on PBMC10K (10x's 10k PBMC multiome), from the run in `docs/_scripts/pbmc10k/`.
   It replaces `docs/usage.md` and `docs/output.md`; the README is now a short introduction.
 - **Modules:** 16 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
-  ANNDATA_ASSEMBLE 1.2.0 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
+  Their versions stay at 0.x until they are stable: a breaking change bumps the minor version (0.1.2 to 0.2.0),
+  anything else the patch; none is published yet. ANNDATA_ASSEMBLE 0.1.2 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
   entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
-  the cell names, and writes each entry as a numpy file (`--arrays`). 2.0.0 adds extra columns per entry (`fields`),
+  the cell names, and writes each entry as a numpy file (`--arrays`). 0.2.0 adds extra columns per entry (`fields`),
   a listing per group of entries (`groups`), several step summaries per entry (`summary_names`), and kNN graphs
-  (key `obsp`), aligned by cell name and written as npz files. SCANPY_NEIGHBORS 2.0.0 (nf-metacells' 1.0.0 on typed
-  records, exact search on both engines) is new, and SCANPY_UMAP 2.0.0 draws a UMAP from a given graph.
+  (key `obsp`), aligned by cell name and written as npz files. SCANPY_NEIGHBORS 0.2.0 (nf-metacells' 1.0.0 on typed
+  records, exact search on both engines) is new, and SCANPY_UMAP 0.2.0 draws a UMAP from a given graph.
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders

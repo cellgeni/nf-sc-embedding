@@ -63,8 +63,8 @@ Modules follow the nf-core typed-records proposal: one record in, one record out
 `<tool>_args` and `output_prefix` fields resolved in an `ext` block. GPU-capable modules branch on
 `task.accelerator` (container and `--gpu`) and never set it: the workflow puts each task's engine in `meta.engine`,
 and `conf/base.config` turns it into an accelerator. Module scripts in `resources/usr/bin/` are self-contained.
-Modules use semver and are published to the `cellgeni` namespace of the Nextflow module registry; a published version
-is never changed.
+Modules use semver at 0.x: a breaking change bumps the minor version (0.1.2 to 0.2.0), anything else the patch. They
+are published to the `cellgeni` namespace of the Nextflow module registry; a published version is never changed.
 
 ## Branches and releases
 

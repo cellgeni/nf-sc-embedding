@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/pca
-version: 1.1.0
+version: 0.1.1
 kind: Process
 description: >
   PCA of a prepared RNA object into a slim embedding (cell names, obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on

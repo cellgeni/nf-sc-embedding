@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 2.0.0
+version: 0.2.0
 kind: Process
 description: >
   Writes a dataset object with embeddings from other objects in obsm, matched by cell name: a copy of the dataset

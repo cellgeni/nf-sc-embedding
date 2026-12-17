@@ -7,7 +7,7 @@ on CPU, rapids-singlecell's brute force when the task has an accelerator.
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
 
-Version 2.0.0 follows 1.0.0 from cellgeni/nf-metacells. The input is now a typed record with `meta`, the per-item
+Version 0.2.0 follows 1.0.0 from cellgeni/nf-metacells. The input is now a typed record with `meta`, the per-item
 options are in `scanpy_neighbors_args`, the output is always a slim object, and the search is exact on CPU as well
 (scanpy's own choice above 4,096 cells is pynndescent, which is approximate and depends on its seed).
 

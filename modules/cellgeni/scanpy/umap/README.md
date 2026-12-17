@@ -4,7 +4,7 @@ UMAP of an embedding on its kNN graph (a slim object as SCANPY_NEIGHBORS writes 
 obsm['X_umap']; reads the embedding and the graph only. scanpy on CPU, rapids-singlecell when the task has an
 accelerator.
 
-Version 2.0.0 no longer builds the graph: it takes it as the `neighbors` input (cellgeni/scanpy/neighbors), so a
+Version 0.2.0 no longer builds the graph: it takes it as the `neighbors` input (cellgeni/scanpy/neighbors), so a
 graph is computed once and shared by UMAP and anything else that needs it. `--n-neighbors` and `--metric` move to
 that module.
 

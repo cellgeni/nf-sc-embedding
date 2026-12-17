@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/inspect
-version: 1.0.0
+version: 0.1.0
 kind: Process
 description: >
   Summarises an AnnData store without loading its matrices: cells, features, and the value counts of a batch and a
