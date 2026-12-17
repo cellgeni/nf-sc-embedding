@@ -1,10 +1,11 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 1.1.0
+version: 1.2.0
 kind: Process
 description: >
-  Writes a dataset object with the embeddings of slim objects in obsm, matched by cell name: a copy of the dataset
-  object, or with --slim its obs and obsm only. A JSON and a CSV list the entries.
+  Writes a dataset object with embeddings from other objects in obsm, matched by cell name: a copy of the dataset
+  object, or with --slim its obs and obsm only. A JSON and a CSV list the entries; with --arrays each entry is also
+  written as a numpy file.
 keywords:
   - anndata
   - obsm
@@ -36,18 +37,21 @@ input:
       pattern: "*.{h5ad,zarr}"
     - name: embeddings
       type: file
-      description: "Slim objects; each one's first obsm entry is copied."
-      pattern: "*.h5ad"
+      description: "Objects holding the embeddings (slim or not: only the cell names and one obsm entry are read)."
+      pattern: "*.{h5ad,zarr}"
     - name: names
       type: list
       description: obsm names, in the order of embeddings (X_ is prefixed when missing); an entry the dataset object already has is replaced, with a warning.
+    - name: keys
+      type: list
+      description: "Optional obsm key to take from each object, in the order of embeddings (default: each object's first entry)."
     - name: summaries
       type: file
       description: "Optional step summaries (JSON), in the order of embeddings; each entry of the output JSON carries its own."
       pattern: "*.json"
     - name: anndata_assemble_args
       type: string
-      description: "Optional per-item options: `--slim` keeps only the dataset's obs and the obsm entries. ext.args, set by users, replaces them."
+      description: "Optional per-item options: `--slim` keeps only the dataset's obs and the obsm entries; `--arrays` also writes each entry as a numpy file. ext.args, set by users, replaces them."
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -70,6 +74,10 @@ output:
       type: file
       description: "`<prefix>.csv`: one row per entry, with name, key, step, n_dims, n_missing, device, runtime_s."
       pattern: "*.csv"
+    - name: arrays
+      type: directory
+      description: "With `--arrays`: `<prefix>.arrays/`, each entry as `<key>.npy` (float32, a row per cell in the object's order, NaN where a cell has no value) and `obs_names.txt`, the cell names in that order."
+      pattern: "*.arrays"
 topics:
   - - name: process
       type: string

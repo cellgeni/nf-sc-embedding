@@ -225,6 +225,30 @@ def test_assemble_slim_keeps_obs_and_obsm_and_lists_the_entries(tmp_path, monkey
                                            "n_missing": 0, "device": "gpu", "runtime_s": 2.0}
 
 
+@pytest.mark.parametrize("store", ["h5ad", "zarr"])
+def test_assemble_takes_named_keys_and_writes_arrays_in_the_dataset_order(tmp_path, monkeypatch, store):
+    ad.AnnData(X=sp.random(3, 4, density=0.5, format="csr", dtype=np.float32),
+               obs=pd.DataFrame(index=["c1", "c2", "c3"])).write_h5ad(tmp_path / "data.h5ad")
+    many = ad.AnnData(X=sp.random(2, 4, density=0.5, format="csr", dtype=np.float32),
+                      obs=pd.DataFrame(index=["c3", "c1"]),
+                      obsm={"X_a": np.zeros((2, 2)), "X_b": np.array([[3.0, 3.0, 3.0], [1.0, 1.0, 1.0]])})
+    getattr(many, f"write_{store}")(tmp_path / f"many.{store}")
+    monkeypatch.chdir(tmp_path)
+    assert assemble.main(["--adata", "data.h5ad", "--embeddings", f"many.{store}", f"many.{store}",
+                          "--names", "b", "X_umap_a", "--keys", "X_b", "X_a", "--slim", "--arrays",
+                          "--prefix", "out"]) == 0
+    arrays = tmp_path / "out.arrays"
+    assert sorted(p.name for p in arrays.iterdir()) == ["X_b.npy", "X_umap_a.npy", "obs_names.txt"]
+    assert (arrays / "obs_names.txt").read_text().split() == ["c1", "c2", "c3"]
+    b = np.load(arrays / "X_b.npy")
+    assert b.dtype == np.float32 and b.shape == (3, 3), "the entry --keys names, not the first one"
+    assert np.array_equal(b[[0, 2]], [[1, 1, 1], [3, 3, 3]]) and np.isnan(b[1]).all()
+    assert np.array_equal(b, ad.read_h5ad(tmp_path / "out.h5ad").obsm["X_b"], equal_nan=True)
+    with pytest.raises(SystemExit, match="no obsm\\['X_c'\\]"):
+        assemble.main(["--adata", "data.h5ad", "--embeddings", f"many.{store}", "--names", "c", "--keys", "X_c",
+                       "--prefix", "missing"])
+
+
 def test_plot_file_names_are_safe():
     assert plots.safe("CD4+ T/cells") == "CD4+_T_cells"
     assert plots.safe("pca-01") == "pca-01"
