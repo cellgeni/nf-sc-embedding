@@ -3,7 +3,7 @@
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
 and multiome AnnData, per sample or pooled, with hyperparameter grids, UMAP figures and scib-metrics scores. It took
 over the representation layer of cellgeni/nf-metacells. Design, contracts and roadmap:
-[docs/architecture.md](docs/architecture.md).
+[docs/developers/architecture.md](docs/developers/architecture.md).
 
 ## Environment (Sanger farm)
 
@@ -27,6 +27,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it. Claude's sandbox cannot run commands in a git worktree under `.dev/` (bwrap: "Can't mkdir parents …
   Read-only file system"), so commands there run outside it.
+- **Group quota:** lustre counts a file against its group. The folders here are setgid `cellgeni`, but a tool that
+  sets a file's group itself writes the primary group, `team278`, which has 1 MB on scratch124: a gem install failed
+  with "Disk quota exceeded". Run such tools under `sg cellgeni`, or on the node's `$TMPDIR`.
 - **The login node is CPU-throttled:** run anything heavier than a unit test on a compute node or through LSF
   (`-profile sanger`).
 - **Images too large for the login node's `/tmp`** (the scib-metrics image) fail to pull there with "no space left
@@ -54,6 +57,11 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
+- **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
+  `/docs`; parents in the nav are matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
+  github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site> docs` checks pages,
+  links, anchors and formulas. The method pages' PBMC10K figures and numbers come from `docs/_scripts/pbmc10k/run.sh`
+  (`_data/pbmc10k.json`, `assets/pbmc10k/`).
 
 ## Design rules
 
@@ -99,7 +107,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - `ext.args` is left to users and replaces the record's arguments.
   - `meta` holds only what the task depends on (`engine`, `nnz`), else `null`. Other fields are joined back by
     `id` after the call, because `meta` is part of the task hash: anything carried in it reruns the task on
-    `-resume` when it changes ([docs/architecture.md](docs/architecture.md), "Records").
+    `-resume` when it changes ([docs/developers/architecture.md](docs/developers/architecture.md), "Records").
 - **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
   `conf/modules.config` holds only resources.
 - **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): `gex/` or `atac/` when the samplesheet

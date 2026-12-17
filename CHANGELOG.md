@@ -5,7 +5,7 @@ Pipeline versions are calendar versions (`YY-DDD`); modules have their own semve
 ## Unreleased
 
 First version: the routes nf-metacells computed itself, and the infrastructure every later route builds on
-(docs/architecture.md, phases 0–2).
+(docs/developers/architecture.md, phases 0–2).
 
 ### Added
 - **Datasets:** samplesheet with `id, dataset, gex, atac, metadata, split_by`.
@@ -54,7 +54,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   run, that shares the tasks of a run with the same parameters. Its names, `pca_baseline` and `lsi_baseline`, are
   reserved. Each embedding is scored once, for every run that shares it. Outputs are a table with a row per run and
   scib-metrics' results figure, both unscaled.
-- **Outputs** (docs/output.md):
+- **Outputs** (docs/reference/outputs.md):
   - a folder per dataset: `gex/` and `atac/` first when the samplesheet has both, then each named dataset (a split
     one has a folder per part), then the samples, under `samples/` when named datasets exist;
   - in each: the dataset's counts object (an input used as it is too) and one slim object,
@@ -82,6 +82,11 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
   (`nnz` in each dataset's summary): 58 GB for LSI of 1.35e9 values, which peaked at 37 GB, where a request by file
   size asked for 178 GB. Module caches go to a per-user `/tmp` directory when the job has no `TMPDIR`.
+- **Documentation site** (`docs/`, Jekyll with Just the Docs, for GitHub Pages): a quickstart, getting started, how
+  it works, ten guides, method pages sorted by step, modality and flavour (with the planned methods' principles), a
+  reference of every parameter, sheet column, route and output file, troubleshooting, and developer pages. The
+  method pages show each route's UMAP on PBMC10K (10x's 10k PBMC multiome), from the run in `docs/_scripts/pbmc10k/`.
+  It replaces `docs/usage.md` and `docs/output.md`; the README is now a short introduction.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
   ANNDATA_ASSEMBLE 1.2.0 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
   entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
