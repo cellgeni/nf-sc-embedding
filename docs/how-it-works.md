@@ -1,0 +1,118 @@
+---
+title: How it works
+nav_order: 4
+---
+
+# How it works
+{: .no_toc }
+
+The words the other pages use (sample, dataset, route, run, task), and what the pipeline does with your two sheets.
+
+1. TOC
+{:toc}
+
+## From two sheets to embeddings
+
+```
+samplesheet ─► samples ─► INGEST ─► DATASETS ─┐
+                          10x → AnnData,      │ per sample, pooled, split;
+                          cell metadata       │ each inspected (cells, batches, stored values)
+runs sheet ──► runs (grids expanded) ─────────┤
+                                              ▼
+                     EMBED_GEX, EMBED_ATAC  one task per distinct setting, shared by the runs that agree
+                                              │
+                         ┌────────────────────┼─────────────────────┐
+                         ▼                    ▼                     ▼
+                    VISUALISE             EVALUATE              ASSEMBLE
+                    UMAP per task,        scib-metrics,         one slim .h5ad per dataset,
+                    figures per dataset   datasets with ≥ 2     a .npy per run
+                                          batches
+```
+
+Both sheets are read and checked against each other before any task runs. The pipeline then works out every run
+and the tasks it needs, and prints them. Everything after that is Nextflow channels: a dataset moves on as soon as
+its own samples are ingested, and its figures and scores start as soon as its own runs are done.
+
+## Samples, assays and datasets
+
+A **sample** is one samplesheet `id`. Its files are read once, however many rows name it: the 10x inputs are
+converted to AnnData, its cell metadata is attached, and its cells may be renamed (`--barcode_delimiter`). One
+modality of one sample, read in, is an **assay** (`S1.gex`).
+
+A **dataset** is the cells one set of embeddings is computed on, in one modality, named `<name>.<modality>`:
+
+| Dataset | Made from | Example |
+|---|---|---|
+| a sample on its own | a row without `dataset` | `S1.gex` |
+| pooled samples | rows that share a `dataset` value, concatenated in samplesheet order | `atlas.gex` (S1, S2, S3) |
+| a split part | a one-row dataset with `split_by`, cut by the values of an obs column | `pbmc.D1.gex` |
+
+Each dataset is inspected once: its number of cells, of batches (values of `--batch_key`), and of stored values,
+which sets the memory of every step that loads its counts. A pooled dataset is one object: its embedding is computed
+on all its cells together and never split per sample.
+
+## Routes, steps and runs
+
+A **route** is a method for one modality, written as a chain of **steps**:
+
+| Route | Steps | Page |
+|---|---|---|
+| `gex:pca` | `preprocess` (normalise, log1p, highly variable genes) → `pca` | [PCA](embedding/gex/factorization/pca.md), [log1p(total)](normalisation/gex/log1p.md) |
+| `atac:lsi` | `selectfeatures` → `lsi` (TF-IDF, truncated SVD) | [LSI](embedding/atac/factorization/lsi.md) |
+| `atac:spectral` | `selectfeatures` → `spectral` | [Spectral (atac)](embedding/atac/factorization/spectral.md) |
+
+Routes are named for their method, not for a tool: `pca` runs scanpy on a CPU and rapids-singlecell on a GPU, and
+the tool behind a step can change without renaming the route.
+
+Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `pca_scale`, `seed` and `pca_engine`). A
+runs-sheet entry fixes some of them or lists values to try; the others take the pipeline's parameters. Each
+combination of an entry's lists is a **spec** (`pca_grid-01`), and a spec on one dataset is a **run**
+(`atlas.gex.pca_grid-01`). Run names never contain parameter values: `index/runs.csv` maps each name to its values.
+
+## Shared tasks
+
+A **task** is one step on one dataset. Two runs that agree on a step's parameters, and on those of every step
+before it, use the same task:
+
+| Run | `hvg_n_top_genes` | `pca_n_comps` | Preprocess task | PCA task |
+|---|---|---|---|---|
+| `pca` | 5000 | 50 | `preprocess-01` | `pca-01` |
+| `pca_grid-01` | 2000 | 30 | `preprocess-02` | `pca-02` |
+| `pca_grid-02` | 2000 | 50 | `preprocess-02` | `pca-03` |
+| `pca_grid-03` | 5000 | 30 | `preprocess-01` | `pca-04` |
+| `pca_grid-04` | 5000 | 50 | `preprocess-01` | `pca-01` |
+
+Five runs need two preprocessing tasks and four PCA tasks per dataset. The two ATAC routes start with the same
+feature selection, so `lsi` and `spectral` share one `selectfeatures` task. A task name is numbered only when its
+step has more than one setting. The engine (`cpu` or `gpu`) is one of a step's parameters, so a CPU run and a GPU
+run never share a task.
+
+The UMAP and the scib score of a task are computed once too, and fanned out to every run that uses the task.
+
+## After the embeddings
+
+- **UMAP and figures** (`--umap`, on by default): a kNN graph and a UMAP of every embedding task, then, per
+  dataset, one PNG per run and colour, and one comparison figure per colour with a panel per run
+  ([Figures](guides/figures.md)).
+- **scib-metrics** (`--scib`): every run of every dataset with two or more batches, against an unintegrated
+  baseline computed from the same counts ([Scoring with scib](guides/scib.md)).
+- **Assembly:** per dataset, one slim `.h5ad` with the cells' obs and every run's embedding and UMAP, without the
+  counts, and every embedding and UMAP as a numpy file ([Outputs](reference/outputs.md)).
+
+## Records and ids
+
+Every item the pipeline passes between steps is a typed record that carries what later steps need: its dataset,
+its folder, its parameters, the number of runs its dataset has. Every item has a unique id, built by joining parts
+with `.`, which is why sample, dataset and run names never contain one:
+
+| Item | Id | Example |
+|---|---|---|
+| sample | `<id>` | `S1` |
+| dataset | `<name>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
+| run | `<dataset>.<run>` | `atlas.gex.pca_grid-01` |
+| task | `<dataset>.<step>[-NN]` | `atlas.gex.pca-02` |
+| UMAP task | `<task>.umap` | `atlas.gex.pca-02.umap` |
+
+Data between steps is standard AnnData: a prepared `.h5ad` for the steps that need counts, and a slim `.h5ad` (the
+cell names and one obsm entry) for each embedding. Steps match cells by name, never by position. The
+[Developers](developers/index.md) pages follow the channels in detail.

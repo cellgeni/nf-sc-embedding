@@ -1,0 +1,148 @@
+---
+title: Getting started
+nav_order: 3
+---
+
+# Getting started
+{: .no_toc }
+
+From your own AnnData or 10x files to embeddings, UMAPs and figures, on the Sanger farm.
+
+1. TOC
+{:toc}
+
+## Requirements
+
+- **Nextflow 26.10 or later** (`module load cellgen/nextflow/26.10.7` on the farm). The pipeline uses Nextflow's
+  strict syntax, typed records and output block.
+- **Containers:** `-profile sanger` runs every task in Singularity with the shared image cache in
+  `/nfs/cellgeni/singularity/images/`. Elsewhere, use `-profile docker`, `singularity` or `apptainer`, with your own
+  executor settings.
+- **Inputs:** RNA and ATAC count matrices as `.h5ad` or `.zarr` stores, 10x `.h5` files (Cell Ranger, Cell Ranger
+  ARC) or 10x mtx folders. RNA counts must be whole numbers; the pipeline never assumes `X` holds counts if they
+  are somewhere else (`--gex_counts_key`, `--atac_counts_key`).
+- **GPU (optional):** LSI, the spectral embedding, UMAP and scib run on a GPU by default when one is offered. On the
+  farm, `-profile sanger` sends those tasks to the `gpu` queue. To keep everything on CPUs, add `--engine cpu`
+  ([GPU, engines and queues](guides/engines.md)).
+
+## 1. The samplesheet
+
+One row per input object, with an `id` and the file of each modality:
+
+```
+id,dataset,gex,atac,metadata
+S1,,/lustre/.../S1/filtered_feature_bc_matrix.h5,/lustre/.../S1/filtered_feature_bc_matrix.h5,/lustre/.../cells.csv
+S2,,/lustre/.../S2_gex.h5ad,,
+S1,atlas,/lustre/.../S1/filtered_feature_bc_matrix.h5,,/lustre/.../cells.csv
+S2,atlas,/lustre/.../S2_gex.h5ad,,
+```
+
+- **A row without `dataset` is a dataset of its own,** named by its `id`. Rows that share a `dataset` are pooled:
+  above, `S1` and `S2` are embedded on their own and together, as `atlas`.
+- **A multiome `.h5` file goes in both columns:** the pipeline reads the gene counts for `gex` and the peak counts
+  for `atac`.
+- **`metadata`** is an optional CSV of cell annotations, matched to the cell names by its `barcode` column. Cell
+  types in a `celltype` column colour the figures and serve scib. Cells without a row are dropped.
+
+Every column is described in [Samplesheet](reference/samplesheet.md); [Datasets](guides/datasets.md) shows how to
+pool, split and rename cells.
+
+## 2. The runs sheet
+
+A YAML (or JSON) list of the embeddings to compute, one entry per route:
+
+```yaml
+- route: gex:pca                  # normalise, log1p, highly variable genes, PCA
+- route: gex:pca
+  name: pca_grid
+  hvg_n_top_genes: [2000, 5000]   # a list is a grid axis: 2 x 2 = 4 runs, pca_grid-01 to pca_grid-04
+  pca_n_comps: [30, 50]
+- route: atac:lsi                 # feature selection, TF-IDF, SVD
+- route: atac:spectral            # feature selection, spectral embedding
+```
+
+An entry runs on every dataset of its modality. A parameter it leaves out takes the pipeline's value (`--pca_n_comps`
+and so on), and `datasets: [atlas]` limits it to some datasets. The [Embedding](embedding/index.md) pages explain
+each route and its parameters; [Runs and grids](guides/runs.md) shows how runs share their steps.
+
+## 3. Run
+
+Nextflow runs as a head job that submits every task to LSF and waits for them, so start it as an LSF job itself:
+
+```bash
+bsub -q long -n 2 -M 8000 -R "select[mem>8000] rusage[mem=8000]" -o nextflow.%J.out \
+    nextflow run cellgeni/nf-sc-embedding -r main -profile sanger \
+        --input samplesheet.csv --runs runs.yml --outdir results
+```
+
+Before any task starts, the log lists every run and the tasks it needs. Runs that agree on a step share its task:
+
+```
+7 run(s):
+  pca: gex:pca = preprocess-01 > pca-01
+  pca_grid-01: gex:pca = preprocess-02 > pca-02
+  pca_grid-02: gex:pca = preprocess-02 > pca-03
+  pca_grid-03: gex:pca = preprocess-01 > pca-04
+  pca_grid-04: gex:pca = preprocess-01 > pca-01
+  lsi: atac:lsi = selectfeatures > lsi
+  spectral: atac:spectral = selectfeatures > spectral
+```
+
+`pca_grid-04` (5,000 genes, 50 components) is `pca` at the pipeline's defaults, so it reuses `pca`'s tasks, and the
+two ATAC routes share one feature selection.
+
+If a run stops, fix the cause and add `-resume`: finished tasks are not computed again
+([Reruns and -resume](guides/reruns.md)).
+
+## 4. The results
+
+```
+results/
+  software_versions.yml
+  index/                 datasets.csv, runs.csv, embeddings.csv (and scib.csv with --scib)
+  gex/                   only when the samplesheet has both modalities
+    atlas/
+      atlas.gex.h5ad                 the counts object
+      atlas.gex.embeddings.h5ad      obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
+      embeddings/<run>.npy           one array per run, rows in embeddings/obs_names.txt's order
+      umap/<run>.npy
+      plots/<run>.<colour>.png       one figure per run and colour, and compare.<colour>.png
+    samples/S1/, samples/S2/         the samples, under samples/ because a row names a dataset
+  atac/
+    ...
+```
+
+To load one embedding:
+
+```python
+import numpy as np
+x = np.load("results/gex/atlas/embeddings/pca.npy")          # cells x components, float32
+cells = open("results/gex/atlas/embeddings/obs_names.txt").read().split()
+```
+
+[Using the outputs](guides/using-outputs.md) has more, and [Outputs](reference/outputs.md) describes every file.
+
+## Help
+
+```bash
+nextflow run cellgeni/nf-sc-embedding --help                # the main parameters
+nextflow run cellgeni/nf-sc-embedding --help pca_n_comps    # one parameter
+nextflow run cellgeni/nf-sc-embedding --helpFull            # every parameter
+```
+
+[Parameters](reference/parameters.md) lists them all with their defaults.
+
+## When the pipeline refuses the sheets
+
+The samplesheet, the runs sheet and their agreement are checked before any task runs, and every problem is listed
+at once:
+
+```
+ERROR ~ Sample S1 is listed with different gex files: /lustre/.../S1.h5ad, /lustre/.../S1_v2.h5ad
+The samplesheet has atac inputs, but the runs sheet has no atac route
+Run lsi_wide: no atac dataset matches 'atlass' in its datasets
+```
+
+Each message names the row, run or dataset at fault. Values that break a column's format (an `id` with a `.`, a
+path that does not exist, an unknown route or a misspelt parameter) are reported by the schema check, with the row
+number. [Troubleshooting](troubleshooting.md) covers the errors of later steps.
