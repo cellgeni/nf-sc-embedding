@@ -28,14 +28,26 @@ nextflow_process {
                     """
                 }
             }
+            run("SCANPY_NEIGHBORS") {
+                script "../../neighbors/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.map { p ->
+                        record(id: p.id, meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                               scanpy_neighbors_args: '--n-neighbors 10', output_prefix: null)
+                    }
+                    """
+                }
+            }
             run("SCANPY_UMAP") {
                 script "../../umap/main.nf"
                 process {
                     """
-                    input[0] = SCANPY_PCA.out.map { p ->
-                        record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
-                               scanpy_umap_args: null, output_prefix: null)
-                    }
+                    input[0] = SCANPY_PCA.out.join(SCANPY_NEIGHBORS.out.map { n -> record(id: n.id, neighbors: n.neighbors) }, by: 'id')
+                        .map { p ->
+                            record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                                   neighbors: p.neighbors, scanpy_umap_args: null, output_prefix: null)
+                        }
                     """
                 }
             }
