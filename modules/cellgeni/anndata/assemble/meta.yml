@@ -1,9 +1,10 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 1.0.1
+version: 1.1.0
 kind: Process
 description: >
-  Writes a copy of a dataset object with the embeddings of slim objects in obsm, matched by cell name.
+  Writes a dataset object with the embeddings of slim objects in obsm, matched by cell name: a copy of the dataset
+  object, or with --slim its obs and obsm only. A JSON and a CSV list the entries.
 keywords:
   - anndata
   - obsm
@@ -31,8 +32,8 @@ input:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
-      description: Dataset object.
-      pattern: "*.h5ad"
+      description: "Dataset object (.h5ad, or a .zarr store)."
+      pattern: "*.{h5ad,zarr}"
     - name: embeddings
       type: file
       description: "Slim objects; each one's first obsm entry is copied."
@@ -40,9 +41,13 @@ input:
     - name: names
       type: list
       description: obsm names, in the order of embeddings (X_ is prefixed when missing); an entry the dataset object already has is replaced, with a warning.
+    - name: summaries
+      type: file
+      description: "Optional step summaries (JSON), in the order of embeddings; each entry of the output JSON carries its own."
+      pattern: "*.json"
     - name: anndata_assemble_args
       type: string
-      description: Optional per-item options (none yet); ext.args, set by users, replaces them.
+      description: "Optional per-item options: `--slim` keeps only the dataset's obs and the obsm entries. ext.args, set by users, replaces them."
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -57,6 +62,14 @@ output:
       type: file
       description: "The assembled object, `<prefix>.h5ad`."
       pattern: "*.h5ad"
+    - name: summary
+      type: file
+      description: "`<prefix>.json`: n_obs, slim, and the entries (name, key, source, source_key, n_dims, n_missing, summary)."
+      pattern: "*.json"
+    - name: table
+      type: file
+      description: "`<prefix>.csv`: one row per entry, with name, key, step, n_dims, n_missing, device, runtime_s."
+      pattern: "*.csv"
 topics:
   - - name: process
       type: string

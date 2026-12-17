@@ -42,6 +42,55 @@ nextflow_process {
         then {
             assert process.success
             assert file(process.out[0][0].assembled).name == 'S1.rna.h5ad'
+            assert file(process.out[0][0].table).readLines()[0] == 'name,key,step,n_dims,n_missing,device,runtime_s'
+        }
+    }
+
+    test("a slim object with the PCA and its summary") {
+        setup {
+            run("SCANPY_PREPROCESS") {
+                script "../../../scanpy/preprocess/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      scanpy_preprocess_args: '--n-top-genes 300', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PREPROCESS.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.prepared, scanpy_pca_args: '--n-comps 20', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding, p.embedding],
+                           names: ['pca', 'pca_again'], summaries: [p.summary, p.summary], anndata_assemble_args: '--slim',
+                           output_prefix: 'S1.rna.embeddings')
+                }
+                """
+            }
+        }
+        then {
+            assert process.success
+            def out = process.out[0][0]
+            assert file(out.assembled).name == 'S1.rna.embeddings.h5ad'
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assert summary.slim == true
+            assert summary.n_obs == 400
+            assert summary.entries.collect { e -> [e.key, e.n_dims, e.n_missing, e.summary.step] } ==
+                [['X_pca', 20, 0, 'pca'], ['X_pca_again', 20, 0, 'pca']]
+            def rows = file(out.table).readLines()
+            assert rows.size() == 3
+            assert rows[1].startsWith('pca,X_pca,pca,20,0,cpu,')
         }
     }
 

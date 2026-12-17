@@ -197,6 +197,34 @@ def test_assemble_replaces_an_entry_the_dataset_has_with_a_warning(tmp_path, mon
     assert np.isnan(out[1]).all(), "a cell the run lacks is NaN"
 
 
+@pytest.mark.parametrize("store", ["h5ad", "zarr"])
+def test_assemble_slim_keeps_obs_and_obsm_and_lists_the_entries(tmp_path, monkeypatch, store):
+    data = ad.AnnData(X=sp.random(3, 4, density=0.5, format="csr", dtype=np.float32),
+                      obs=pd.DataFrame({"celltype": ["a", "b", "a"]}, index=["c1", "c2", "c3"]))
+    getattr(data, f"write_{store}")(tmp_path / f"data.{store}")
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c3"]), obsm={"X_pca": np.ones((2, 2))}).write_h5ad(tmp_path / "pca.h5ad")
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2", "c3"]), obsm={"X_umap": np.ones((3, 2))}).write_h5ad(
+        tmp_path / "umap.h5ad")
+    (tmp_path / "pca.json").write_text(json.dumps({"step": "pca", "device": "cpu", "runtime_s": 1.5}))
+    (tmp_path / "umap.json").write_text(json.dumps({"step": "umap", "device": "gpu", "runtime_s": 2.0}))
+    monkeypatch.chdir(tmp_path)
+    assert assemble.main(["--adata", f"data.{store}", "--embeddings", "pca.h5ad", "umap.h5ad",
+                          "--names", "pca", "X_umap_pca", "--summaries", "pca.json", "umap.json",
+                          "--slim", "--prefix", "out"]) == 0
+    out = ad.read_h5ad(tmp_path / "out.h5ad")
+    assert out.n_vars == 0 and out.X is None, "no matrix in a slim object"
+    assert list(out.obs["celltype"]) == ["a", "b", "a"]
+    assert sorted(out.obsm.keys()) == ["X_pca", "X_umap_pca"]
+    summary = json.loads((tmp_path / "out.json").read_text())
+    assert summary["slim"] and summary["n_obs"] == 3
+    assert [(e["key"], e["n_missing"], e["summary"]["step"]) for e in summary["entries"]] == [
+        ("X_pca", 1, "pca"), ("X_umap_pca", 0, "umap")]
+    table = pd.read_csv(tmp_path / "out.csv")
+    assert list(table.columns) == ["name", "key", "step", "n_dims", "n_missing", "device", "runtime_s"]
+    assert table.to_dict("records")[1] == {"name": "X_umap_pca", "key": "X_umap_pca", "step": "umap", "n_dims": 2,
+                                           "n_missing": 0, "device": "gpu", "runtime_s": 2.0}
+
+
 def test_plot_file_names_are_safe():
     assert plots.safe("CD4+ T/cells") == "CD4+_T_cells"
     assert plots.safe("pca-01") == "pca-01"
