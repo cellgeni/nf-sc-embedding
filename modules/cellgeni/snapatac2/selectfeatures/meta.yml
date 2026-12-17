@@ -1,10 +1,10 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/selectfeatures
-version: 0.1.1
+version: 0.1.2
 kind: Process
 description: >
   Selects informative ATAC features with snapATAC2 into a feature mask: every feature of the input with
-  var['selected'], and no cells.
+  var['selected'] and var['count'], and no cells; with --subset, into the selected features of the input instead.
 keywords:
   - atac
   - feature selection
@@ -32,11 +32,11 @@ input:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
-      description: ATAC object.
+      description: ATAC object (counts, or a normalised matrix with --subset).
       pattern: "*.{h5ad,zarr}"
     - name: snapatac2_selectfeatures_args
       type: string
-      description: Optional per-item options (--counts-key, --n-features, --filter-lower-quantile, --filter-upper-quantile, --whitelist, --blacklist); ext.args, set by users, replaces them.
+      description: Optional per-item options (--counts-key, --n-features, --filter-lower-quantile, --filter-upper-quantile, --whitelist, --blacklist, --subset); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -49,7 +49,7 @@ output:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: selected
       type: file
-      description: The feature mask.
+      description: The feature mask, or with --subset the selected features of the input.
       pattern: "*.selectfeatures.h5ad"
     - name: summary
       type: file

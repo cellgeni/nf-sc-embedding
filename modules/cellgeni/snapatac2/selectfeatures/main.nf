@@ -2,9 +2,10 @@ nextflow.enable.types = true
 
 /*
  * Select informative ATAC features with snapATAC2 into a feature mask: every feature of the input with
- * var['selected'], and no cells. CPU only. Options in snapatac2_selectfeatures_args (per item) or ext.args (users):
- * --counts-key (default X), --n-features (default 100000), --filter-lower-quantile, --filter-upper-quantile (default
- * 0.005 each), --whitelist, --blacklist (BED).
+ * var['selected'] and var['count'], and no cells; with --subset, into the selected features of the input instead.
+ * CPU only. Options in snapatac2_selectfeatures_args (per item) or ext.args (users): --counts-key (default X),
+ * --n-features (default 100000), --filter-lower-quantile, --filter-upper-quantile (default 0.005 each), --whitelist,
+ * --blacklist (BED), --subset.
  */
 process SNAPATAC2_SELECTFEATURES {
     tag id

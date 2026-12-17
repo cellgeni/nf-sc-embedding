@@ -27,6 +27,36 @@ nextflow_process {
         }
     }
 
+    test("the 1000 peaks with the most TF-IDF, as a subset") {
+        setup {
+            run("ATAC_TFIDF") {
+                script "../../../atac/tfidf/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      selected: null, atac_tfidf_args: null, output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = ATAC_TFIDF.out.map { n ->
+                    record(id: n.id, meta: null, adata: n.normalized, snapatac2_selectfeatures_args: '--n-features 1000 --subset',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_selected == 1000
+            assert summary.params.subset == true
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {

@@ -10,11 +10,12 @@
                     "filter_upper_quantile": 0.005,
                     "whitelist": null,
                     "blacklist": null,
-                    "counts_key": "X"
+                    "counts_key": "X",
+                    "subset": false
                 }
             }
         ],
-        "timestamp": "2026-12-08T19:09:38.030992565",
+        "timestamp": "2026-12-17T21:54:36.253723251",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

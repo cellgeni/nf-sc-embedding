@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Select informative ATAC features (peaks or tiles) with snapATAC2's select_features.
 
-Writes <prefix>.selectfeatures.h5ad: every feature of the input, in its order, with var['selected'] (no cells, so it
-stays small), and <prefix>.selectfeatures.json, a summary. Features are ranked by total accessibility after the lower
-and upper quantile filters; features without counts are never selected. --whitelist/--blacklist take BED files and
-need region names (chr:start-end) as var names. Counts come from --counts-key (X, layers/<name> or raw/X).
+Writes <prefix>.selectfeatures.h5ad, a feature mask: every feature of the input, in its order, with var['selected'] and
+var['count'] (no cells, so it stays small). With --subset, the selected features of the input instead: their values
+as float32 CSR, the cell names and var['count']. Also <prefix>.selectfeatures.json, a summary. Features are ranked by
+their total value (accessibility, for counts) after the lower and upper quantile filters; features without values are
+never selected. --whitelist/--blacklist take BED files and need region names (chr:start-end) as var names. Values come
+from --counts-key (X, layers/<name> or raw/X): counts, or a normalised matrix with --subset.
 """
 
 import argparse
@@ -49,6 +51,7 @@ def main(argv=None):
     parser.add_argument("--filter-upper-quantile", type=float, default=0.005)
     parser.add_argument("--whitelist", help="BED file of regions to keep")
     parser.add_argument("--blacklist", help="BED file of regions to drop")
+    parser.add_argument("--subset", action="store_true", help="write the selected features of the input, not a mask")
     parser.add_argument("--threads", type=int, default=1)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -64,7 +67,8 @@ def main(argv=None):
     try:
         if args.counts_key not in store:
             raise SystemExit(f"no element {args.counts_key} in the input")
-        var_group = store["var"]
+        obs_group, var_group = store["obs"], store["var"]
+        obs_names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
         var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
         counts = read_elem(store[args.counts_key])
     finally:
@@ -86,14 +90,20 @@ def main(argv=None):
     if selected.sum() < 2:
         raise SystemExit(f"only {int(selected.sum())} features selected: lower the quantile filters")
 
-    out = ad.AnnData(obs=pd.DataFrame(index=pd.Index([], dtype=str)),
-                     var=pd.DataFrame({"selected": selected}, index=var_names))
+    count = adata.var["count"].to_numpy()
+    if args.subset:
+        out = ad.AnnData(X=sp.csr_matrix(counts[:, selected], dtype="float32"), obs=pd.DataFrame(index=obs_names),
+                         var=pd.DataFrame({"count": count[selected]}, index=var_names[selected]))
+    else:
+        out = ad.AnnData(obs=pd.DataFrame(index=pd.Index([], dtype=str)),
+                         var=pd.DataFrame({"selected": selected, "count": count}, index=var_names))
     out.write_h5ad(f"{args.prefix}.selectfeatures.h5ad")
     summary = {
         "step": "selectfeatures",
         "n_vars": int(len(var_names)),
         "n_selected": int(selected.sum()),
-        "params": {k: v for k, v in options.items() if k != "max_iter"} | {"counts_key": args.counts_key},
+        "params": {k: v for k, v in options.items() if k != "max_iter"} | {"counts_key": args.counts_key,
+                                                                               "subset": args.subset},
         "device": "cpu",
         "versions": versions("anndata", "snapatac2"),
         "runtime_s": round(time.time() - start, 1),
