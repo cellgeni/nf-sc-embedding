@@ -48,16 +48,17 @@ workflow FROM_EMBEDDINGS {
     )
 
     // STEP 3: ANNDATA_ASSEMBLE_IMPORTED, once per dataset
-    // slim: record(id, meta, assembled, summary, table, arrays), 2, e.g. all.gex (all.gex.imported.h5ad: obs and
+    // slim: record(id, meta, assembled, listings, tables, arrays), 2, e.g. all.gex (all.gex.imported.h5ad: obs and
     // obsm X_pca and X_scvi; all.gex.imported.csv lists them). An embedding holding a cell the dataset lacks fails the
     // task; one lacking a cell of the dataset (NaN in the slim object, which UMAP and scib cannot use) stops the run
     // here. (The check is a map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
     slim = ANNDATA_ASSEMBLE_IMPORTED(
         per_dataset.map { d -> record(id: d.id, meta: null, adata: d.adata, embeddings: d.files, names: d.names,
-                                      keys: d.keys, summaries: null, anndata_assemble_args: '--slim',
+                                      keys: d.keys, targets: null, fields: null, groups: null, summaries: null,
+                                      summary_names: null, anndata_assemble_args: '--slim',
                                       output_prefix: "${d.id}.imported") }
     ).map { s ->
-        def problems = missingCells(s.table.text, s.id)
+        def problems = missingCells(s.tables.find { f -> f.name == "${s.id}.imported.csv" }.text, s.id)
         if (problems) {
             error(problems.join('\n'))
         }
@@ -86,18 +87,23 @@ workflow FROM_EMBEDDINGS {
 }
 
 // The embeddings of a dataset's slim object of imported embeddings that lack some of its cells, as messages, from the
-// object's table (ANNDATA_ASSEMBLE's CSV: name, key, step, n_dims, n_missing, device, runtime_s)
+// object's table (ANNDATA_ASSEMBLE's CSV: name, key, n_dims, n_missing, device, runtime_s), whose n_missing column is
+// found by its header
 //
-//   'name,key,step,n_dims,n_missing,device,runtime_s\npca,X_pca,,50,0,,\nscvi,X_scvi,,10,25,,\n', 'all.gex'
+//   'name,key,n_dims,n_missing,device,runtime_s\npca,X_pca,50,0,,\nscvi,X_scvi,10,25,,\n', 'all.gex'
 //     -> ["Run scvi of all.gex: 25 of the dataset's cells are not in its embedding, which must hold every cell of
 //          the counts object (adata)"]
 def missingCells(table: String, dataset: String) -> List<String> {
-    // tokenize drops empty fields, so each field gets a space first (the empty step stays a field)
-    def rows = table.readLines().findAll { line -> line && !line.startsWith('name,') }
+    // tokenize drops empty fields, so each field gets a space first (empty cells stay fields). A stub's table is empty.
+    def lines = table.readLines().findAll { line -> line }
         .collect { line -> line.replace(',', ' ,').tokenize(',').collect { f -> f.trim() }.toList() }.toList()
-    return rows.findAll { r -> r[4] != '0' }
+    if (lines.size() < 2) {
+        return []
+    }
+    def column = lines[0].indexOf('n_missing')
+    return (1..<lines.size()).collect { i -> lines[i] }.findAll { r -> r[column] != '0' }
         .collect { r ->
-            "Run ${r[0]} of ${dataset}: ${r[4]} of the dataset's cells are not in its embedding, which must hold " +
+            "Run ${r[0]} of ${dataset}: ${r[column]} of the dataset's cells are not in its embedding, which must hold " +
                 'every cell of the counts object (adata)'
         }.toList()
 }

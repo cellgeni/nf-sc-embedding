@@ -214,23 +214,30 @@ record ScoreTable {
 }
 
 // The slim object of one dataset (its obs, and every run's embedding and UMAP in obsm, X_<run> and X_umap_<run>),
-// with the CSV (table) and JSON (summary) listing those entries, and the cell names in its order (obs_names), which
-// is the row order of every numpy file of the dataset
+// its listings, a CSV (table) and a JSON (listing) for each kind of entry: embeddings, kNN graphs (neighbors_) and
+// UMAPs (umap_, null without --umap), and the cell names in its order (obs_names), which is the row order of every
+// numpy and npz file of the dataset
 record Master {
     id: String
     dataset: String
     dir: String
     embeddings: Path
     table: Path
-    summary: Path
+    listing: Path
+    neighbors_table: Path
+    neighbors_listing: Path
+    umap_table: Path?
+    umap_listing: Path?
     obs_names: Path
 }
 
-// One run's embedding (embedding_npy) and UMAP (umap_npy, without --umap null) as numpy files, written from its
-// dataset's slim object
+// One run's embedding (embedding_npy), kNN graph (connectivities_npz, distances_npz) and UMAP (umap_npy, without
+// --umap null) as numpy and npz files, written from its dataset's slim object
 record Arrays {
     id: String
     embedding_npy: Path
+    connectivities_npz: Path
+    distances_npz: Path
     umap_npy: Path?
 }
 
@@ -260,9 +267,9 @@ record DatasetRow {
 }
 
 // One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
-// dataset's slim object (embeddings) and as numpy files, published with the row (embedding_npy, and umap_npy, null
-// without --umap), and where its dataset's counts object is published (adata, for nf-metacells, which reads the
-// counts from there)
+// dataset's slim object (embeddings) and as numpy and npz files, published with the row (embedding_npy, its kNN graph
+// as connectivities_npz and distances_npz, and umap_npy, null without --umap), and where its dataset's counts object
+// is published (adata, for nf-metacells, which reads the counts from there)
 record EmbeddingRow {
     id: String
     run: String
@@ -274,6 +281,8 @@ record EmbeddingRow {
     umap_key: String?
     embeddings: String
     embedding_npy: Path
+    connectivities_npz: Path
+    distances_npz: Path
     umap_npy: Path?
     adata: String
 }

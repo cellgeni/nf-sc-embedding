@@ -33,7 +33,7 @@ def main(outdir: Path, docs: Path) -> None:
         entry = next((e for e in listing["entries"] if e["name"] == row["run"]), None)
         if entry is None:
             raise SystemExit(f"run {row['run']} is not in {folder}/embeddings/embeddings.json")
-        summary = entry["summary"]
+        summary = entry["steps"][-1]  # the embedding step; the steps before it select and normalise
         figure = folder / "plots" / f"{row['run']}.{COLOR}.png"
         target = assets / f"{row['modality']}.{row['run']}.png"
         shutil.copyfile(figure, target)

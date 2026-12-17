@@ -14,16 +14,18 @@ nextflow.enable.types = true
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
  *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
- *   STEP 6   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects; copies of the counts objects
- *            with --assemble)
+ *   STEP 6   NEIGHBORS         the kNN graph of every embedding
+ *   STEP 7   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects, listings and arrays; copies of the
+ *            counts objects with --assemble)
  *
  * A launch can instead start from existing embeddings (--embeddings, the format of index/embeddings.csv, in place of
  * --input and --runs): FROM_EMBEDDINGS gives its datasets (STEP 3) and embeddings (STEP 5), and STEP 4 and 5 compute
- * only the scib baselines (with --scib), from the counts objects; STEP 6 is the same.
+ * only the scib baselines (with --scib), from the counts objects; STEP 6 and 7 are the same.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
  * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 36 runs (32 gex, 4 atac) and 2 scib baselines -> 36
- * embeddings -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 slim objects of embeddings.
+ * embeddings -> 36 kNN graphs -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 slim objects of
+ * embeddings with their listings.
  *
  *   dataset                    batches  runs                                         scored, against the baseline
  *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04 (5 each)    no: a single batch
@@ -296,12 +298,12 @@ workflow {
     )
     // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
-    // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad); asm.arrays: Arrays, 36, e.g.
-    // atlas.gex.pca_grid-01 (its numpy files); asm.assembled: Assembled, 9 with --assemble, else none, e.g. atlas.gex
-    // (atlas.gex.assembled.h5ad)
-    asm = ASSEMBLE(embeddings, vis.umaps, params.umap, params.assemble)
-    // with_arrays: Embedding with embedding_npy and umap_npy, 36, e.g. atlas.gex.pca_grid-01: each run with its numpy
-    // files (asm.arrays, joined back by id)
+    // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 36,
+    // e.g. atlas.gex.pca_grid-01 (its numpy and npz files); asm.assembled: Assembled, 9 with --assemble, else none,
+    // e.g. atlas.gex (atlas.gex.assembled.h5ad)
+    asm = ASSEMBLE(embeddings, graphs, vis.umaps, params.umap, params.assemble)
+    // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 36, e.g.
+    // atlas.gex.pca_grid-01: each run with its numpy and npz files (asm.arrays, joined back by id)
     with_arrays = embeddings.join(asm.arrays, by: 'id')
 
     publish:
@@ -314,13 +316,14 @@ workflow {
     }
     // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
-    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy files (published with this row, so the index names
-    // their copies) and where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points)
+    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy and npz files (published with this row, so the index
+    // names their copies) and where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points)
     embeddings = with_arrays.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
                key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
                embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
-               embedding_npy: e.embedding_npy, umap_npy: e.umap_npy,
+               embedding_npy: e.embedding_npy, connectivities_npz: e.connectivities_npz,
+               distances_npz: e.distances_npz, umap_npy: e.umap_npy,
                adata: params.embeddings != null
                    ? "${e.adata}"
                    : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
@@ -367,11 +370,14 @@ output {
             header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'adata', 'summary'])
         }
     }
-    // index/embeddings.csv, and each run's embedding and UMAP as numpy files, gex/atlas/embeddings/pca_grid-01.npy
-    // and gex/atlas/umap/pca_grid-01.npy (none without --umap: a null path is not published)
+    // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files:
+    // gex/atlas/embeddings/pca_grid-01.npy, gex/atlas/neighbors/pca_grid-01.connectivities.npz and .distances.npz,
+    // gex/atlas/umap/pca_grid-01.npy (none without --umap: a null path is not published)
     embeddings: Channel<EmbeddingRow> {
         path { e ->
             e.embedding_npy >> "${e.dir}/embeddings/${e.run}.npy"
+            e.connectivities_npz >> "${e.dir}/neighbors/${e.run}.connectivities.npz"
+            e.distances_npz >> "${e.dir}/neighbors/${e.run}.distances.npz"
             e.umap_npy >> "${e.dir}/umap/${e.run}.npy"
         }
         index {
@@ -407,14 +413,19 @@ output {
             header true
         }
     }
-    // each dataset's slim object, gex/atlas/atlas.gex.embeddings.h5ad, the list of its obsm entries,
-    // gex/atlas/embeddings/embeddings.csv and .json, and its cells in order (the rows of every numpy file),
-    // gex/atlas/embeddings/obs_names.txt
+    // each dataset's slim object, gex/atlas/atlas.gex.embeddings.h5ad; the listings of its embeddings, kNN graphs and
+    // UMAPs, gex/atlas/embeddings/embeddings.csv and .json, gex/atlas/neighbors/neighbors.csv and .json and
+    // gex/atlas/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
+    // file), gex/atlas/embeddings/obs_names.txt
     master: Channel<Master> {
         path { m ->
             m.embeddings >> "${m.dir}/${m.dataset}.embeddings.h5ad"
             m.table >> "${m.dir}/embeddings/embeddings.csv"
-            m.summary >> "${m.dir}/embeddings/embeddings.json"
+            m.listing >> "${m.dir}/embeddings/embeddings.json"
+            m.neighbors_table >> "${m.dir}/neighbors/neighbors.csv"
+            m.neighbors_listing >> "${m.dir}/neighbors/neighbors.json"
+            m.umap_table >> "${m.dir}/umap/umap.csv"
+            m.umap_listing >> "${m.dir}/umap/umap.json"
             m.obs_names >> "${m.dir}/embeddings/obs_names.txt"
         }
     }
