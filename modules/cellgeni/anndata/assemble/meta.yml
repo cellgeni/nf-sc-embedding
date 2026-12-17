@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 1.0.0
+version: 1.0.1
 kind: Process
 description: >
   Writes a copy of a dataset object with the embeddings of slim objects in obsm, matched by cell name.
@@ -39,7 +39,7 @@ input:
       pattern: "*.h5ad"
     - name: names
       type: list
-      description: obsm names, in the order of embeddings (X_ is prefixed when missing).
+      description: obsm names, in the order of embeddings (X_ is prefixed when missing); an entry the dataset object already has is replaced, with a warning.
     - name: anndata_assemble_args
       type: string
       description: Optional per-item options (none yet); ext.args, set by users, replaces them.

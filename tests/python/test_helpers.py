@@ -27,6 +27,7 @@ def load(module_path, name):
 lsi = load("modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py", "atac_lsi")
 label = load("modules/cellgeni/adata/concat/resources/usr/bin/adata_concat_label.py", "adata_concat_label")
 plots = load("modules/cellgeni/scanpy/plotembedding/resources/usr/bin/scanpy_plotembedding.py", "plotembedding")
+assemble = load("modules/cellgeni/anndata/assemble/resources/usr/bin/anndata_assemble.py", "assemble")
 
 
 def test_tfidf_matches_muon_formula():
@@ -179,6 +180,21 @@ def test_concat_label_refused_on_a_mix(tmp_path):
     write(b, pd.DataFrame(index=["c3"]))
     with pytest.raises(SystemExit):
         label.main(["sample", str(a), str(b)])
+
+
+def test_assemble_replaces_an_entry_the_dataset_has_with_a_warning(tmp_path, monkeypatch, caplog):
+    ad.AnnData(obs=pd.DataFrame(index=["c1", "c2", "c3"]), obsm={"X_pca": np.zeros((3, 2))}).write_h5ad(
+        tmp_path / "data.h5ad")
+    ad.AnnData(obs=pd.DataFrame(index=["c3", "c1"]), obsm={"X_pca": np.array([[3.0, 3.0], [1.0, 1.0]])}).write_h5ad(
+        tmp_path / "run.h5ad")
+    monkeypatch.chdir(tmp_path)
+    with caplog.at_level("WARNING"):
+        assert assemble.main(["--adata", "data.h5ad", "--embeddings", "run.h5ad", "--names", "pca",
+                              "--prefix", "out"]) == 0
+    assert "obsm['X_pca'] is already in the dataset object" in caplog.text
+    out = ad.read_h5ad(tmp_path / "out.h5ad").obsm["X_pca"]
+    assert np.array_equal(out[[0, 2]], [[1, 1], [3, 3]]), "matched by cell name"
+    assert np.isnan(out[1]).all(), "a cell the run lacks is NaN"
 
 
 def test_plot_file_names_are_safe():

@@ -21,7 +21,7 @@ ANNDATA_ASSEMBLE(channel.of(record(id: …, meta: …, adata: …, embeddings: �
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `adata` | file | Dataset object. |
 | `embeddings` | file | Slim objects; each one's first obsm entry is copied. |
-| `names` | list | obsm names, in the order of embeddings (X_ is prefixed when missing). |
+| `names` | list | obsm names, in the order of embeddings (X_ is prefixed when missing); an entry the dataset object already has is replaced, with a warning. |
 | `anndata_assemble_args` | string | Optional per-item options (none yet); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 

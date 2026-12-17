@@ -2,8 +2,9 @@
 """One object per dataset: a copy of the dataset object with every run's embedding (and UMAP) in obsm.
 
 --embeddings and --names are in the same order; each slim object's first obsm entry is written as
-obsm['X_<name>'] (`--prefixes` gives another prefix per input, e.g. X_umap_ for UMAPs). Slim objects are matched to
-the dataset by cell name: one that holds cells the dataset lacks is refused, and cells it lacks are NaN.
+obsm['X_<name>'] (a name that starts with X_, such as X_umap_<run>, is used as it is). An obsm entry the dataset
+object already has under that name is replaced, with a warning. Slim objects are matched to the dataset by cell name:
+one that holds cells the dataset lacks is refused, and cells it lacks are NaN.
 """
 
 import argparse
@@ -38,6 +39,8 @@ def main(argv=None):
         values = np.full((adata.n_obs, slim.obsm[key].shape[1]), np.nan, dtype=np.float32)
         values[adata.obs_names.get_indexer(slim.obs_names)] = np.asarray(slim.obsm[key], dtype=np.float32)
         target = name if name.startswith("X_") else f"X_{re.sub(r'[^A-Za-z0-9_.+-]', '_', name)}"
+        if target in adata.obsm:
+            log.warning("obsm['%s'] is already in the dataset object: replaced by %s", target, path)
         adata.obsm[target] = values
         log.info("obsm['%s'] from %s", target, path)
     adata.write_h5ad(f"{args.prefix}.h5ad")

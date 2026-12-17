@@ -2,8 +2,8 @@ nextflow.enable.types = true
 
 /*
  * A copy of a dataset object with every run's embedding written into obsm, matched by cell name: each slim object's
- * first obsm entry becomes obsm['X_<name>'] (a name that starts with X_ is used as it is). `embeddings` and `names`
- * are in the same order.
+ * first obsm entry becomes obsm['X_<name>'] (a name that starts with X_ is used as it is), replacing, with a
+ * warning, an entry the dataset object already has. `embeddings` and `names` are in the same order.
  */
 process ANNDATA_ASSEMBLE {
     tag id

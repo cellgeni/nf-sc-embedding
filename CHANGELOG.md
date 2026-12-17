@@ -53,9 +53,10 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   with a row per run and scib-metrics' results figure, both unscaled.
 - **Outputs:** every dataset's object as `<dataset>/<dataset>.h5ad` (an input used as it is too), slim embedding
   objects (cell names and obsm), step summaries, `embeddings.csv` (each run's embedding and counts object, for
-  nf-metacells), and one object per dataset with every run's embedding and UMAP (`--assemble`, on by default). A
-  dataset is built as soon as its own samples are ingested, and its figures, scores table and assembled object are
-  made as soon as its own runs are done, whatever the other datasets' progress.
+  nf-metacells), and one object per dataset with every run's embedding and UMAP (`--assemble`, on by default; an
+  obsm entry the dataset already has under the same name is replaced, with a warning). A dataset is built as soon as
+  its own samples are ingested, and its figures, scores table and assembled object are made as soon as its own runs
+  are done, whatever the other datasets' progress.
 - **Includable:** other pipelines include `main.nf` as a workflow. They pass the samplesheet as a channel of `Row`
   records with the settings, and get every output back as a channel of typed records.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
