@@ -11,35 +11,30 @@ nav_order: 1
 Latent semantic indexing treats cells as documents and peaks as words. It weights each count by how much of the
 cell's accessibility it is (term frequency) and by how rare the peak is (inverse document frequency), then keeps
 the leading singular vectors of that matrix. It is the standard embedding of scATAC-seq, in Signac, ArchR and muon.
+In the pipeline the weighting is the [TF-IDF](../../../normalisation/atac/tfidf.md) step, and the `lsi` step is the
+SVD of the matrix it is given.
 
 1. TOC
 {:toc}
 
 ## At a glance
 
-| Route | `atac:lsi` = `selectfeatures` → `lsi` |
+| Route | `atac:lsi` = `accessible` → `tfidf` → `lsi` (default steps) |
 |---|---|
-| Input | ATAC counts, cells × peaks (or tiles), and the [selected features](index.md#feature-selection) |
-| CPU | TF-IDF in NumPy, truncated SVD by ARPACK (SciPy's `svds`), with multi-threaded sparse products |
-| GPU | the same in CuPy: a TF-IDF kernel and cupyx's `svds` |
+| Input | the [TF-IDF](../../../normalisation/atac/tfidf.md) of the [most accessible peaks](../../../selection/atac/accessible.md), or the matrix the run's steps write (the counts with `normalize: none`) |
+| CPU | truncated SVD by ARPACK (SciPy's `svds`), with multi-threaded sparse products |
+| GPU | cupyx's `svds` |
 | Output | `obsm['X_lsi']`, cells × `lsi_n_comps`, z-scored per component |
 | Deterministic | yes, given the seed (ARPACK's start vector) |
 
 ## How it works
 
-Let $$x_{ij}$$ be the counts of cell $$i$$ in peak $$j$$, for $$n$$ cells.
+Let $$M$$ be the matrix the step reads, cells × selected peaks, for $$n$$ cells: by default the TF-IDF,
+$$M_{ij} = \log(1 + s \, x_{ij} / t_i) \cdot \log(1 + n / c_j)$$ ([TF-IDF](../../../normalisation/atac/tfidf.md)).
 
-1. **Term frequency:** each count divided by the cell's total over every peak, $$t_i = \sum_j x_{ij}$$, scaled
-   and log-transformed:
-   $$\mathrm{TF}_{ij} = \log\left(1 + s \, \frac{x_{ij}}{t_i}\right), \quad s = \texttt{tfidf\_scale\_factor} = 10^4.$$
-   Dividing by $$t_i$$ removes sequencing depth; the log damps the few large counts.
-2. **Inverse document frequency:** peaks open in many cells say little about any of them:
-   $$\mathrm{IDF}_j = \log\left(1 + \frac{n}{c_j}\right), \quad c_j = \sum_i x_{ij}.$$
-3. **TF-IDF:** $$M_{ij} = \mathrm{TF}_{ij} \cdot \mathrm{IDF}_j$$, for the selected peaks. Zeros stay zeros, so
-   $$M$$ is as sparse as the counts.
-4. **Truncated SVD:** $$M \approx U_k \Sigma_k V_k^\top$$, the $$k$$ largest singular values, by ARPACK, without
+1. **Truncated SVD:** $$M \approx U_k \Sigma_k V_k^\top$$, the $$k$$ largest singular values, by ARPACK, without
    centring (centring would make $$M$$ dense).
-5. **Embedding:** the left singular vectors $$U_k$$, each component's sign set so that its largest entry is
+2. **Embedding:** the left singular vectors $$U_k$$, each component's sign set so that its largest entry is
    positive, then z-scored per component. `uns['lsi']['stdev']` keeps $$\sigma_i / \sqrt{n - 1}$$.
 
 Because each component is z-scored, every component weighs the same in the distances between cells, whatever its
@@ -56,24 +51,17 @@ correlation with depth). `lsi_drop_first: true` computes one more component and 
 |---|---|---|
 | `lsi_n_comps` | 50 | components kept (one more is computed with `lsi_drop_first`) |
 | `lsi_drop_first` | false | drop the first component |
-| `tfidf_scale_factor` | 10,000 | $$s$$, the TF scale before the log |
 | `seed` | 4 | ARPACK's start vector |
 | `lsi_engine` | `auto` (GPU) | `cpu` or `gpu` |
-| `atac_counts_key` | `X` | where the counts are |
+| `atac_counts_key` | `X` | where the counts are, read when no step before normalises |
 
-The feature selection's parameters (`select_*`) are part of the route: see [atac factorization](index.md#feature-selection).
+The selection's and the TF-IDF's parameters (`accessible_*`, `tfidf_scale_factor`) are part of the run: see
+[Accessible features](../../../selection/atac/accessible.md) and [TF-IDF](../../../normalisation/atac/tfidf.md).
 
-**Differences from muon.** The formula is muon's `ac.pp.tfidf` (`log_tf`, `log_idf`) followed by `ac.tl.lsi`, with
-two changes:
-
-- **Cell totals over every peak:** $$t_i$$ counts all of the cell's peaks, and the SVD is of the selected ones, as
-  Signac does (`RunTFIDF` on every peak, `RunSVD` on the top ones). muon divides by the totals of the matrix it is
-  given.
-- **TF-IDF in place:** the stored values are scaled where they are, without muon's two products with diagonal
-  matrices; on a GPU those products failed (cuSPARSE ran out of resources) at 1.35e9 stored values.
-
-Signac's default TF-IDF (method 1) takes the log of the product, $$\log(1 + s \, x_{ij} / t_i \cdot n / c_j)$$,
-rather than the product of logs; the embeddings are close but not identical.
+**Differences from muon.** The TF-IDF step and this one compute muon's `ac.pp.tfidf` (`log_tf`, `log_idf`) followed
+by `ac.tl.lsi`, with the cells' totals over every peak and the SVD of the selected ones, as Signac does (`RunTFIDF` on
+every peak, `RunSVD` on the top ones); muon divides by the totals of the matrix it is given. On the CPU, the two
+steps give exactly the embedding of the single LSI step of earlier releases.
 
 **Speed.** ARPACK spends nearly all its time in sparse matrix–vector products, which SciPy computes on one thread.
 The CPU path computes them on every thread of the task (numba), summing each entry in SciPy's order, so the result

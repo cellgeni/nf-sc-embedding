@@ -16,4 +16,5 @@ features by their rarity and work on the most accessible ones.
 |---|---|
 | [atac factorization](factorization/index.md) | [LSI](factorization/lsi.md), [Spectral (atac)](factorization/spectral.md) |
 
-Both routes start with the same feature selection, explained on [atac factorization](factorization/index.md).
+Both routes read, by default, the same [TF-IDF](../../normalisation/atac/tfidf.md) of the same
+[most accessible peaks](../../selection/atac/accessible.md), and share those tasks.

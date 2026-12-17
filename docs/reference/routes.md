@@ -7,8 +7,10 @@ nav_order: 5
 # Routes and steps
 {: .no_toc }
 
-A route is a chain of method-level steps; a run is a route with one set of parameter values on one dataset
-([How it works](../how-it-works.md)). The lists here are `routeSteps()` and `stepParams()` in
+A route names an embedding; each of its runs chains up to three steps: a feature selection and a normalisation,
+which the runs sheet chooses and places, then the embedding. A run is a route with one chain and one set of
+parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
+`modalitySteps()`, `routeDefaults()` and `stepParams()` in
 [`workflows/routes.nf`](https://github.com/cellgeni/nf-sc-embedding/blob/main/workflows/routes.nf).
 
 1. TOC
@@ -16,27 +18,55 @@ A route is a chain of method-level steps; a run is a route with one set of param
 
 ## Routes
 
-| Route | Steps | Embedding | Explained in |
+| Route | Default steps | Embedding | Explained in |
 |---|---|---|---|
-| `gex:pca` | `preprocess` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../normalisation/gex/log1p.md), [PCA](../embedding/gex/factorization/pca.md) |
-| `atac:lsi` | `selectfeatures` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Feature selection](../embedding/atac/factorization/index.md), [LSI](../embedding/atac/factorization/lsi.md) |
-| `atac:spectral` | `selectfeatures` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Feature selection](../embedding/atac/factorization/index.md), [Spectral (atac)](../embedding/atac/factorization/spectral.md) |
+| `gex:pca` | `log1pnorm` → `hvg` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../normalisation/gex/log1p.md), [Highly variable genes](../selection/gex/hvg.md), [PCA](../embedding/gex/factorization/pca.md) |
+| `atac:lsi` | `accessible` → `tfidf` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md), [LSI](../embedding/atac/factorization/lsi.md) |
+| `atac:spectral` | `accessible` → `tfidf` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md), [Spectral (atac)](../embedding/atac/factorization/spectral.md) |
 
 The embedding is stored in each dataset's slim object under `X_<run>` and written to `embeddings/<run>.npy`
-([Outputs](outputs.md)). Routes that start with the same step share its task: `atac:lsi` and `atac:spectral` with
-the same `select_*` values select features once.
+([Outputs](outputs.md)). Runs that agree on a step and the steps before it share its task: `atac:lsi` and
+`atac:spectral` at their defaults select peaks and compute the TF-IDF once.
+
+## A run's steps
+
+The runs sheet's `normalize`, `select` and `select_on` choose the steps before the embedding; an entry that leaves
+them out gets its route's defaults (the table above).
+
+| Key | gex | atac | |
+|---|---|---|---|
+| `normalize` | `log1pnorm` or `none` | `tfidf` or `none` | the normalisation |
+| `select` | `hvg` or `none` | `accessible` or `none` | the feature selection |
+| `select_on` | `counts` or `normalized` | `counts` or `normalized` | where the selection runs: before the normalisation, on the counts, or after it |
+
+A run's steps are, in order: the selection if it runs on the counts, the normalisation, the selection if it runs on
+the normalised values, then the embedding. `none` leaves a step out.
+
+| Entry | Steps |
+|---|---|
+| `route: gex:pca` | `log1pnorm` → `hvg` → `pca` |
+| `route: gex:pca`, `hvg_flavor: seurat_v3`, `select_on: counts` | `hvg` → `log1pnorm` → `pca` |
+| `route: gex:pca`, `normalize: none`, `select: none` | `pca` |
+| `route: atac:lsi`, `select_on: normalized` | `tfidf` → `accessible` → `lsi` |
+| `route: atac:spectral`, `normalize: none` | `accessible` → `spectral` |
+
+Without a normalisation, `select_on` defaults to `counts`, and `normalized` is refused; with `select: none` it is
+not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 
 ## Steps
 
-| Step | Reads | CPU | GPU | `auto` |
-|---|---|---|---|---|
-| `preprocess` | `gex_counts_key`, `normalize_target_sum`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key`, `preprocess_engine` | scanpy | rapids-singlecell | CPU |
-| `pca` | `pca_n_comps`, `pca_scale`, `seed`, `pca_engine` | scanpy | rapids-singlecell | CPU |
-| `selectfeatures` | `atac_counts_key`, `select_n_features`, `select_filter_lower_quantile`, `select_filter_upper_quantile` | snapATAC2 | none | CPU |
-| `lsi` | `atac_counts_key`, `tfidf_scale_factor`, `lsi_n_comps`, `lsi_drop_first`, `seed`, `lsi_engine` | NumPy and SciPy's ARPACK | CuPy | GPU |
-| `spectral` | `atac_counts_key`, `spectral_n_comps`, `spectral_distance_metric`, `spectral_sample_size`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's cosine algorithm | GPU |
+| Step | Kind | Reads | CPU | GPU | `auto` |
+|---|---|---|---|---|---|
+| `log1pnorm` | gex normalisation | `gex_counts_key`, `log1pnorm_target_sum` | scanpy | none | CPU |
+| `hvg` | gex selection | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` | scanpy | none | CPU |
+| `pca` | gex embedding | `gex_counts_key`, `pca_n_comps`, `pca_scale`, `seed`, `pca_engine` | scanpy | rapids-singlecell | CPU |
+| `tfidf` | atac normalisation | `atac_counts_key`, `tfidf_scale_factor` | NumPy | none | CPU |
+| `accessible` | atac selection | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` | snapATAC2 | none | CPU |
+| `lsi` | atac embedding | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `seed`, `lsi_engine` | SciPy's ARPACK | CuPy | GPU |
+| `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
 
-A route reads the parameters of all its steps; those are the keys its runs-sheet entries may set
+An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
+run reads the parameters of its steps; those are the keys its runs-sheet entry may set
 ([Runs sheet](runs-sheet.md#keys)). Engines are parameters too, resolved to `cpu` or `gpu` before tasks are named,
 so a CPU run and a GPU run never share a task.
 
@@ -58,11 +88,12 @@ The kNN graph is computed whatever the flags; the UMAP is drawn from it.
 |---|---|---|
 | dataset | `<name>.<modality>`; a part of a split dataset `<name>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-03` |
-| task | `<dataset>.<step>`, with `-NN` when the runs give that step several distinct parameter sets | `atlas.gex.preprocess-02` |
+| task | `<dataset>.<step>`, with `-NN` when the runs give that step several distinct parameter sets | `atlas.gex.hvg-02` |
 | graph or UMAP task | its embedding task, then `.neighbors` or `.umap` | `atlas.gex.pca-02.neighbors` |
 
-A step's parameter set includes those of the steps before it. Its sets are numbered in the order the runs sheet
-first gives them, across every run, so a task keeps its number on every dataset. The log lists every run and its
+A step's parameter set includes the steps before it, in order, and their parameters: an `hvg` on the counts and an
+`hvg` on the normalised values are different tasks. Its sets are numbered in the order the runs sheet first gives
+them, across every run, so a task keeps its number on every dataset. The log lists every run and its
 tasks before any work starts.
 
 ## scib's baselines

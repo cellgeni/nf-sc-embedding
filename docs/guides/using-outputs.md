@@ -8,7 +8,8 @@ nav_order: 7
 {: .no_toc }
 
 Every embedding is published three ways: as a numpy file of its own, in its dataset's slim object, and listed in
-`index/embeddings.csv`. Load the one that fits. Its kNN graph is published next to it, for clustering.
+`index/embeddings.csv`. Load the one that fits. Its kNN graph is published next to it, for clustering, and the
+normalised matrix it read in `processed/`.
 
 1. TOC
 {:toc}
@@ -53,6 +54,25 @@ and UMAPs in the same way ([Outputs](../reference/outputs.md#the-slim-object-and
 With `--assemble`, the dataset's counts object is also written with every embedding and UMAP in its obsm
 (`<dataset>.assembled.h5ad`): the full matrix plus the embeddings, in one file.
 
+## The matrix an embedding read
+
+`processed/<task>.h5ad` is the matrix an embedding read: the output of its normalisation and selection, `X` only
+(float32 CSR), with the cell names and the selection's statistics in `var`. The `processed` column of
+`embeddings/embeddings.csv` names each run's file, and is empty for a run that read the counts object:
+
+```python
+import anndata as ad
+
+listing = pd.read_csv("results/gex/atlas/embeddings/embeddings.csv")
+task = listing.set_index("name").loc["pca_grid-01", "processed"]      # e.g. hvg-02
+hvg = ad.read_h5ad(f"results/gex/atlas/processed/{task}.h5ad")      # cells x selected genes, log-normalised
+```
+
+Its cells are the counts object's, in the same order, so the selected genes' expression can go back on it:
+`adata.var["selected"] = adata.var_names.isin(hvg.var_names)`. `processed/processed.csv` lists the dataset's
+matrices with their steps and parameters, and `index/processed.csv` those of every dataset
+([Outputs](../reference/outputs.md#processed-matrices)).
+
 ## Picking a run by its parameters
 
 In a grid, runs are named `<entry>_grid-NN`; the listing says what each one is. Runs with the same `task` share an
@@ -64,7 +84,8 @@ listing[listing.hvg_n_top_genes == 2000][["name", "task", "pca_n_comps"]]
 distinct = listing.drop_duplicates("task")
 ```
 
-Parameter values are read as pandas infers them; an empty cell (a parameter the run's route does not read) is NaN.
+Parameter values are read as pandas infers them; an empty cell (a parameter the run's steps do not read) is NaN.
+`normalize`, `select` and `select_on` are columns too: `listing[listing.select_on == "counts"]`.
 
 ## Clustering: the kNN graphs
 

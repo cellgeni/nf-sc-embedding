@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-nav_order: 10
+nav_order: 11
 ---
 
 # Troubleshooting
@@ -57,16 +57,20 @@ and 168 hours (`resourceLimits` in `conf/base.config`).
 | Message | What to do |
 |---|---|
 | `only 812 highly variable genes: raise --n-top-genes` | Fewer genes passed the cut-off than PCA needs. Raise `--hvg_n_top_genes`, or try another `--hvg_flavor` |
-| `only 1 features selected: lower the quantile filters` | Too few ATAC features have counts after `--select_filter_lower_quantile` and `--select_filter_upper_quantile`. Lower them, or check the counts key |
+| `only 1 features selected: lower the quantile filters` | Too few ATAC features have values after `--accessible_filter_lower_quantile` and `--accessible_filter_upper_quantile`. Lower them, or check the counts key |
+| `Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts selects on the counts: …` | `seurat` and `cell_ranger` need the normalised values. Use `hvg_flavor: seurat_v3` (or `seurat_v3_paper`), or leave `select_on` at `normalized` |
+| `Route gex:pca: select_on normalized needs a normalize step, and this run has normalize none (…)` | Without a normalisation the selection reads the counts. Leave `select_on` out, or, in a grid over `normalize`, give the combination without one its own entry |
+| `Route gex:pca with these steps does not read select_on (select_on places a selection, and its runs select nothing)` | The entry has `select: none`. Drop `select_on`; likewise a parameter of a step the entry leaves out (`log1pnorm_target_sum` with `normalize: none`) |
+| `Route atac:lsi: select takes accessible or none, not hvg` | `normalize` and `select` take their modality's steps ([Routes and steps](reference/routes.md#a-runs-steps)) |
 | `cannot compute PCA of 3 cells x 2 genes` (likewise for LSI and the spectral embedding) | The dataset is too small for the method: too few cells or features |
 
 ## Spectral embedding
 
 | Message | What to do |
 |---|---|
-| `no cell shares a feature with another cell: the spectral embedding is empty` | Every cell is isolated in the selected features: select more (`--select_n_features`), or check that the ATAC counts are the right matrix |
+| `no cell shares a feature with another cell: the spectral embedding is empty` | Every cell is isolated in the selected features: select more (`--accessible_n_features`), or check that the ATAC counts are the right matrix |
+| `the matrix holds negative values: cosine similarities would be negative, which the spectral embedding's graph cannot take` | The matrix before the embedding has negative values: the counts key points at a scaled or centred matrix. Point `--atac_counts_key` at the counts |
 | `no positive eigenvalue among the 50 computed: the spectral embedding is empty` | With `--spectral_weighted_by_sd`, only positive eigenvalues are kept, and there were none. Usually the same cause as above |
-| `the GPU path computes the full cosine embedding only: drop --sample-size and jaccard` | `--spectral_sample_size` and `--spectral_distance_metric jaccard` are CPU only. Drop them, or set `--spectral_engine cpu` |
 
 Cells that share no feature with any other cell are placed at the origin, not refused; the step's summary counts them
 (`n_isolated`, [Spectral (atac)](embedding/atac/factorization/spectral.md)).

@@ -37,8 +37,8 @@ results/
 
 Other profiles show other inputs: `test_atac` (LSI and spectral), `test_paired` (RNA and ATAC of one sample, with
 cell metadata), `test_10x` (10x `.h5` and mtx inputs), `test_split` (one object split by an obs column),
-`test_grid` (a grid and a dataset filter), `test_scib` (scib scores of the pooled dataset) and `test_embeddings`
-(starting from existing embeddings).
+`test_grid` (a grid and a dataset filter), `test_scib` (scib scores of the pooled dataset), `test_embeddings`
+(starting from existing embeddings) and `test_steps` (normalisation and feature selection in every order).
 
 ## PBMC10K
 
@@ -70,7 +70,7 @@ pbmc10k,10k_PBMC_Multiome_nextgem_Chromium_X_filtered_feature_bc_matrix.h5,10k_P
   name: pca_seurat_v3            # the same, genes chosen on the counts
   hvg_flavor: seurat_v3
 - route: atac:lsi                # LSI of the 100,000 most accessible peaks
-- route: atac:spectral           # spectral embedding of the same peaks
+- route: atac:spectral           # spectral embedding of the same peaks' TF-IDF
 ```
 
 **3. Run it:**
@@ -89,6 +89,7 @@ results/
     pbmc10k.gex.h5ad               the counts object
     pbmc10k.gex.embeddings.h5ad    every embedding and UMAP of the sample, without counts
     embeddings/pca.npy, pca_seurat_v3.npy, obs_names.txt, embeddings.csv
+    processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes each PCA read
     neighbors/pca.connectivities.npz, pca.distances.npz, ...   the kNN graphs
     umap/pca.npy, pca_seurat_v3.npy
     plots/pca.celltype.png, pca_seurat_v3.celltype.png, compare.celltype.png

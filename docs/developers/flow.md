@@ -51,18 +51,20 @@ scib scores only `atlas.gex` and `atlas.atac`, so only they get a baseline: 38 R
 
 The RNA runs on `atlas.gex`, and the tasks they share:
 
-| Run | `hvg_n_top_genes` | `pca_n_comps` | Preprocess task | PCA task |
-|---|---|---|---|---|
-| `pca` | 5000 | 50 | `preprocess-01` | `pca-01` |
-| `pca_grid-01` | 2000 | 30 | `preprocess-02` | `pca-02` |
-| `pca_grid-02` | 2000 | 50 | `preprocess-02` | `pca-03` |
-| `pca_grid-03` | 5000 | 30 | `preprocess-01` | `pca-04` |
-| `pca_grid-04` | 5000 | 50 | `preprocess-01` | `pca-01` |
-| `pca_baseline` | 5000 | 50 | `preprocess-01` | `pca-01` |
+| Run | `hvg_n_top_genes` | `pca_n_comps` | Normalisation task | HVG task | PCA task |
+|---|---|---|---|---|---|
+| `pca` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
+| `pca_grid-01` | 2000 | 30 | `log1pnorm` | `hvg-02` | `pca-02` |
+| `pca_grid-02` | 2000 | 50 | `log1pnorm` | `hvg-02` | `pca-03` |
+| `pca_grid-03` | 5000 | 30 | `log1pnorm` | `hvg-01` | `pca-04` |
+| `pca_grid-04` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
+| `pca_baseline` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
 
-`pca_scaled` (on the pbmc parts only) is `pca-05`. On `atlas.atac`, `lsi` and `lsi_baseline` run the tasks
-`selectfeatures` and `lsi`, and `spectral` the same `selectfeatures` and then `spectral`. A task name is numbered
-only when its step has more than one distinct parameter set among the runs.
+Every run takes the route's default steps, `log1pnorm` → `hvg` → `pca`. `pca_scaled` (on the pbmc parts only) is
+`pca-05`, after the same `log1pnorm` and `hvg-01`. On `atlas.atac`, `lsi` and `lsi_baseline` run the tasks
+`accessible`, `tfidf` and `lsi`, and `spectral` the same `accessible` and `tfidf` and then `spectral`. A task name is
+numbered only when its step has more than one distinct signature among the runs; a signature is the step's
+parameters and the steps before it, in order, with theirs.
 
 ## Ids
 
@@ -88,8 +90,9 @@ The plan (`specs`) is worked out in `main.nf` before any task starts; everything
 | member | One row and one modality it names, with its dataset and folder. | `atlas.gex`'s `S1.gex` | `membersOf`, `Member` |
 | assay | One modality of one sample, ingested once: converted from 10x, renamed, metadata attached, or the input as it is. | `S1.gex` | INGEST, `Assay` |
 | dataset | The cells one set of embeddings is computed on: one assay as it is, several concatenated, or one part of a split. | `atlas.gex`, `pbmc.D1.gex` | DATASETS, `Dataset` |
-| route | A chain of steps for one modality. | `gex:pca` = preprocess → pca | `routeSteps` |
-| step | One process in a route. It declares the parameters it reads. | `preprocess`, `pca`, `lsi` | `stepParams` |
+| route | An embedding for one modality, with default steps before it. | `gex:pca` | `routeEmbedding`, `routeDefaults` |
+| chain | A run's steps: a selection and a normalisation (`normalize`, `select`, `select_on`), in either order, then the route's embedding. | `log1pnorm` → `hvg` → `pca` | `chainPoints`, `runSteps` |
+| step | One process in a chain. It declares the parameters it reads. | `log1pnorm`, `hvg`, `pca`, `tfidf`, `accessible`, `lsi` | `modalitySteps`, `stepParams` |
 | entry | One runs-sheet item. A list value is a grid axis, not yet expanded. | `route: gex:pca, name: pca_grid, hvg_n_top_genes: [2000, 5000]` | `runSpecs` |
 | spec | One grid point of an entry: its name, route, resolved parameters, dataset patterns and each step's task name. Not tied to a dataset yet. | `pca_grid-01` | `gridPoints`, `RunSpec` |
 | run | One spec on one dataset, carrying what later steps need: the counts object, `nnz`, the batch count, the folder and the dataset's run count. | `atlas.gex.pca_grid-01` | `main.nf` STEP 4, `Run` |
@@ -116,14 +119,16 @@ Sample `S1`, followed on its RNA side. Its ATAC side goes the same way into `S1.
 | DATASETS | the assay as it is, then ANNDATA_INSPECT | the dataset of S1 alone | `S1.gex` | `S1.gex.h5ad`, `S1.gex.inspect.json` |
 | DATASETS | ADATA_CONCAT with `S2.gex` and `S3.gex`, then ANNDATA_INSPECT | the pooled dataset | `atlas.gex` | `atlas.gex.h5ad` |
 | main.nf | STEP 4 | 5 runs | `S1.gex.pca`, `S1.gex.pca_grid-01` … `-04` | |
-| EMBED_GEX | SCANPY_PREPROCESS | 2 tasks | `S1.gex.preprocess-01`, `-02` | `S1.gex.preprocess-01.preprocess.h5ad` |
-| EMBED_GEX | SCANPY_PCA | 4 tasks | `S1.gex.pca-01` … `-04` | `S1.gex.pca-01.pca.h5ad` |
+| EMBED_GEX | SCANPY_LOG1PNORM | 1 task: every gene | `S1.gex.log1pnorm` | `S1.gex.log1pnorm.log1pnorm.h5ad` |
+| EMBED_GEX | SCANPY_HVG_AFTER | 2 tasks: the selected genes of the normalised object | `S1.gex.hvg-01`, `-02` | `S1.gex.hvg-01.hvg.h5ad` |
+| EMBED_GEX | SCANPY_PCA | 4 tasks, each on its HVG task's matrix | `S1.gex.pca-01` … `-04` | `S1.gex.pca-01.pca.h5ad` |
 | EMBED_GEX | join back to the runs | 5 embeddings; `pca` and `pca_grid-04` both point at `pca-01`'s file | `S1.gex.pca`, … | `S1.gex.pca-01.pca.h5ad` |
 | NEIGHBORS | SCANPY_NEIGHBORS | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
 | VISUALISE | SCANPY_UMAP | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
 | VISUALISE | SCANPY_PLOTEMBEDDING | the dataset's figures, coloured by `celltype` only (one batch) | `S1.gex` | `pca.celltype.png` … `compare.celltype.png` (6) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
 | ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `pca.npy`, `pca.connectivities.npz`, … |
+| ASSEMBLE | STEP 5 | the 2 matrices the PCAs read, and their listing | `S1.gex.hvg-01`, `-02` | `processed/hvg-01.h5ad`, `processed/processed.csv` |
 
 Published under `results/gex/samples/S1/`:
 
@@ -133,10 +138,11 @@ S1.gex.embeddings.h5ad                      obs, and X_<run> and X_umap_<run> fo
 embeddings/embeddings.csv, embeddings.json, obs_names.txt
 neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
 embeddings/<run>.npy, umap/<run>.npy        5 runs each (pca and pca_grid-04 hold the same values)
+processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes the PCAs read
 neighbors/<run>.connectivities.npz, <run>.distances.npz
 plots/<run>.celltype.png, compare.celltype.png
 ```
 
-and one row in `index/datasets.csv` and five in `index/embeddings.csv`. `index/runs.csv` lists specs, not runs, so
-its rows name no dataset. S1's cells also appear in `results/gex/atlas/`, the only one of its RNA datasets with a
-`scib/` folder.
+and one row in `index/datasets.csv`, five in `index/embeddings.csv` and two in `index/processed.csv`. `index/runs.csv`
+lists specs, not runs, so its rows name no dataset. S1's cells also appear in `results/gex/atlas/`, the only one of its
+RNA datasets with a `scib/` folder.

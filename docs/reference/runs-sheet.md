@@ -21,23 +21,53 @@ nav_order: 3
 | `route` | yes | `gex:pca`, `atac:lsi` or `atac:spectral` ([Routes and steps](routes.md)) |
 | `name` | no | The run's name: letters, digits or `_`. Default: the route without its modality (`pca`, `lsi`, `spectral`) |
 | `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality |
-| a parameter the route reads | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
+| `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
+| `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
+| `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
+| a parameter the run's steps read | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
 
-The parameters each route reads:
+The parameters each step reads:
 
-| Route | Keys |
+| Step | Keys |
 |---|---|
-| `gex:pca` | `gex_counts_key`, `normalize_target_sum`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key`, `preprocess_engine`, `pca_n_comps`, `pca_scale`, `pca_engine`, `seed` |
-| `atac:lsi` | `atac_counts_key`, `select_n_features`, `select_filter_lower_quantile`, `select_filter_upper_quantile`, `tfidf_scale_factor`, `lsi_n_comps`, `lsi_drop_first`, `lsi_engine`, `seed` |
-| `atac:spectral` | `atac_counts_key`, `select_n_features`, `select_filter_lower_quantile`, `select_filter_upper_quantile`, `spectral_n_comps`, `spectral_distance_metric`, `spectral_sample_size`, `spectral_weighted_by_sd`, `spectral_engine`, `seed` |
+| `log1pnorm` | `gex_counts_key`, `log1pnorm_target_sum` |
+| `hvg` | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` |
+| `pca` | `gex_counts_key`, `pca_n_comps`, `pca_scale`, `pca_engine`, `seed` |
+| `tfidf` | `atac_counts_key`, `tfidf_scale_factor` |
+| `accessible` | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` |
+| `lsi` | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `lsi_engine`, `seed` |
+| `spectral` | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `spectral_engine`, `seed` |
 
 [Parameters](parameters.md) gives each one's values and default.
+
+## Steps
+
+`normalize`, `select` and `select_on` choose the steps before the embedding, and the entry's other keys must be read
+by them:
+
+| Route | Default steps | Default `normalize`, `select`, `select_on` |
+|---|---|---|
+| `gex:pca` | `log1pnorm` → `hvg` → `pca` | `log1pnorm`, `hvg`, `normalized` |
+| `atac:lsi` | `accessible` → `tfidf` → `lsi` | `tfidf`, `accessible`, `counts` |
+| `atac:spectral` | `accessible` → `tfidf` → `spectral` | `tfidf`, `accessible`, `counts` |
+
+- **`select_on: counts`** puts the selection first, on the counts; **`normalized`** puts it after the normalisation,
+  on its output ([Feature selection](../selection/index.md#before-or-after-the-normalisation)).
+- **Without a normalisation** (`normalize: none`), `select_on` defaults to `counts`, and `normalized` is refused.
+- **With `select: none`**, `select_on` is not read: an entry that gives it is refused.
+- **`hvg`'s `seurat` and `cell_ranger` flavours** select on log-normalised values, so a run with either and
+  `select_on: counts` is refused: use `seurat_v3` or `seurat_v3_paper`, or `select_on: normalized`.
+- **A run reads the parameters of its steps.** An entry that sets a parameter none of its runs reads is refused:
+  `log1pnorm_target_sum` with `normalize: none`, `hvg_flavor` with `select: none`.
 
 ## Run names
 
 - **An entry makes one run per combination of its lists' values** (the cartesian product). With one combination,
-  the run is named `name`; with more, `<name>-01`, `<name>-02`, …, in the order of the lists, the last one changing
-  fastest. `datasets` is a filter, not an axis.
+  the run is named `name`; with more, `<name>-01`, `<name>-02`, …, numbered across every combination.
+  `normalize`, `select` and `select_on` change slowest, in that order; then the parameters of each combination's
+  steps, in the order of the lists, the last one changing fastest. `datasets` is a filter, not an axis.
+- **Each combination of steps has its own axes:** a parameter list multiplies only the combinations whose steps read
+  it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
   `<dataset>.<run>`: `atlas.gex.pca_grid-03`.
 - **`index/runs.csv`** maps each run name to its route, its `datasets`, its steps and the value of every parameter.
@@ -51,6 +81,10 @@ The parameters each route reads:
 - route: atac:spectral            # spectral, on the pooled dataset only, on the GPU
   datasets: [atlas]
   spectral_engine: gpu
+- route: gex:pca                  # pca_order-01 (hvg → log1pnorm → pca), -02 (log1pnorm → hvg → pca)
+  name: pca_order
+  hvg_flavor: seurat_v3
+  select_on: [counts, normalized]
 ```
 
 The same in JSON:
@@ -59,7 +93,8 @@ The same in JSON:
 [
   {"route": "gex:pca"},
   {"route": "gex:pca", "name": "pca_grid", "hvg_n_top_genes": [2000, 5000], "pca_n_comps": [30, 50]},
-  {"route": "atac:spectral", "datasets": ["atlas"], "spectral_engine": "gpu"}
+  {"route": "atac:spectral", "datasets": ["atlas"], "spectral_engine": "gpu"},
+  {"route": "gex:pca", "name": "pca_order", "hvg_flavor": "seurat_v3", "select_on": ["counts", "normalized"]}
 ]
 ```
 
@@ -67,7 +102,8 @@ The same in JSON:
 
 At launch, before any task runs, the pipeline stops on:
 
-- an unknown route, a key the route does not read, or a value of the wrong type (so a typo never runs);
+- an unknown route, a key none of the entry's runs reads, or a value of the wrong type (so a typo never runs);
+- a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse;
 - two entries of the same modality that make the same run name: give each a `name`;
 - a run named `pca_baseline` or `lsi_baseline`, the names of scib's baselines ([Scoring with scib](../guides/scib.md));
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;

@@ -19,6 +19,7 @@ Every step that loads a count matrix asks for 8 GB plus a number of bytes per st
 The stored values are counted once per dataset without loading the matrix (`nnz` in `<dataset>.inspect.json`), so a
 request follows the data, not the file size. LSI of the object above asks for 58 GB and peaked at 37 GB; a request
 by file size would have asked for 178 GB.
+<!-- REQ-85978: re-measure (37 GB was the single-step LSI on the counts; LSI now reads the TF-IDF of the selected peaks) -->
 
 To change a step's request, set `memory` for its process in a config file:
 
@@ -53,8 +54,9 @@ of the exact neighbours, and rapids-singlecell's approximate methods 38–98%
 
 ## Fewer features
 
-- **ATAC:** LSI and the spectral embedding use the `--select_n_features` most accessible features (default 100,000)
-  after the quantile filters. More features cost time in proportion; fewer lose rare cell types.
+- **ATAC:** LSI and the spectral embedding use the `--accessible_n_features` most accessible features (default
+  100,000) after the quantile filters. More features cost time in proportion; fewer lose rare cell types. With the
+  selection on the counts (the default), the TF-IDF writes only those features.
 - **RNA:** PCA uses the `--hvg_n_top_genes` highly variable genes (default 5,000).
 
 ## Score a fraction of the cells

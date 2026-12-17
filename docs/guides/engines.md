@@ -20,16 +20,15 @@ a runs-sheet entry (`pca_engine: gpu`).
 
 | Step | Parameter | `auto` | CPU | GPU |
 |---|---|---|---|---|
-| normalise, log1p, HVG | `--preprocess_engine` | CPU | scanpy | rapids-singlecell |
 | PCA | `--pca_engine` | CPU | scanpy | rapids-singlecell |
 | LSI | `--lsi_engine` | GPU | SciPy (ARPACK), numba products | CuPy (cupyx svds) |
-| spectral | `--spectral_engine` | GPU | snapATAC2 | CuPy port of snapATAC2's cosine algorithm |
+| spectral | `--spectral_engine` | GPU | snapATAC2 | CuPy port of snapATAC2's algorithm |
 | UMAP | `--umap_engine` | GPU | scanpy | rapids-singlecell |
 | scib | `--scib_engine` | GPU | jax on CPU | jax on GPU |
-| feature selection, figures | none | CPU | snapATAC2, scanpy | |
+| normalisation (`log1pnorm`, `tfidf`), feature selection (`hvg`, `accessible`), figures | none | CPU | scanpy, NumPy, snapATAC2 | |
 
-`auto` puts on the GPU the steps whose gain is large and grows with the data. Preprocessing and PCA of a few
-thousand genes take seconds on a CPU, so they stay there.
+`auto` puts on the GPU the steps whose gain is large and grows with the data. PCA of a few thousand genes takes
+seconds on a CPU, so it stays there. Normalisation and feature selection have no GPU path.
 
 The engine is part of a step's parameters: a CPU run and a GPU run never share a task, so a runs sheet can compare
 them:
@@ -50,7 +49,7 @@ Measured on REQ-85978's pooled skin-organoid ATAC object (115,503 cells × 2.3M 
 | Step | CPU | GPU (NVIDIA L40S) | Same result |
 |---|---|---|---|
 | LSI, 50 components | 36–49 min on 8 CPUs, 37 GB | 76 s | every component's correlation 1.0 |
-| spectral, 500,000 peaks | 11 min on 1 CPU (snapATAC2), 34 GB | 51 s | eigenvalues to 1e-8, same scib scores |
+| spectral, 500,000 peaks, snapATAC2's IDF weights | 11 min on 1 CPU (snapATAC2), 34 GB | 51 s | eigenvalues to 1e-8, same scib scores |
 
 scib-metrics on a GPU was 14–20 times faster than on a CPU in tic-4101, whose PCA scores of 1.3M cells never
 finished on a CPU.
@@ -86,7 +85,5 @@ Never send GPU tasks to `gpu-basement`.
 
 - **2^31 stored values:** cuSPARSE indexes with 32-bit integers, so GPU steps refuse a matrix with 2^31 or more
   stored values. Run those steps on CPU.
-- **Spectral:** the GPU port computes the cosine similarity without Nyström sampling; `--spectral_distance_metric
-  jaccard` and `--spectral_sample_size` run on CPU only.
 - **jax falls back to the CPU silently** when it cannot use the GPU. The scib module checks the device and fails
   instead of running slowly.

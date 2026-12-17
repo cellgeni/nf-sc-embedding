@@ -71,10 +71,12 @@ nextflow run . -profile test,docker
 | `test_grid` | A 2 × 2 PCA grid, and a run on the pooled dataset only |
 | `test_scib` | The grid with scib-metrics: the pooled dataset is scored, the single samples are not |
 | `test_embeddings` | Starting from existing embeddings (an `.h5ad` and a `.zarr` store), scored against a baseline from the counts |
+| `test_steps` | One RNA+ATAC sample with runs that place the normalisation and the selection in every way the runs sheet allows (two as grid axes): five processed matrices, and tasks shared between runs |
 
 Add `-stub-run` to check the wiring without computing anything. Stubs still need the containers, because the
 modules' version outputs run in stubs too. CI runs every profile, `test_grid` as a stub, and checks that every
-dataset in `index/datasets.csv` has a row in `index/embeddings.csv`.
+dataset in `index/datasets.csv` has a row in `index/embeddings.csv` and that every matrix in `index/processed.csv`
+is published (five for `test_steps`).
 
 ## Test data
 

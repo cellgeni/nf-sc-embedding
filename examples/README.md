@@ -100,15 +100,16 @@ With the example samplesheet, that makes:
 | `route` | Required: `gex:pca`, `atac:lsi` or `atac:spectral` |
 | `name` | The run name (letters, digits, `_`). Default: the route without its modality, e.g. `pca` |
 | `datasets` | Glob patterns of dataset names (`atlas`, `pbmc.*`, `S?`). Default: every dataset of the route's modality |
-| any parameter the route reads | A value is fixed; a list is a grid axis. Left out, it takes the pipeline parameter |
+| `normalize`, `select`, `select_on` | The steps before the embedding: a normalisation (`log1pnorm`, `tfidf` or `none`), a feature selection (`hvg`, `accessible` or `none`), and whether the selection reads the `counts` or the `normalized` values. Default: the route's (`log1pnorm` → `hvg` → `pca`; `accessible` → `tfidf` → the ATAC embedding) |
+| any parameter the run's steps read | A value is fixed; a list is a grid axis. Left out, it takes the pipeline parameter |
 
-- **A key the route does not read is an error,** so typos are caught before anything runs.
+- **A key no run of the entry reads is an error,** so typos are caught before anything runs.
 - **Two entries may not make the same run name:** give them each a `name`.
-- **Steps shared between runs run once.** Above, the four grid runs need only two preprocessing tasks per dataset,
-  one per `hvg_n_top_genes`.
+- **Steps shared between runs run once.** Above, the four grid runs need one normalisation task and two
+  highly-variable-gene tasks per dataset, one per `hvg_n_top_genes`.
 - **`index/runs.csv`** in the output folder lists every run's parameters.
 
-The parameters each route reads are the `stepParams()` lists in
+The parameters each step reads are the `stepParams()` lists in
 [workflows/routes.nf](../workflows/routes.nf), and their pipeline defaults are in
 `nextflow run cellgeni/nf-sc-embedding --helpFull`. More in [Runs and grids](../docs/guides/runs.md) and
 [Runs sheet](../docs/reference/runs-sheet.md).

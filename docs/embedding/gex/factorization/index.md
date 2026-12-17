@@ -19,4 +19,6 @@ instead.
 | [NMF](nmf.md) | non-negative | $$W, H \ge 0$$ | planned |
 | [Spectral (gex)](spectral.md) | eigenvectors of a cell-similarity graph | a graph, not the matrix itself | planned |
 
-PCA and the planned NMF start from the same preprocessing step, so routes that agree on it share its task.
+PCA and the planned NMF read the matrix the steps before them write: by default the
+[log-normalised](../../../normalisation/gex/log1p.md) expression of the
+[highly variable genes](../../../selection/gex/hvg.md). Runs that agree on those steps share their tasks.

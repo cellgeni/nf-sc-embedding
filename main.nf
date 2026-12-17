@@ -295,7 +295,7 @@ workflow {
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
     // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 36,
     // e.g. atlas.gex.pca_grid-01 (its numpy and npz files); asm.assembled: Assembled, 9 with --assemble, else none,
-    // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.processed: ProcessedRow, 19, e.g. atlas.gex.hvg-01 (the matrix
+    // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.processed: ProcessedRow, 15, e.g. atlas.gex.hvg-01 (the matrix
     // pca-01 and pca-04 read); asm.processed_listings: ProcessedListing, 9, e.g. atlas.gex
     asm = ASSEMBLE(embeddings, graphs, vis.umaps, params.umap, params.assemble)
     // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 36, e.g.
@@ -334,7 +334,7 @@ workflow {
     scib = ev.tables
     master = asm.master
     assembled = asm.assembled
-    // processed: ProcessedRow, 19, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
+    // processed: ProcessedRow, 15, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
     // read, once per task that wrote it (none for a run that reads the counts object, or from the embeddings sheet);
     // processed_listings: ProcessedListing, 9, e.g. atlas.gex, each dataset's listing of them
     processed = asm.processed

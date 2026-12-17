@@ -8,8 +8,8 @@ has_children: true
 # gex embeddings
 
 Embeddings of RNA counts (`gex` in the samplesheet). Every RNA route starts from whole-number counts, read from
-`--gex_counts_key`, and most normalise them and keep the highly variable genes first
-([log1p(total)](../../normalisation/gex/log1p.md)).
+`--gex_counts_key`, and by default normalises them ([log1p(total)](../../normalisation/gex/log1p.md)) and keeps the
+[highly variable genes](../../selection/gex/hvg.md) first.
 
 | Kind | Methods |
 |---|---|

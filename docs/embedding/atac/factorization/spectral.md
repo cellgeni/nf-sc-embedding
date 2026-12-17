@@ -8,48 +8,57 @@ nav_order: 2
 # Spectral embedding of ATAC
 {: .no_toc }
 
-snapATAC2's spectral embedding connects every pair of cells by the cosine similarity of their IDF-weighted counts,
-and embeds the cells by the leading eigenvectors of that graph, normalised by each cell's degree (Laplacian
-eigenmaps). It never builds the cells × cells graph: the products with it go through the sparse counts, so it
-scales to hundreds of thousands of cells.
+The spectral embedding connects every pair of cells by the cosine similarity of their rows, and embeds the cells by
+the leading eigenvectors of that graph, normalised by each cell's degree (Laplacian eigenmaps). It is snapATAC2's
+algorithm. It never builds the cells × cells graph: the products with it go through the sparse matrix, so it scales
+to hundreds of thousands of cells. By default it embeds the [TF-IDF](../../../normalisation/atac/tfidf.md) of the
+[most accessible peaks](../../../selection/atac/accessible.md), the matrix LSI factors.
 
 1. TOC
 {:toc}
 
 ## At a glance
 
-| Route | `atac:spectral` = `selectfeatures` → `spectral` |
+| Route | `atac:spectral` = `accessible` → `tfidf` → `spectral` (default steps) |
 |---|---|
-| Input | ATAC counts, cells × peaks (or tiles), and the [selected features](index.md#feature-selection) |
-| CPU | snapATAC2 `tl.spectral` (cosine, matrix-free; Nyström and Jaccard optional) |
-| GPU | a CuPy port of snapATAC2's cosine algorithm, with cupyx's `eigsh` |
+| Input | the matrix the run's steps write: the TF-IDF, or the counts with `normalize: none`; no negative values |
+| CPU | snapATAC2 `tl.spectral` (cosine, matrix-free), with every feature weighing 1 |
+| GPU | a CuPy port of the same algorithm, with cupyx's `eigsh` |
 | Output | `obsm['X_spectral']`, cells × up to `spectral_n_comps`; eigenvalues in `uns['spectral_eigenvalue']` |
 | Deterministic | yes, given the seed (the eigensolver's start vector) |
 
 ## How it works
 
-Let $$x_{if}$$ be the counts of cell $$i$$ in the selected feature $$f$$, for $$n$$ cells.
+Let $$m_{if}$$ be the value of cell $$i$$ in the selected feature $$f$$, for $$n$$ cells: by default its TF-IDF.
 
-1. **Feature weights:** each count is weighted by the rarity of its feature,
-   $$\tilde x_{if} = x_{if} \log\frac{n}{\mathrm{df}_f},$$
-   where $$\mathrm{df}_f$$ is the number of cells with a count in $$f$$.
-2. **Unit length:** each cell's vector is scaled to length 1, $$\hat x_i = \tilde x_i / \lVert \tilde x_i \rVert$$,
-   so the similarity of two cells is their cosine, $$A_{ij} = \hat x_i^\top \hat x_j$$ ($$i \ne j$$), and depth
-   drops out.
-3. **Degrees:** $$d_i = \sum_{j \ne i} A_{ij} = \sum_f \hat x_{if} \left(\textstyle\sum_j \hat x_{jf} - \hat x_{if}\right)$$,
+1. **Unit length:** each cell's vector is scaled to length 1, $$\hat m_i = m_i / \lVert m_i \rVert$$, so the
+   similarity of two cells is their cosine, $$A_{ij} = \hat m_i^\top \hat m_j$$ ($$i \ne j$$), and depth drops out.
+2. **Degrees:** $$d_i = \sum_{j \ne i} A_{ij} = \sum_f \hat m_{if} \left(\textstyle\sum_j \hat m_{jf} - \hat m_{if}\right)$$,
    computed from the column sums without forming $$A$$.
-4. **Normalised graph:** $$D^{-1/2} A D^{-1/2} = \tilde X \tilde X^\top - D^{-1}$$, with
-   $$\tilde X = D^{-1/2} \hat X$$. Its products with a vector need two sparse products and a diagonal: that is the
+3. **Normalised graph:** $$D^{-1/2} A D^{-1/2} = \tilde M \tilde M^\top - D^{-1}$$, with
+   $$\tilde M = D^{-1/2} \hat M$$. Its products with a vector need two sparse products and a diagonal: that is the
    matrix-free part.
-5. **Eigenvectors:** the `spectral_n_comps` eigenvalues of largest magnitude, by Lanczos iterations (ARPACK on CPU,
+4. **Eigenvectors:** the `spectral_n_comps` eigenvalues of largest magnitude, by Lanczos iterations (ARPACK on CPU,
    cupyx on GPU), sorted from the largest. The largest is 1, with an eigenvector proportional to
    $$\sqrt{d_i}$$.
-6. **Weighting** (`spectral_weighted_by_sd`, the default): only positive eigenvalues are kept, and each eigenvector
+5. **Weighting** (`spectral_weighted_by_sd`, the default): only positive eigenvalues are kept, and each eigenvector
    is scaled by $$\sqrt{\lambda}$$, so components that carry more of the graph's structure weigh more. The embedding
    may then have fewer columns than `spectral_n_comps`.
 
 The eigenvectors with the largest eigenvalues vary slowly over the graph: strongly similar cells get close
 coordinates. Unlike LSI, which projects the cells linearly, the embedding follows the graph's clusters and paths.
+
+**Feature weights belong to the normalisation.** snapATAC2 weights each feature by its rarity inside the similarity,
+$$m_{if} \log(n / \mathrm{df}_f)$$, where $$\mathrm{df}_f$$ is the number of cells with a count in $$f$$. Here every
+feature weighs 1, and the weighting is the step before: the TF-IDF by default, so the spectral embedding and LSI
+read the same matrix and share its task. Given a matrix already weighted by snapATAC2's IDF, the step gives exactly
+snapATAC2's embedding. A matrix with negative values is refused: their cosines could be negative, which the graph
+cannot take.
+
+**Why not another library's spectral embedding.** scikit-learn's `SpectralEmbedding` builds its affinity matrix
+in memory: its RBF kernel of 115,503 cells is a dense 53 GB matrix. cuML 26.6's builds only a nearest-neighbours graph,
+which needs an exact cosine kNN search first and is not the full graph. snapATAC2 and the port compute the full
+cosine graph without forming it.
 
 ## In the pipeline
 
@@ -57,28 +66,29 @@ coordinates. Unlike LSI, which projects the cells linearly, the embedding follow
 |---|---|---|
 | `spectral_n_comps` | 50 | eigenvectors computed |
 | `spectral_weighted_by_sd` | true | keep positive eigenvalues, scale by their square roots |
-| `spectral_distance_metric` | `cosine` | or `jaccard` (CPU only) |
-| `spectral_sample_size` | none | Nyström landmark cells: a count, or a fraction ≤ 1 (CPU only) |
 | `seed` | 4 | the eigensolver's start vector |
 | `spectral_engine` | `auto` (GPU) | `cpu` or `gpu` |
+| `atac_counts_key` | `X` | where the counts are, read when no step before normalises |
 
-**Cells similar to no other cell** (most have no counts in the selected features) have degree 0. Both engines embed
+The selection's and the TF-IDF's parameters (`accessible_*`, `tfidf_scale_factor`) are part of the run: see
+[Accessible features](../../../selection/atac/accessible.md) and [TF-IDF](../../../normalisation/atac/tfidf.md).
+
+**Cells similar to no other cell** (most have no values in the selected features) have degree 0. Both engines embed
 them at the origin and the step's summary counts them (`n_isolated`). snapATAC2 on its own would give each one an
 eigenvalue-1 component of its own, mixed with the trivial one: on REQ-85978's pooled object, 6 such cells made 6 of
 the 27 components kept, held 92% of the embedding's variance, and none of its biology. It also fails (ARPACK error
--9999) on a cell whose features no other cell has. So the CPU path runs snapATAC2 on the other cells, with the feature
-weights it computes from every cell: exactly its embedding of them, without those components.
+-9999) on a cell whose features no other cell has. So the CPU path runs snapATAC2 on the other cells, with feature
+weights of one: exactly its embedding of them, without those components.
 
-**The GPU port** computes the same matrix and eigenvectors: on 115,503 cells and 500,000 peaks its eigenvalues agree
-with snapATAC2's to 1e-8, every component's correlation is 1.0, and the scib scores are the same; it took 51 s on an
-L40S against 11 min on one CPU. It computes a cell's degree as $$\sum_f \hat x_{if}(\sum_j \hat x_{jf} - \hat x_{if})$$,
-which is exactly 0 for an isolated cell (snapATAC2's $$\hat x_i^\top (\hat X^\top \mathbf{1}) - 1$$ leaves float32
-rounding noise). It has no Nyström sampling and no Jaccard similarity.
-
-snapATAC2's Jaccard and Nyström paths weight features by $$\log(n / (1 + \mathrm{df}_f))$$, not
-$$\log(n / \mathrm{df}_f)$$: the GPU port first used that formula, and its eigenvalues were off by about 1e-4.
+**The GPU port** computes the same matrix and eigenvectors. Measured with snapATAC2's IDF weighting, on 115,503 cells
+and 500,000 peaks, its eigenvalues agreed with snapATAC2's to 1e-8, every component's correlation was 1.0, and the
+scib scores were the same; it took 51 s on an L40S against 11 min on one CPU. It computes a cell's degree as
+$$\sum_f \hat m_{if}(\sum_j \hat m_{jf} - \hat m_{if})$$, which is exactly 0 for an isolated cell (snapATAC2's
+$$\hat m_i^\top (\hat M^\top \mathbf{1}) - 1$$ leaves float32 rounding noise).
 
 ## On PBMC10K
+
+<!-- PBMC10K: rerun (the run now embeds the TF-IDF instead of the IDF-weighted counts: the figure, the component count, the description and the correlations below change) -->
 
 The `spectral` run on the same 100,000 peaks as LSI. Of the 50 eigenvectors computed, 44 had positive eigenvalues
 and were kept.

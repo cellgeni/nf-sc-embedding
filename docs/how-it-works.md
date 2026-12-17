@@ -53,18 +53,25 @@ on all its cells together and never split per sample.
 
 ## Routes, steps and runs
 
-A **route** is a method for one modality, written as a chain of **steps**:
+A **route** is an embedding method for one modality. Each of its runs is a chain of **steps**: a feature selection
+and a normalisation, in either order, then the embedding. Each route has default steps:
 
-| Route | Steps | Page |
+| Route | Default steps | Pages |
 |---|---|---|
-| `gex:pca` | `preprocess` (normalise, log1p, highly variable genes) → `pca` | [PCA](embedding/gex/factorization/pca.md), [log1p(total)](normalisation/gex/log1p.md) |
-| `atac:lsi` | `selectfeatures` → `lsi` (TF-IDF, truncated SVD) | [LSI](embedding/atac/factorization/lsi.md) |
-| `atac:spectral` | `selectfeatures` → `spectral` | [Spectral (atac)](embedding/atac/factorization/spectral.md) |
+| `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](normalisation/gex/log1p.md), [Highly variable genes](selection/gex/hvg.md), [PCA](embedding/gex/factorization/pca.md) |
+| `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](selection/atac/accessible.md), [TF-IDF](normalisation/atac/tfidf.md), [LSI](embedding/atac/factorization/lsi.md) |
+| `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral (atac)](embedding/atac/factorization/spectral.md) |
+
+A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
+`select_on` (`counts` puts the selection before the normalisation, `normalized` after it)
+([Feature selection](selection/index.md#before-or-after-the-normalisation)). Each step writes standard AnnData for
+the next; the matrix an embedding reads is published in `processed/`.
 
 Routes are named for their method, not for a tool: `pca` runs scanpy on a CPU and rapids-singlecell on a GPU, and
 the tool behind a step can change without renaming the route.
 
-Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `pca_scale`, `seed` and `pca_engine`). A
+Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `pca_scale`, `seed`, `pca_engine` and the
+counts key). A
 runs-sheet entry fixes some of them or lists values to try; the others take the pipeline's parameters. Each
 combination of an entry's lists is a **spec** (`pca_grid-01`), and a spec on one dataset is a **run**
 (`atlas.gex.pca_grid-01`). Run names never contain parameter values: `index/runs.csv` maps each name to its values.
@@ -74,18 +81,19 @@ combination of an entry's lists is a **spec** (`pca_grid-01`), and a spec on one
 A **task** is one step on one dataset. Two runs that agree on a step's parameters, and on those of every step
 before it, use the same task:
 
-| Run | `hvg_n_top_genes` | `pca_n_comps` | Preprocess task | PCA task |
-|---|---|---|---|---|
-| `pca` | 5000 | 50 | `preprocess-01` | `pca-01` |
-| `pca_grid-01` | 2000 | 30 | `preprocess-02` | `pca-02` |
-| `pca_grid-02` | 2000 | 50 | `preprocess-02` | `pca-03` |
-| `pca_grid-03` | 5000 | 30 | `preprocess-01` | `pca-04` |
-| `pca_grid-04` | 5000 | 50 | `preprocess-01` | `pca-01` |
+| Run | `hvg_n_top_genes` | `pca_n_comps` | Normalisation task | Selection task | PCA task |
+|---|---|---|---|---|---|
+| `pca` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
+| `pca_grid-01` | 2000 | 30 | `log1pnorm` | `hvg-02` | `pca-02` |
+| `pca_grid-02` | 2000 | 50 | `log1pnorm` | `hvg-02` | `pca-03` |
+| `pca_grid-03` | 5000 | 30 | `log1pnorm` | `hvg-01` | `pca-04` |
+| `pca_grid-04` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
 
-Five runs need two preprocessing tasks and four PCA tasks per dataset. The two ATAC routes start with the same
-feature selection, so `lsi` and `spectral` share one `selectfeatures` task. A task name is numbered only when its
-step has more than one setting. The engine (`cpu` or `gpu`) is one of a step's parameters, so a CPU run and a GPU
-run never share a task.
+Five runs need one normalisation task, two selection tasks and four PCA tasks per dataset. The two ATAC routes start
+with the same selection and TF-IDF, so `lsi` and `spectral` share one `accessible` and one `tfidf` task. A task name is
+numbered only when its step has more than one setting. The steps before a step are part of its setting, in order: a
+selection on the counts and one on the normalised values are different tasks. The engine (`cpu` or `gpu`) is one of a
+step's parameters, so a CPU run and a GPU run never share a task.
 
 The UMAP and the scib score of a task are computed once too, and fanned out to every run that uses the task.
 

@@ -47,8 +47,7 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 
 | Parameter | Default | |
 |---|---|---|
-| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, `neighbors`, `umap` and `scib` on the GPU, `preprocess` and `pca` on the CPU. |
-| `--preprocess_engine` | `--engine` | **Per run.** RNA normalisation and highly variable genes. |
+| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, `neighbors`, `umap` and `scib` on the GPU, `pca` on the CPU. Normalisation and feature selection always run on the CPU. |
 | `--pca_engine` | `--engine` | **Per run.** PCA. |
 | `--lsi_engine` | `--engine` | **Per run.** LSI. |
 | `--spectral_engine` | `--engine` | **Per run.** The ATAC spectral embedding. |
@@ -58,35 +57,38 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 
 ## gex: normalisation, highly variable genes, PCA
 
+Which of these steps a run has, and in what order, is the runs sheet's `normalize`, `select` and `select_on`
+([Runs sheet](runs-sheet.md#steps)); they have no pipeline parameter.
+
 | Parameter | Default | |
 |---|---|---|
-| `--normalize_target_sum` | `10000` | **Per run.** Total counts per cell after normalisation. |
-| `--hvg_flavor` | `seurat` | **Per run.** Highly variable gene flavour: `seurat`, `cell_ranger`, `seurat_v3` or `seurat_v3_paper` (the last two rank genes on counts). |
+| `--log1pnorm_target_sum` | `10000` | **Per run.** Total counts per cell after normalisation (`log1pnorm`). |
+| `--hvg_flavor` | `seurat` | **Per run.** Highly variable gene flavour: `seurat` and `cell_ranger` select on log-normalised values, `seurat_v3` and `seurat_v3_paper` on counts (the only ones `select_on: counts` takes). |
 | `--hvg_n_top_genes` | `5000` | **Per run.** Number of highly variable genes (at least 2). |
 | `--hvg_batch_key` | | **Per run.** An obs column: select genes within each batch, then merge. |
 | `--pca_n_comps` | `50` | **Per run.** Principal components (at least 1; capped by the data). |
 | `--pca_scale` | `false` | **Per run.** Scale genes to unit variance, clipped at 10, before PCA. |
 
-[PCA](../embedding/gex/factorization/pca.md) and [log1p(total)](../normalisation/gex/log1p.md) explain them.
+[log1p(total)](../normalisation/gex/log1p.md), [Highly variable genes](../selection/gex/hvg.md) and
+[PCA](../embedding/gex/factorization/pca.md) explain them.
 
-## ATAC: feature selection, LSI, spectral embedding
+## ATAC: feature selection, TF-IDF, LSI, spectral embedding
 
 | Parameter | Default | |
 |---|---|---|
-| `--select_n_features` | `100000` | **Per run.** Features LSI and the spectral embedding use: the most accessible, after the quantile filters (at least 2). |
-| `--select_filter_lower_quantile` | `0.005` | **Per run.** Fraction of least accessible features left out. |
-| `--select_filter_upper_quantile` | `0.005` | **Per run.** Fraction of most accessible features left out. |
-| `--tfidf_scale_factor` | `10000` | **Per run.** Scale factor of LSI's term frequency, before the log. |
+| `--accessible_n_features` | `100000` | **Per run.** Features the `accessible` selection keeps: the most accessible, after the quantile filters (at least 2). |
+| `--accessible_filter_lower_quantile` | `0.005` | **Per run.** Fraction of least accessible features left out. |
+| `--accessible_filter_upper_quantile` | `0.005` | **Per run.** Fraction of most accessible features left out. |
+| `--tfidf_scale_factor` | `10000` | **Per run.** Scale factor of the TF-IDF's term frequency, before the log. |
 | `--lsi_n_comps` | `50` | **Per run.** LSI components (at least 1). |
 | `--lsi_drop_first` | `false` | **Per run.** Drop the first LSI component, which mostly follows sequencing depth. |
 | `--spectral_n_comps` | `50` | **Per run.** Spectral components (at least 1). |
-| `--spectral_distance_metric` | `cosine` | **Per run.** Similarity between cells: `cosine` or `jaccard` (the GPU computes cosine only). |
-| `--spectral_sample_size` | | **Per run.** Nyström landmark cells: a count, or a fraction ≤ 1. CPU only. |
 | `--spectral_weighted_by_sd` | `true` | **Per run.** Keep positive eigenvalues only, and scale each eigenvector by its eigenvalue's square root. |
 | `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embedding, UMAP and scib's subsample. |
 
-[Feature selection](../embedding/atac/factorization/index.md), [LSI](../embedding/atac/factorization/lsi.md) and
-[Spectral (atac)](../embedding/atac/factorization/spectral.md) explain them.
+[Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md),
+[LSI](../embedding/atac/factorization/lsi.md) and [Spectral (atac)](../embedding/atac/factorization/spectral.md)
+explain them.
 
 ## kNN graph
 
@@ -142,7 +144,7 @@ These take one dash.
 
 | Option | |
 |---|---|
-| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`. |
+| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`, `test_steps`. |
 | `-resume` | Reuse the tasks of the last run that have not changed ([Reruns and `-resume`](../guides/reruns.md)). |
 | `-c <file>` | A config file: resources, `ext.args` for a step, executor settings. |
 | `-params-file <file>` | Parameters as YAML or JSON. |

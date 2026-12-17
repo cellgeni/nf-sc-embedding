@@ -9,8 +9,11 @@ counts object and an embedding of the same cells.
 
 | Modality | Routes | Planned |
 |---|---|---|
-| gex | `pca` (normalise → log1p → highly variable genes → PCA) | NMF, spectral, scVI, Harmony, residual regression |
-| atac | `lsi` (feature selection → TF-IDF → SVD), `spectral` (feature selection → spectral embedding) | |
+| gex | `pca` (log-normalise → highly variable genes → PCA) | NMF, spectral, scVI, Harmony, residual regression |
+| atac | `lsi` (most accessible peaks → TF-IDF → SVD), `spectral` (the same → spectral embedding) | |
+
+Each run's normalisation and feature selection are steps of their own, which the runs sheet can reorder or leave
+out, and the matrix each embedding read is published with it.
 
 **Documentation: <https://cellgeni.github.io/nf-sc-embedding/>**: a quickstart, getting started, guides, how each
 method works with examples on PBMC10K, and the reference. The same pages are in [`docs/`](docs/).

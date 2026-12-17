@@ -18,9 +18,9 @@ the trailing ones mostly noise.
 
 ## At a glance
 
-| Route | `gex:pca` = `preprocess` → `pca` |
+| Route | `gex:pca` = `log1pnorm` → `hvg` → `pca` (default steps) |
 |---|---|
-| Input | log-normalised expression of the highly variable genes ([log1p(total)](../../../normalisation/gex/log1p.md)) |
+| Input | the matrix the run's steps write: by default the log-normalised expression ([log1p(total)](../../../normalisation/gex/log1p.md)) of the [highly variable genes](../../../selection/gex/hvg.md) |
 | CPU | scanpy `pp.pca`: scikit-learn's PCA with ARPACK, the sparse matrix centred implicitly |
 | GPU | rapids-singlecell `pp.pca` |
 | Output | `obsm['X_pca']`, cells × `pca_n_comps`; loadings in `varm['PCs']` |
@@ -57,9 +57,12 @@ shows how the UMAP and the scib scores depend on it.
 | `pca_scale` | false | scale each gene to unit variance, clipped at 10, before the PCA |
 | `seed` | 4 | ARPACK's start vector |
 | `pca_engine` | `auto` (CPU) | `cpu` or `gpu` |
+| `gex_counts_key` | `X` | where the counts are, read when no step before normalises |
 
-The preprocessing step's parameters (`normalize_target_sum`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key`) are
-part of the route: see [log1p(total)](../../../normalisation/gex/log1p.md).
+The normalisation's and the selection's parameters (`log1pnorm_target_sum`, `hvg_flavor`, `hvg_n_top_genes`,
+`hvg_batch_key`) are part of the run: see [log1p(total)](../../../normalisation/gex/log1p.md) and
+[Highly variable genes](../../../selection/gex/hvg.md). With `normalize: none` PCA reads the counts, and with
+`select: none` every gene.
 
 - **On the GPU,** genes with no stored value are left out of the PCA (rapids-singlecell refuses them) and get zero
   loadings. They add nothing to the components, so the embedding is the same.

@@ -52,18 +52,20 @@ pool, split and rename cells.
 A YAML (or JSON) list of the embeddings to compute, one entry per route:
 
 ```yaml
-- route: gex:pca                  # normalise, log1p, highly variable genes, PCA
+- route: gex:pca                  # log-normalise, highly variable genes, PCA
 - route: gex:pca
   name: pca_grid
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis: 2 x 2 = 4 runs, pca_grid-01 to pca_grid-04
   pca_n_comps: [30, 50]
-- route: atac:lsi                 # feature selection, TF-IDF, SVD
-- route: atac:spectral            # feature selection, spectral embedding
+- route: atac:lsi                 # most accessible peaks, TF-IDF, SVD
+- route: atac:spectral            # the same peaks and TF-IDF, spectral embedding
 ```
 
 An entry runs on every dataset of its modality. A parameter it leaves out takes the pipeline's value (`--pca_n_comps`
-and so on), and `datasets: [atlas]` limits it to some datasets. The [Embedding](embedding/index.md) pages explain
-each route and its parameters; [Runs and grids](guides/runs.md) shows how runs share their steps.
+and so on), and `datasets: [atlas]` limits it to some datasets. Each route normalises and selects features before its
+embedding, and `normalize`, `select` and `select_on` change those steps per entry. The [Embedding](embedding/index.md),
+[Normalisation](normalisation/index.md) and [Feature selection](selection/index.md) pages explain each step and its
+parameters; [Runs and grids](guides/runs.md) shows how runs share their steps.
 
 ## 3. Run
 
@@ -79,17 +81,18 @@ Before any task starts, the log lists every run and the tasks it needs. Runs tha
 
 ```
 7 run(s):
-  pca: gex:pca = preprocess-01 > pca-01
-  pca_grid-01: gex:pca = preprocess-02 > pca-02
-  pca_grid-02: gex:pca = preprocess-02 > pca-03
-  pca_grid-03: gex:pca = preprocess-01 > pca-04
-  pca_grid-04: gex:pca = preprocess-01 > pca-01
-  lsi: atac:lsi = selectfeatures > lsi
-  spectral: atac:spectral = selectfeatures > spectral
+  pca: gex:pca = log1pnorm > hvg-01 > pca-01
+  pca_grid-01: gex:pca = log1pnorm > hvg-02 > pca-02
+  pca_grid-02: gex:pca = log1pnorm > hvg-02 > pca-03
+  pca_grid-03: gex:pca = log1pnorm > hvg-01 > pca-04
+  pca_grid-04: gex:pca = log1pnorm > hvg-01 > pca-01
+  lsi: atac:lsi = accessible > tfidf > lsi
+  spectral: atac:spectral = accessible > tfidf > spectral
 ```
 
-`pca_grid-04` (5,000 genes, 50 components) is `pca` at the pipeline's defaults, so it reuses `pca`'s tasks, and the
-two ATAC routes share one feature selection.
+Every RNA run normalises the same way, so they share one `log1pnorm` task. `pca_grid-04` (5,000 genes, 50
+components) is `pca` at the pipeline's defaults, so it reuses `pca`'s tasks, and the two ATAC routes share one feature
+selection and one TF-IDF.
 
 If a run stops, fix the cause and add `-resume`: finished tasks are not computed again
 ([Reruns and -resume](guides/reruns.md)).
@@ -99,12 +102,13 @@ If a run stops, fix the cause and add `-resume`: finished tasks are not computed
 ```
 results/
   software_versions.yml
-  index/                 datasets.csv, runs.csv, embeddings.csv (and scib.csv with --scib)
+  index/                 datasets.csv, runs.csv, embeddings.csv, processed.csv (and scib.csv with --scib)
   gex/                   only when the samplesheet has both modalities
     atlas/
       atlas.gex.h5ad                 the counts object
       atlas.gex.embeddings.h5ad      obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
       embeddings/<run>.npy           one array per run, rows in embeddings/obs_names.txt's order, and a listing
+      processed/<task>.h5ad          each matrix an embedding read (normalised, selected), and a listing
       neighbors/<run>.*.npz          each run's kNN graph, for clustering
       umap/<run>.npy
       plots/<run>.<colour>.png       one figure per run and colour, and compare.<colour>.png

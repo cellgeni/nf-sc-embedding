@@ -23,7 +23,7 @@ its input.
 
 ## At a glance
 
-| Route | `gex:pca+harmony` (planned): `preprocess` → `pca` → `harmony` |
+| Route | `gex:pca+harmony` (planned): `log1pnorm` → `hvg` → `pca` → `harmony` |
 |---|---|
 | Input | an embedding (the PCA) and the batch column |
 | CPU | harmonypy (or harmony-pytorch) |

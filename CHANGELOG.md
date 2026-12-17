@@ -17,23 +17,38 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   samplesheet's `metadata` column) attached and barcodes made unique (`--barcode_delimiter`, which keeps the original
   names in obs `original_obs_names`, or the column `--original_names_key` names: objects often have a `barcode`
   column already). RNA features are named by gene id, with the symbols in `var['gene_symbols']`.
-- **Routes:**
-  - `gex:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. Genes without
+- **Routes:** a route names an embedding, and each of its runs chains a feature selection and a normalisation
+  before it, each a step of its own (docs/selection, docs/normalisation):
+  - `gex:pca`: by default `log1pnorm` (normalise each cell's total, then log1p) → `hvg` (highly variable genes) →
+    PCA. Normalisation and selection run with scanpy on CPU, PCA with scanpy or rapids-singlecell. Genes without
     counts are left out before the selection, as scanpy's `recipe_zheng17` does: `cell_ranger`'s percentile bins
-    failed when more than 10% of the genes had none (PBMC10K), and rapids-singlecell 0.18's cut-off let them through.
-    The GPU PCA leaves out any gene without values it is given (rapids-singlecell refuses them);
-  - `atac:lsi`: feature selection → TF-IDF → SVD, with SciPy or CuPy. TF-IDF divides by the cell's counts over
-    every feature, as in Signac, and the SVD is of the selected features. TF-IDF scales the counts in place, with no
-    copy of the matrix (muon's diagonal products failed on the GPU at 1.35e9 non-zeros). On CPU, ARPACK's sparse
-    products use every thread (same result, 2.5–3.5x faster on 8 CPUs); the SVD is seeded by `--seed`;
-  - `atac:spectral`: feature selection → spectral, with snapATAC2 or a CuPy port of its cosine algorithm
-    (with its feature weights, log(n / df)). Both engines embed cells similar to no other cell at the origin, and the
-    step summary counts them (`n_isolated`). snapATAC2 alone gives each cell without counts in the selected features
-    an eigenvalue-1 component of its own (6 of 27 components on a 115,503-cell object, which inflated scib's PCR
-    comparison), and fails on a cell whose features no other cell has. A run that keeps no component fails;
-  - the two ATAC routes share their feature selection (snapATAC2): the 100,000 most accessible features after
-    leaving out the 0.5% most and least accessible. snapATAC2's own default, 500,000, is sized for tile matrices
-    and keeps nearly every peak of a peak matrix.
+    failed when more than 10% of the genes had none (PBMC10K). The GPU PCA leaves out any gene without values it is
+    given (rapids-singlecell refuses them);
+  - `atac:lsi`: by default `accessible` (the most accessible peaks, snapATAC2) → `tfidf` → SVD, with SciPy or CuPy.
+    The TF-IDF is muon's formula, on CPU; it divides by the cell's counts over every peak, as in Signac, and scales
+    the stored values in place, with no copy of the matrix (muon's diagonal products failed on the GPU at 1.35e9
+    non-zeros). On CPU, ARPACK's sparse products use every thread (same result, 2.5–3.5x faster on 8 CPUs); the SVD
+    is seeded by `--seed`;
+  - `atac:spectral`: by default the same selection and TF-IDF → spectral embedding: snapATAC2's full cosine graph,
+    matrix-free, with every feature weighing 1 (the weighting is the normalisation step's), with snapATAC2 or a CuPy
+    port. Both engines embed cells similar to no other cell at the origin, and the step summary counts them
+    (`n_isolated`). snapATAC2 alone gives each such cell an eigenvalue-1 component of its own (6 of 27 components on
+    a 115,503-cell object, which inflated scib's PCR comparison), and fails on a cell whose features no other cell
+    has. A run that keeps no component fails;
+  - the two ATAC routes share their selection and TF-IDF: the 100,000 most accessible features after leaving out the
+    0.5% most and least accessible. snapATAC2's own default, 500,000, is sized for tile matrices and keeps nearly
+    every peak of a peak matrix.
+- **Normalisation and feature selection** are chosen per runs-sheet entry: `normalize` (`log1pnorm`, `tfidf` or
+  `none`), `select` (`hvg`, `accessible` or `none`) and `select_on` (`counts`: the selection first, on the counts;
+  `normalized`: after the normalisation, on its output). They can be grid axes. A combination that cannot run stops
+  the launch with a message: a step of the other modality, `select_on: normalized` without a normalisation,
+  `select_on` with `select: none`, `hvg_flavor` `seurat` or `cell_ranger` on the counts, or a parameter no step of
+  the entry reads. Runs that agree on a step and the steps before it, in order, share its task. Test profile
+  `test_steps`.
+- **Processed matrices:** the matrix each embedding read (its normalisation's or selection's output: `X` only,
+  float32 CSR, with the selection's statistics) is published once per task that wrote it, in
+  `<dataset>/processed/<task>.h5ad`, listed with its steps and parameters in `processed/processed.csv` and in
+  `index/processed.csv`. `embeddings/embeddings.csv` names each run's file in a `processed` column.
 - **Runs:**
   - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters. It and the
     samplesheet must agree, or the run stops before any task with every problem listed: a route with no data, data
@@ -73,7 +88,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, and its kNN
     graph two npz files, with rows in the order of `embeddings/obs_names.txt`, so one run loads without the others;
   - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key, its
-    numpy and npz files and counts object, for nf-metacells) and `scib.csv`;
+    numpy and npz files and counts object, for nf-metacells), `processed.csv` and `scib.csv`;
   - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
     Nextflow's reports are no longer written (`-with-trace` and the others still give them);
   - `--assemble` (off by default) adds the counts object with every embedding and UMAP, `<dataset>.assembled.h5ad`
@@ -96,7 +111,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   reference of every parameter, sheet column, route and output file, troubleshooting, and developer pages. The
   method pages show each route's UMAP on PBMC10K (10x's 10k PBMC multiome), from the run in `docs/_scripts/pbmc10k/`.
   It replaces `docs/usage.md` and `docs/output.md`; the README is now a short introduction.
-- **Modules:** 16 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
+- **Modules:** 18 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
   Their versions stay at 0.x until they are stable: a breaking change bumps the minor version (0.1.2 to 0.2.0),
   anything else the patch; none is published yet. ANNDATA_ASSEMBLE 0.1.2 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
   entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
@@ -104,6 +119,10 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   a listing per group of entries (`groups`), several step summaries per entry (`summary_names`), and kNN graphs
   (key `obsp`), aligned by cell name and written as npz files. SCANPY_NEIGHBORS 0.2.0 (nf-metacells' 1.0.0 on typed
   records, exact search on both engines) is new, and SCANPY_UMAP 0.2.0 draws a UMAP from a given graph.
+  SCANPY_LOG1PNORM 0.1.0, SCANPY_HVG 0.1.0 and ATAC_TFIDF 0.1.0 are new; ATAC_LSI 0.3.0 is the SVD of its input
+  (`--matrix-key`), SNAPATAC2_SPECTRAL 0.3.0 the spectral embedding of its input with feature weights of one,
+  SNAPATAC2_SELECTFEATURES 0.1.2 writes the selected features with `--subset`, and SCANPY_PCA 0.1.2 takes a matrix
+  key and an optional feature mask. SCANPY_PREPROCESS is gone.
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders
@@ -121,3 +140,16 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - `--input` and `--runs` are no longer required on their own: a launch gives both, or `--embeddings`.
 - The samplesheet is checked against `assets/schema_input.json` again (since the samplesheet became a channel of
   records, it was not, so a sample id with a `.` passed).
+- Normalisation and feature selection are steps of their own (`log1pnorm`, `hvg`, `tfidf`, `accessible`), in place of
+  `preprocess` (gex) and `selectfeatures` (atac), and LSI no longer computes its TF-IDF. Task names, the `steps` of
+  `runs.csv` and the run listing in the log change accordingly (`log1pnorm > hvg-01 > pca-01`), and
+  `embeddings.csv` gains `processed`, `normalize`, `select` and `select_on` columns.
+- Renamed parameters: `--normalize_target_sum` is `--log1pnorm_target_sum`, and `--select_n_features`,
+  `--select_filter_lower_quantile` and `--select_filter_upper_quantile` are `--accessible_n_features`,
+  `--accessible_filter_lower_quantile` and `--accessible_filter_upper_quantile`. A runs sheet with the old names
+  fails validation.
+- Removed parameters: `--preprocess_engine` (normalisation and selection run on the CPU), and
+  `--spectral_distance_metric` and `--spectral_sample_size`: the spectral embedding has no Jaccard similarity and no
+  Nyström sampling, which ignored feature weights.
+- The spectral embedding reads the TF-IDF by default, not the IDF-weighted counts inside snapATAC2, so its
+  embeddings differ from earlier builds. LSI and PCA give the same embeddings as before on CPU.

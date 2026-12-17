@@ -41,8 +41,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
   defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
   nf-test.config -exclude work -exclude nf-work -exclude .dev`. Expected warnings: `collectFile` and `toList` (twice:
-  the samplesheet and the embeddings sheet) with static typing in `main.nf`, the right-wins join in ingest, and three
-  `projectDir` uses in `docker/wave/main.nf`.
+  the samplesheet and the embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed
+  listings), the right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
 - **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
@@ -52,9 +52,10 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
   no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
-  `test_grid`, `test_scib`, `test_embeddings`; add `-stub-run` for a wiring check, still with `sanger`: the
-  modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test samplesheets use paths
-  relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
+  `test_grid`, `test_scib`, `test_embeddings`, `test_steps`; add `-stub-run` for a wiring check, still with
+  `sanger`: the modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test samplesheets
+  use paths relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a
+  row.
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
 - **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
@@ -117,8 +118,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   UMAP as numpy files and its kNN graph as two npz files (`embeddings/<run>.npy`, `umap/<run>.npy`,
   `neighbors/<run>.connectivities.npz` and `.distances.npz`, rows in `obs_names.txt`'s order), and a listing per
   folder (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
-  task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`); `index/` holds the index files (the output block's
-  `index` directive), and `software_versions.yml` is at the top. No run reports.
+  task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`), and `processed/`: the matrix each embedding read
+  (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/<task>.h5ad` with a
+  `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object). `index/`
+  holds the index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run
+  reports.
 - **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
   embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
   (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines
@@ -131,13 +135,22 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - a JSON summary per step, which nf-tests snapshot.
 
   Steps align by cell name, never by position.
-- **Runs:** a route is a chain of steps (`routeSteps()`); each step declares the parameters it reads
-  (`stepParams()`). A task's id is its dataset plus the index of its distinct parameter signature, so runs that
-  agree on a step and the steps before it share the task. Adding a route touches:
-  - `routeSteps`, `stepParams`, and the `defaults` map in `main.nf`;
+- **Runs:** a route names its embedding step (`routeEmbedding()`). Each run chains a selection and a
+  normalisation before it, which the runs sheet's `normalize`, `select` and `select_on` choose (`modalitySteps()`,
+  defaults in `routeDefaults()`) and `runSteps()` orders: [select on counts] [normalize] [select on normalized]
+  embedding. Each step declares the parameters it reads (`stepParams()`). A task's signature is its step's
+  parameters plus the steps before it, in order, with theirs; its name is the step, with `-NN` (order of first
+  appearance) when the runs give several signatures, so runs that agree on a step and the steps before it share the
+  task. The embed workflows run one stage per step kind, each through its own alias when a module serves two
+  places (SCANPY_HVG_BEFORE/AFTER, SNAPATAC2_SELECTFEATURES_BEFORE/AFTER); a task reads the product of the step
+  before it (joined by that task's id), or the counts object when it is its run's first step. Adding a route
+  touches:
+  - `routeEmbedding`, `routeDefaults`, `stepParams`, and the `defaults` map in `main.nf`;
   - an `*Args` builder;
   - a branch in `embed_<modality>`;
   - the params block, `nextflow_schema.json` and `assets/schema_runs.json`.
+
+  A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** modules branch on `task.accelerator` (container and `--gpu`) and never set it. The workflow resolves each
@@ -154,7 +167,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (`meta.nnz`, counted by
   ANNDATA_INSPECT) in `conf/modules.config`. When a step's memory use changes, re-measure the factors with
   `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run: `-with-trace`, which
-  `.dev/req85978/run_phase.sh` passes; reports are off by default).
+  `.dev/req85978/run_phase.sh` passes; reports are off by default). `withName` patterns end in `.*` so they match a
+  module's aliases.
 - **Versions** go to `topic:` records; `eval("python3 -c ...importlib.metadata...")` picks the distribution inside
   one call.
 - **Params** are flat, typed in `main.nf` `params {}`, and documented in `nextflow_schema.json`. Params that only
@@ -170,6 +184,13 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   Use `entrySet()`, `subMap`, `collect`/`collectMany`/`inject`, and `toList()` before `+` on lists. Also missing:
   `String.split` (`tokenize` drops empty fields: `line.replace(',', ' ,').tokenize(',')` keeps them, padded),
   `List.drop`, `Path.toAbsolutePath` (use `file(p.toUriString())`).
+- **More type-checker limits** (phase 12, in `workflows/routes.nf`):
+  - `toUnique()` on a list of maps or records fails at run time ("LinkedHashMap cannot be cast to class
+    java.lang.Comparable"): dedupe by a string key's first index, `keys.indexOf(keys[i]) == i`.
+  - `collectMany` returns an Iterable: call `.toList()` before indexing it or adding to it.
+  - `in` on an `Iterable<K>` (a map's `keySet()`) does not type-check: collect to strings and use `.contains`.
+  - A conditional whose branches give `List` and `List<?>` fails: build the values as GStrings, or use an explicit
+    `if`.
 - **A typed workflow with one `emit`** returns that channel itself when called (no `.name`); with several, a record
   of them.
 - **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
@@ -220,26 +241,30 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   missing keys. A runs-sheet list value stays a List.
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`
-  (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4.
+  (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4. Since
+  phase 12 SNAPATAC2_SPECTRAL passes `feature_weights` of one (CPU) and drops the IDF line (GPU): the weighting is the
+  normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding.
 - **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
 - **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead
-  (the TF-IDF kernel in `atac_lsi.py`).
+  (the spectral port's row scaling kernel; `atac_tfidf.py` scales in place with NumPy, on CPU only: its GPU kernel
+  went with the TF-IDF's move out of `atac_lsi.py`).
 - **rapids-singlecell 0.18.1's HVG cut-off lets genes without counts through:** their normalised dispersion is NaN,
-  which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). Its sparse PCA also
-  refuses them ("There are genes with zero expression"): `scanpy_pca.py` masks them out.
+  which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). The pipeline has had
+  no GPU HVG since phase 12, but its sparse PCA also refuses them ("There are genes with zero expression"):
+  `scanpy_pca.py` masks them out.
 - **scanpy's `cell_ranger` HVG flavour bins genes by percentiles of their mean** and fails ("Bin edges must be
   unique") when more than 10% of them have no counts, as in most raw 10x matrices (PBMC10K: 7,079 of 36,601). Below
   that, those genes skew its lowest bin: on REQ-85978's pooled object (7.5%) they changed 921 of 2,000 selected genes.
-  The preprocess leaves genes without counts out before selecting, as `recipe_zheng17` does; that changed at most 4
+  SCANPY_HVG leaves genes without counts out before selecting, as `recipe_zheng17` does; that changed at most 4
   genes of 2,000–5,000 for `seurat` and `seurat_v3`.
 - **Cells similar to no other cell** (most have no counts in the selected peaks) are embedded at the origin by both
   engines. snapATAC2 alone gives each cell without counts an eigenvalue-1 component of its own (6 of the 27 kept on
   REQ-85978's pooled object), mixed with the trivial one, and fails (ARPACK error -9999) on a cell whose peaks no
   other cell has or that stores only zeros. Those 6 components held 92% of the embedding's variance and none of its
   batch signal, so scib's PCR comparison, which weights by variance, gave it 0.57 against LSI instead of 0.
-  - CPU: snapATAC2 runs on the other cells with the feature weights it computes from every cell, which gives exactly
-    its embedding of them without those components (`tests/python/test_snapatac2.py`).
+  - CPU: snapATAC2 runs on the other cells with feature weights of one, which gives exactly its embedding of them
+    without those components (`tests/python/test_snapatac2.py`).
   - GPU: their rows and D^-1 terms are zero. Clamping their degree to eps, as the port first did, made float32
     Lanczos return NaN and the embedding empty. The degree is sum_f x_if (colsum_f − x_if), exactly 0 for them;
     snapATAC2's x (xᵀ1) − 1 leaves float32 rounding noise.
@@ -260,6 +285,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   overlap in the UMAP 0.40–0.86): float32 differences between GPUs, which UMAP's layout amplifies. Compare GPU
   outputs on the same model, by structure rather than coordinates.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
+- **anndata 0.13 lists X among the layers,** under the key `None` (`layers: None (.X)`), though the file's `layers`
+  group is empty: a check for "no layers" leaves that key out.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
   gave 0.462 and 0.489. The other metrics agree to within 1e-4 between runs and between CPU and GPU.

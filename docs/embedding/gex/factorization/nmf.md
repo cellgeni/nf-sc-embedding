@@ -22,7 +22,7 @@ so they can be read one by one.
 
 ## At a glance
 
-| Route | `gex:nmf` = `preprocess` → `nmf` (planned) |
+| Route | `gex:nmf` = `log1pnorm` → `hvg` → `nmf` (planned) |
 |---|---|
 | Input | log-normalised, unscaled expression of the highly variable genes (it must stay non-negative) |
 | CPU | scikit-learn `NMF` or `MiniBatchNMF` |

@@ -39,8 +39,8 @@ workflow {
   `input` is a channel of samplesheet rows (`Row` records), or give `embeddings` instead
   ([Starting from embeddings](from-embeddings.md)).
 - **The result is a record of channels,** one per output: `datasets`, `embeddings`, `runs`, `plots`, `scores`, `scib`,
-  `master`, `assembled` and `versions`. Their record types are in `workflows/types.nf`; [Outputs](../reference/outputs.md)
-  describes the files.
+  `master`, `assembled`, `processed` (the matrix each embedding read), `processed_listings` and `versions`. Their
+  record types are in `workflows/types.nf`; [Outputs](../reference/outputs.md) describes the files.
 - **Help, parameter validation and the parameter summary** run only when nf-sc-embedding is launched on its own,
   so the including pipeline validates its own parameters.
 

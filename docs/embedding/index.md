@@ -26,8 +26,8 @@ Methods are sorted by modality, then by kind:
 | atac | Factorization | [LSI](atac/factorization/lsi.md) | `atac:lsi` | in the pipeline |
 | atac | Factorization | [Spectral (atac)](atac/factorization/spectral.md) | `atac:spectral` | in the pipeline |
 
-The steps before the embedding have pages of their own: [Normalisation](../normalisation/index.md) for RNA, and
-the feature selection the ATAC routes share ([atac factorization](atac/factorization/index.md)). Batch effects are
+The steps before the embedding have pages of their own: [Normalisation](../normalisation/index.md) and
+[Feature selection](../selection/index.md). Batch effects are
 corrected after or inside the embedding: [Batch correction](../batch-correction/index.md).
 
 Each method page has the same sections: the method at a glance, how it works, what the pipeline does and how it
