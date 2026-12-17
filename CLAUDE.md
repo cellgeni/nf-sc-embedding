@@ -25,7 +25,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
     started jobs within a minute. Every GPU check on real data so far ran there.
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
-  see it.
+  see it. Claude's sandbox cannot run commands in a git worktree under `.dev/` (bwrap: "Can't mkdir parents …
+  Read-only file system"), so commands there run outside it.
 - **The login node is CPU-throttled:** run anything heavier than a unit test on a compute node or through LSF
   (`-profile sanger`).
 - **Images too large for the login node's `/tmp`** (the scib-metrics image) fail to pull there with "no space left
@@ -47,7 +48,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
   no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
-  `test_grid`, `test_scib`; add `-stub-run` for a wiring check). Test samplesheets use paths relative to the
+  `test_grid`, `test_scib`; add `-stub-run` for a wiring check, still with `sanger`: the modules' `eval()` version
+  outputs run in stubs too, so stubs need the containers). Test samplesheets use paths relative to the
   repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
@@ -99,6 +101,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
     `-resume` when it changes ([docs/architecture.md](docs/architecture.md), "Records").
 - **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
   `conf/modules.config` holds only resources.
+- **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): `gex/` or `atac/` when the samplesheet
+  has both, then the dataset's name (`/<value>` for a split part), with the samples under `samples/` when any row
+  names a dataset. `membersOf` works it out and every record after it carries it, so the output block only reads
+  `dir`. Each folder holds the counts object and the slim object of every embedding and UMAP; `index/` holds the
+  index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run reports.
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
   a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
 - **Data between steps is standard AnnData:**
@@ -129,7 +136,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   `/tmp/nxf-<uid>`: LSF jobs have no `TMPDIR`, and a shared `/tmp/numba` belongs to whoever made it first.
 - **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (`meta.nnz`, counted by
   ANNDATA_INSPECT) in `conf/modules.config`. When a step's memory use changes, re-measure the factors with
-  `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run).
+  `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run: `-with-trace`, which
+  `.dev/req85978/run_phase.sh` passes; reports are off by default).
 - **Versions** go to `topic:` records; `eval("python3 -c ...importlib.metadata...")` picks the distribution inside
   one call.
 - **Params** are flat, typed in `main.nf` `params {}`, and documented in `nextflow_schema.json`. Params that only
@@ -157,6 +165,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   intended right-wins update.
 - **`collect()` returns a Bag, which does not keep the channel's order;** `toList()` does (lint discourages it).
   `main.nf` gathers the samplesheet rows with `toList()`: a pooled dataset is concatenated in samplesheet order.
+- **A `Value` has no `collectFile`:** `collect()` returns a Value, and `flatMap { x -> [x] }` turns it back into a
+  channel (how `main.nf` writes `software_versions.yml`). The type checker knows Nextflow's version as
+  `nextflow.version`, not `workflow.nextflow.version`.
+- **`-with-trace` skips an existing file:** the run keeps the old trace, writes none, and only warns in
+  `.nextflow.log` (unless `trace.overwrite`). Give each launch its own trace name.
 - **`error()` inside a `flatMap` closure** is reported only as "Unexpected error [UndeclaredThrowableException]";
   inside `map` its message shows. Checks that stop the run go in a `map`.
 - **A function parameter typed as a record casts its argument:** a samplesheet row read from a file without some

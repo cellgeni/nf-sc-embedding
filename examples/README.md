@@ -106,7 +106,7 @@ With the example samplesheet, that makes:
 - **Two entries may not make the same run name:** give them each a `name`.
 - **Steps shared between runs run once.** Above, the four grid runs need only two preprocessing tasks per dataset,
   one per `hvg_n_top_genes`.
-- **`runs.csv`** in the output folder lists every run's parameters.
+- **`index/runs.csv`** in the output folder lists every run's parameters.
 
 The parameters each route reads are the `stepParams()` lists in
 [workflows/routes.nf](../workflows/routes.nf), and their pipeline defaults are in

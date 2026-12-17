@@ -8,7 +8,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 (docs/architecture.md, phases 0–2).
 
 ### Added
-- **Datasets:** samplesheet with `id, dataset, rna, atac, metadata, split_by`.
+- **Datasets:** samplesheet with `id, dataset, gex, atac, metadata, split_by`.
   - Rows that share `dataset` are pooled (adata-cli concat), and a sample may be in several datasets.
   - `split_by` cuts one object into one dataset per value of an obs column.
   - `examples/` holds an example of every input file (samplesheet, runs sheet, cell metadata), explained in its
@@ -18,7 +18,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   names in obs `original_obs_names`, or the column `--original_names_key` names: objects often have a `barcode`
   column already). RNA features are named by gene id, with the symbols in `var['gene_symbols']`.
 - **Routes:**
-  - `rna:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
+  - `gex:pca`: normalise → log1p → highly variable genes → PCA, with scanpy or rapids-singlecell. A gene without
     counts is never selected (rapids-singlecell 0.18's cut-off let them through), and the GPU PCA leaves out any it is
     given (rapids-singlecell refuses them);
   - `atac:lsi`: feature selection → TF-IDF → SVD, with SciPy or CuPy. TF-IDF divides by the cell's counts over
@@ -48,19 +48,40 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Scores:** scib-metrics 0.6.3 for datasets with two or more batches (`--scib`), with the cell labels of
   `--label_key` (default `celltype`), on a stratified subsample (`--scib_fraction`). Only the cells with a label are
   scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, PCR comparison),
-  and the table has no Total. PCR comparison scores against an unintegrated baseline, which `--scib` adds as a run
-  of its own: `pca_baseline` (`rna:pca`) and `lsi_baseline` (`atac:lsi`), with the pipeline's parameters, sharing the
-  tasks of a run that has the same ones. Each embedding is scored once, for every run that shares it. Outputs are a
-  table with a row per run and scib-metrics' results figure, both unscaled.
-- **Outputs:** every dataset's object as `<dataset>/<dataset>.h5ad` (an input used as it is too), slim embedding
-  objects (cell names and obsm), step summaries, `embeddings.csv` (each run's embedding and counts object, for
-  nf-metacells), and one object per dataset with every run's embedding and UMAP (`--assemble`, on by default; an
-  obsm entry the dataset already has under the same name is replaced, with a warning). A dataset is built as soon as
-  its own samples are ingested, and its figures, scores table and assembled object are made as soon as its own runs
-  are done, whatever the other datasets' progress.
+  and the table has no Total. PCR comparison scores against an unintegrated baseline, `gex:pca` or `atac:lsi` with
+  the pipeline's parameters: a hidden reference, computed only for the datasets scib scores and never listed as a
+  run, that shares the tasks of a run with the same parameters. Its names, `pca_baseline` and `lsi_baseline`, are
+  reserved. Each embedding is scored once, for every run that shares it. Outputs are a table with a row per run and
+  scib-metrics' results figure, both unscaled.
+- **Outputs** (docs/output.md):
+  - a folder per dataset: `gex/` and `atac/` first when the samplesheet has both, then each named dataset (a split
+    one has a folder per part), then the samples, under `samples/` when named datasets exist;
+  - in each: the dataset's counts object (an input used as it is too) and one slim object,
+    `<dataset>.embeddings.h5ad`, with the cell names, obs and every run's embedding (`X_<run>`) and UMAP
+    (`X_umap_<run>`), and no count matrix;
+  - `embeddings/embeddings.csv` and `.json` list its entries with each step's summary (dimensions, device, runtime);
+  - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key and
+    counts object, for nf-metacells) and `scib.csv`;
+  - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
+    Nextflow's reports are no longer written (`-with-trace` and the others still give them);
+  - `--assemble` (off by default) adds the counts object with every embedding and UMAP, `<dataset>.assembled.h5ad`
+    (an obsm entry the dataset already has under the same name is replaced, with a warning);
+  - a dataset is built as soon as its own samples are ingested, and its figures, scores table and objects are made
+    as soon as its own runs are done, whatever the other datasets' progress.
 - **Includable:** other pipelines include `main.nf` as a workflow. They pass the samplesheet as a channel of `Row`
   records with the settings, and get every output back as a channel of typed records.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
   (`nnz` in each dataset's summary): 58 GB for LSI of 1.35e9 values, which peaked at 37 GB, where a request by file
   size asked for 178 GB. Module caches go to a per-user `/tmp` directory when the job has no `TMPDIR`.
 - **Modules:** 15 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
+  ANNDATA_ASSEMBLE 1.1.0 adds a slim mode (`--slim`: obs and obsm only) and writes a table and a JSON list of its
+  entries with their step summaries.
+
+### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
+- RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders
+  and `--gex_counts_key`.
+- The output layout above replaces the flat `<dataset id>/` folders, per-run `.h5ad` files and top-level index
+  files; `embeddings.csv` points at the slim object and its obsm key instead of a file per run.
+- The scib baseline is no longer a run: it has no rows in `runs.csv`, `embeddings.csv`, the figures or the scib
+  tables.
+- `--assemble` is off by default.

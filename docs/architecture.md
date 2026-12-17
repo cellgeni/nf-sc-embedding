@@ -37,7 +37,7 @@ nf-metacells then only builds metacells from embeddings it is given.
 | Seen in | Lesson | Design consequence |
 |---|---|---|
 | tic-4101 | Embeddings were subset by row position against a different object; graph_connectivity was 0.19 instead of about 0.80, with no error | Every embedding file carries obs_names. Steps align by name and fail on any mismatch |
-| tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs. One assembled object per dataset (`--assemble`, on by default) |
+| tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs, gathered into one slim object per dataset. A copy of the counts with every embedding only on request (`--assemble`) |
 | tic-3970 | ResolVI reads `obsm['X_spatial']`. One spatial graph spanned slides with separate coordinate frames | `--spatial_key` and `--slice_key`; ResolVI fails early when coordinates are missing |
 | tic-3970 | X was log-normalised a second time | Recipes read an explicit counts key and check for integer counts. X is never assumed to hold counts |
 | tic-4101 | scvi-tools 1.1.2 → 1.3.2 reordered the scib ranking; scib-metrics 0.5.7 replaced `silhouette_batch` with `bras` | Tool versions are pinned per image and recorded in every run's JSON and in `scib.csv` |
@@ -122,11 +122,11 @@ A **route** is a chain of steps from a catalogue: `<modality>:<recipe>` → `<re
   - Each entry expands to the cartesian product of its lists. Missing keys fall back to the flat params.
   - `datasets` limits an entry to some datasets, so a 96-run grid on a pooled dataset does not also run once per
     sample.
-  - The sheet and the samplesheet must name the same modalities; `--scib` adds the baseline runs `pca_baseline`
-    and `lsi_baseline`.
+  - The sheet and the samplesheet must name the same modalities. `--scib` adds a baseline (`pca_baseline`,
+    `lsi_baseline`, reserved names) on the datasets it scores: a hidden reference for PCR comparison, not a run.
   - The log prints the number of tasks per stage before any work starts.
-- **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `runs.csv` maps every run id to its route and
-  every resolved value. Parameter values never appear in names.
+- **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `index/runs.csv` maps every run name to its
+  route and every resolved value. Parameter values never appear in names.
 
 ### Shared steps run once
 
@@ -192,10 +192,12 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ VISUALISE   --plot (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
  │             figure per run and colour, and one comparison figure per colour
  ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against the
- │             modality's baseline run; SCIBMETRICS_COLLECT per dataset (table and figure, a row per run)
- └ ASSEMBLE    --assemble (default), per dataset: ANNDATA_ASSEMBLE, the dataset object with every embedding and UMAP
-main.nf        publish: and output {}: a folder per dataset, and datasets.csv, runs.csv, embeddings.csv, scib.csv,
-               assembled.csv
+ │             modality's baseline (a hidden reference); SCIBMETRICS_COLLECT per dataset (table and figure, a row per
+ │             run)
+ └ ASSEMBLE    per dataset: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
+               a CSV and JSON of its entries; with --assemble, ANNDATA_ASSEMBLE, the counts object with them too
+main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset>[/<part>], samples/<sample>),
+               index/ (datasets, runs, embeddings, scib, assembled) and software_versions.yml
 ```
 
 - `main.nf` is the pipeline and the workflow other pipelines include: its `params` block is the input (the
@@ -218,16 +220,18 @@ main.nf        publish: and output {}: a folder per dataset, and datasets.csv, r
 ```groovy
 record Row        { id; dataset?; gex?; atac?; metadata?; split_by? }   // one samplesheet row
 record RunSpec    { run; route; modality; datasets; steps; params; tasks }   // one run, before it meets a dataset
-record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position }
+record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position; dir }
 record Assay      { id; adata }                                      // one sample's ingested object
-record Dataset    { id; name; modality; samples; adata; n_obs; n_batches; nnz; summary }
-record Run        { id; run; dataset; modality; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
-record Embedding  { id; run; dataset; modality; route; task; key; embedding; summary; adata; nnz; n_batches; n_runs }
-record Umap       { id; run; dataset; umap; adata; n_runs }           // one run's UMAP
-record Plots      { id; dataset; plots }                              // a dataset's figures
-record Scores     { id; run; dataset; scores }                        // one run's scib scores (its task's)
-record ScoreTable { id; dataset; table; figure }                      // a dataset's scib table
-record Assembled  { id; dataset; assembled }
+record Dataset    { id; name; modality; samples; dir; adata; n_obs; n_batches; nnz; summary }
+record Run        { id; run; dataset; modality; dir; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
+record Embedding  { id; run; dataset; modality; dir; route; task; key; embedding; summary; adata; nnz; n_batches;
+                    n_runs }
+record Umap       { id; run; dataset; dir; umap; summary; adata; n_runs }   // one run's UMAP
+record Plots      { id; dataset; dir; plots }                         // a dataset's figures
+record Scores     { id; run; dataset; dir; scores }                   // one run's scib scores (its task's)
+record ScoreTable { id; dataset; dir; table; figure }                 // a dataset's scib table
+record Master     { id; dataset; dir; embeddings; table; summary }    // a dataset's slim object and its listing
+record Assembled  { id; dataset; dir; assembled }                     // --assemble
 record DatasetRow, EmbeddingRow                                       // the rows of datasets.csv, embeddings.csv
 ```
 
@@ -238,7 +242,12 @@ record DatasetRow, EmbeddingRow                                       // the row
 | Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
 | Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.gex.pca_grid-01` |
 | Task | `<dataset id>.<step>[-NN]` | `atlas.gex.pca-02` |
-| Plots, ScoreTable, Assembled | `<dataset id>` | `atlas.gex` |
+| Plots, ScoreTable, Master, Assembled | `<dataset id>` | `atlas.gex` |
+
+`dir` is a dataset's output folder, relative to `--outdir`. `main.nf` works it out for each member from the whole
+samplesheet (`membersOf`): `gex/` or `atac/` when both modalities are present, then the dataset's name, or
+`samples/<sample>` when other rows name datasets; DATASETS appends a split part's value. Every record after it
+carries `dir`, so the output block places each file without looking anything up.
 
 `meta` carries only what the task itself depends on (`engine`, `nnz`); it is `null` everywhere else. The workflow
 gives each module a record of the fields it reads and joins the output back to the full item by `id`
@@ -341,19 +350,23 @@ or gene can be used.
 
 ```
 results/
-  datasets.csv     id, name, samples, modality, n_batches, adata (the counts object the dataset's runs used)
-  runs.csv         run id, dataset, route, every resolved parameter
-  embeddings.csv   run id, dataset, samples, modality, route, key, n_dims, embedding, adata
-  scib.csv         every score, long format, with tool versions                                 [phase 2]
-  <dataset>/embeddings/<run>.h5ad, <run>.json
-  <dataset>/plots/<run>.<colour>.png, compare.<colour>[.<page>].png                             [phase 2]
-  <dataset>/scib/{scores.csv,results_table.svg}                                                 [phase 2]
-  <dataset>/<dataset>.h5ad   assembled (optional)
-  pipeline_info/
+  software_versions.yml      nf-core's collated versions: process -> tool: version, then Workflow (pipeline, Nextflow)
+  index/
+    datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
+    runs.csv         run, route, datasets, steps, every resolved parameter
+    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, adata
+    scib.csv         id, dataset, dir, table, figure
+  [gex|atac/]<dataset>[/<part>]/, [gex|atac/][samples/]<sample>/
+    <dataset id>.h5ad              the counts object
+    <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
+    embeddings/embeddings.csv, embeddings.json
+    plots/<run>.<colour>.png, compare.<colour>[.<page>].png
+    scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
+    <dataset id>.assembled.h5ad    --assemble
 ```
 
-- **One row of `embeddings.csv` is what nf-metacells needs for one run:** a counts object (`adata`) and an
-  embedding of the same cells (`embedding`, `key`).
+- **One row of `index/embeddings.csv` is what nf-metacells needs for one run:** a counts object (`adata`) and an
+  embedding of the same cells (`key` in the slim object, `embeddings`).
   - A single-sample dataset gives a per-sample row: the case without integration.
   - A pooled dataset gives one row: one `.h5ad` and an integrated embedding, not split per sample.
 - **nf-metacells follow-up** (its own plan, a new calendar release):

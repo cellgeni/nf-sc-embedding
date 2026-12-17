@@ -1,6 +1,6 @@
 # Citations
 
-Please cite the tools a run used (`pipeline_info/versions.csv` lists them).
+Please cite the tools a run used (`software_versions.yml` in the output folder lists them).
 
 - **Nextflow:** Di Tommaso P, et al. Nextflow enables reproducible computational workflows. *Nat Biotechnol*
   35, 316–319 (2017). doi:10.1038/nbt.3820

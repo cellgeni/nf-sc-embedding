@@ -4,8 +4,8 @@ Cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, for single sample
 hyperparameter grids, UMAP figures and [scib-metrics](https://scib-metrics.readthedocs.io/) scores. Every
 GPU-capable step runs on CPU or GPU, chosen per tool.
 
-It serves [nf-metacells](https://github.com/cellgeni/nf-metacells): `embeddings.csv` gives, for every run, a counts
-object and an embedding of the same cells.
+It serves [nf-metacells](https://github.com/cellgeni/nf-metacells): `index/embeddings.csv` gives, for every run, a
+counts object and an embedding of the same cells.
 
 | Modality | Routes (first release) | Later |
 |---|---|---|
@@ -61,7 +61,7 @@ The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 
 - **An entry runs on every dataset of its modality,** unless `datasets` limits it. A key it leaves out takes the
   pipeline parameter of the same name.
-- **Grids:** each entry runs the cartesian product of its lists, as runs `<name>-01`, `<name>-02`, …. `runs.csv`
+- **Grids:** each entry runs the cartesian product of its lists, as runs `<name>-01`, `<name>-02`, …. `index/runs.csv`
   maps each run to its parameters.
 - **Shared steps run once:** runs that resolve a step, and the steps before it, to the same values share that task.
 
@@ -78,7 +78,7 @@ The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 | `--engine` | `auto` | `cpu`, `gpu` or `auto`; per tool `--preprocess_engine`, `--pca_engine`, `--lsi_engine`, `--spectral_engine`, `--umap_engine`, `--scib_engine` |
 | `--plot`, `--plot_color_by` | `true` | UMAP of every run, coloured by obs columns and genes, by id or symbol (scanpy's `color`) |
 | `--scib`, `--scib_fraction` | `false`, `1.0` | scib-metrics for datasets with two or more batches |
-| `--assemble` | `true` | One object per dataset with every run's embedding and UMAP |
+| `--assemble` | `false` | Also a copy of each dataset's counts object with every run's embedding and UMAP |
 
 `nextflow run cellgeni/nf-sc-embedding --help` lists them all; `--help <parameter>` explains one.
 
@@ -86,11 +86,16 @@ The runs sheet (`--runs`, YAML or JSON) lists the routes to run, one entry each:
 
 ```
 results/
-  datasets.csv  runs.csv  embeddings.csv  scib.csv  assembled.csv  pipeline_info/
-  <dataset>/embeddings/<run>.h5ad, <run>.json    slim embeddings: cell names + obsm['X_<step>']
-  <dataset>/umap/<run>.h5ad
-  <dataset>/plots/<run>.<colour>.png, compare.<colour>.png
-  <dataset>/scib/<dataset>.scib.csv, <dataset>.scib.svg
+  software_versions.yml
+  index/              datasets.csv  runs.csv  embeddings.csv  scib.csv
+  [gex/|atac/]        only when the samplesheet has both modalities
+    <dataset>/        each named dataset; a split dataset has a folder per value
+      <dataset>.gex.h5ad              the counts object
+      <dataset>.gex.embeddings.h5ad   obs + every run's embedding (obsm X_<run>) and UMAP (X_umap_<run>)
+      embeddings/embeddings.csv, embeddings.json
+      plots/<run>.<colour>.png, compare.<colour>.png
+      scib/<dataset>.gex.scib.csv, <dataset>.gex.scib.svg
+    samples/<sample>/ the samples, at the top when no dataset is named
 ```
 
 A dataset is `<name>.<modality>`, for example `atlas.gex`. See [docs/output.md](docs/output.md).

@@ -3,42 +3,91 @@
 Everything goes under `--outdir` (default `results`). A dataset is named `<name>.<modality>`, for example
 `S1.gex` or `atlas.atac`. A run is named after its runs-sheet entry (or route), with `-NN` for grid points.
 
+## Folders
+
+Each dataset has a folder, and the folders follow the samplesheet:
+
+- **Modality:** `gex/` and `atac/` come first when the samplesheet has both modalities; with one, there is no
+  modality level.
+- **Datasets:** each named dataset (the `dataset` column) has a folder of its own. A dataset split by an obs column
+  (`split_by`) has one folder per value inside it.
+- **Samples:** every sample is a dataset too. Their folders are under `samples/` when the samplesheet names datasets,
+  and at the dataset level when it names none.
+
+`samples` and `index` are therefore not allowed as dataset or sample names. For a samplesheet with RNA and ATAC
+samples S1 and S2, pooled as `atlas`, and `pbmc` split by donor:
+
 ```
 results/
-  datasets.csv      one row per dataset
-  runs.csv          one row per run name: route, steps and every resolved parameter
-  embeddings.csv    one row per run on a dataset: the embedding and the counts object it was computed from
-  scib.csv          one row per dataset with scib scores
-  assembled.csv     one row per assembled object (unless --assemble false)
-  <dataset>/
-    <dataset>.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an
-                                    input .zarr store keeps its extension)
-    <dataset>.inspect.json          cells, features, batch and label counts
-    embeddings/<run>.h5ad           slim embedding
-    embeddings/<run>.json           the step summary: dimensions, parameters, device, versions, runtime
-    umap/<run>.h5ad                 slim UMAP (--plot)
-    plots/<run>.<colour>.png        one UMAP per run and colour (--plot)
-    plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--plot, two or more runs)
-    scib/runs/<run>.csv             scores of one run (--scib): those of its embedding task, scored once for
-                                    every run that shares it, so the run column holds the task id
-    scib/<dataset>.scib.csv         every run's scores, with Bio conservation, Batch correction and Total
-    scib/<dataset>.scib.svg         scib-metrics' results table
-    <dataset>.assembled.h5ad        unless --assemble false: the dataset object plus every run's embedding (obsm
-                                    X_<run>) and UMAP (obsm X_umap_<run>)
-  pipeline_info/                    versions.csv, execution report, timeline, trace, DAG
+  software_versions.yml           every tool's version, by process, and the pipeline's and Nextflow's
+  index/
+    datasets.csv  runs.csv  embeddings.csv  scib.csv  assembled.csv
+  gex/
+    atlas/
+      atlas.gex.h5ad              the dataset's counts object
+      atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
+      atlas.gex.inspect.json
+      embeddings/embeddings.csv, embeddings.json
+      plots/  scib/
+    pbmc/D1/ ...  pbmc/D2/ ...    a split dataset: one folder per value
+    samples/S1/ ...  samples/S2/ ...
+  atac/
+    atlas/ ...  samples/S1/ ...
 ```
 
-## Slim objects
+## A dataset's folder
 
-An embedding file is an AnnData object with the cell names and one `obsm` entry, `X_pca`, `X_lsi` or
-`X_spectral` (`key` in `embeddings.csv`), and no count matrix. PCA files also hold the genes it used and
-`varm['PCs']`. A spectral embedding puts cells similar to no other cell (most have no counts in the selected peaks)
-at the origin; its summary counts them (`n_isolated`). Read the embedding with:
+```
+gex/atlas/
+  atlas.gex.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an input
+                                  .zarr store keeps its extension)
+  atlas.gex.inspect.json          cells, features, stored values, batch and label counts
+  atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
+                                  UMAP (obsm X_umap_<run>, with --plot); no count matrix, var or layers
+  embeddings/embeddings.csv       one row per obsm entry of the slim object
+  embeddings/embeddings.json      the same entries, each with its step's full summary
+  plots/<run>.<colour>.png        one UMAP per run and colour (--plot)
+  plots/compare.<colour>[.<page>].png   every run of the dataset side by side (--plot, two or more runs)
+  scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
+                                  every run that shares it, so the run column holds the task id
+  scib/atlas.gex.scib.csv         every run's scores, with Bio conservation, Batch correction and Total (--scib)
+  scib/atlas.gex.scib.svg         scib-metrics' results table (--scib)
+  atlas.gex.assembled.h5ad        the counts object plus every embedding and UMAP (--assemble, off by default)
+```
+
+scib scores only datasets with two or more batches, so a single sample has no `scib/`.
+
+## The slim object
+
+`<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding of the dataset in `obsm`, with no count
+matrix.
+
+| Column of `embeddings/embeddings.csv` | |
+|---|---|
+| `name` | the run, or `X_umap_<run>` for its UMAP |
+| `key` | the obsm key: `X_<run>` or `X_umap_<run>` |
+| `step` | the step that made it: `pca`, `lsi`, `spectral` or `umap` |
+| `n_dims` | its dimensions |
+| `n_missing` | cells of the dataset without a value (NaN); 0 for every route so far |
+| `device` | `cpu` or `gpu` |
+| `runtime_s` | the step's runtime in seconds |
+
+`embeddings.json` gives the same entries with each step's summary: its parameters, tool versions, and
+step-specific counts such as the spectral embedding's `n_isolated` (cells similar to no other cell, which it puts at
+the origin).
+
+Load the whole object, or read one entry without the others:
 
 ```python
 import anndata as ad
-emb = ad.read_h5ad("results/atlas.gex/embeddings/pca.h5ad")
-emb.obsm["X_pca"]          # cells x components, indexed by emb.obs_names
+import h5py
+
+emb = ad.read_h5ad("results/gex/atlas/atlas.gex.embeddings.h5ad")
+emb.obsm["X_pca_grid-01"]          # cells x components, indexed by emb.obs_names
+
+with h5py.File("results/gex/atlas/atlas.gex.embeddings.h5ad") as f:
+    x = ad.io.read_elem(f["obsm/X_pca_grid-01"])
+    cells = ad.io.read_elem(f["obs"]).index
 ```
 
 Cell names are the dataset's own: barcodes are made unique once, at ingest (`--barcode_delimiter`), so every file
@@ -47,14 +96,33 @@ position.
 
 ## Index files
 
+`index/` lists the outputs of every dataset. A path column holds the published file's full path; `dir` is the
+dataset's folder, relative to `--outdir`.
+
 | File | Columns |
 |---|---|
-| `datasets.csv` | id, name, modality, samples (`;`-separated), n_obs, n_batches, adata (the published object), summary |
-| `embeddings.csv` | id, run, dataset, modality, route, key, embedding, summary, adata (the dataset's counts object) |
-| `runs.csv` | run, route, datasets (filter), steps, then one column per parameter |
-| `scib.csv` | id, dataset, table, figure |
-| `assembled.csv` | id, dataset, assembled |
+| `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
+| `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
+| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--plot`), embeddings (the slim object), adata (the counts object) |
+| `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
+| `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 
-`embeddings.csv` filtered to one run is what nf-metacells needs: the counts object (`adata`) and an embedding of the
-same cells (`embedding`, `key`). A pooled dataset's embedding is one object, assumed integrated; it is never split
+A row of `embeddings.csv` is what nf-metacells needs for one run: the counts object (`adata`) and an embedding of the
+same cells (`key` in `embeddings`). A pooled dataset's embedding is one object, assumed integrated; it is never split
 per sample.
+
+## Versions
+
+`software_versions.yml` is the collated versions file of nf-core pipelines: each process with the tools it ran, then
+the pipeline's and Nextflow's versions.
+
+```yaml
+SCANPY_PCA:
+  scanpy: 1.12.6
+Workflow:
+  cellgeni/nf-sc-embedding: 26-342
+  Nextflow: 26.10.7
+```
+
+Nextflow's run reports are not written by default; add `-with-report`, `-with-timeline` or `-with-trace` to the
+command line for them.

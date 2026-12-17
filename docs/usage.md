@@ -22,6 +22,9 @@ A *dataset* is a set of cells the embeddings are computed on. The samplesheet's 
 - **The batch column** `--batch_key` (default `sample`) gets the samplesheet ids, unless every pooled object
   already has that column; then theirs is kept.
 - **A dataset with a single batch value** gets no scib scores.
+- **Each dataset gets an output folder** ([output.md](output.md)): `gex/` or `atac/` first when the samplesheet has
+  both, then the dataset's name (with a folder per value when split), and the samples under `samples/` when any row
+  names a dataset. `samples` and `index` cannot be dataset or sample names.
 
 ## Runs
 
@@ -57,8 +60,8 @@ a commented example.
 - **Keys** are the pipeline parameters a route reads. A key the route does not read is an error, so typos are
   caught.
 - **Missing keys** take the pipeline parameter of the same name.
-- **Grids:** the entry above runs four times (`pca_hvg-01` … `pca_hvg-04`); `runs.csv` maps each name to its values.
-  Names never contain parameter values.
+- **Grids:** the entry above runs four times (`pca_hvg-01` … `pca_hvg-04`); `index/runs.csv` maps each name to its
+  values. Names never contain parameter values.
 - **Two entries may not produce the same run name.** Give them a `name`.
 - **The runs sheet and the samplesheet name the same modalities.** A route with no data, or a samplesheet modality
   with no route, stops the run at launch.
@@ -134,10 +137,10 @@ records how many cells had a label (`n_labelled`).
 
 How it is run:
 - **Version:** scib-metrics 0.6.3 (see docs/architecture.md for why not 0.5.7).
-- **Baseline:** PCR comparison scores each run against an unintegrated baseline. `--scib` adds it as a run of its
-  own, with the pipeline's parameters: `pca_baseline` (`gex:pca`) and `lsi_baseline` (`atac:lsi`), for each modality
-  the runs sheet has routes for. A run with the same parameters shares its tasks, so nothing is computed twice, and
-  the two names are taken. The baseline itself scores 0 on PCR comparison, as scib-metrics' "Unintegrated" row does.
+- **Baseline:** PCR comparison scores each run against an unintegrated baseline: `gex:pca` or `atac:lsi` with the
+  pipeline's parameters. It is a hidden reference, computed only for the datasets scib scores, and not a run: it has
+  no figures and no row in the tables. A run with the same parameters shares its tasks, so nothing is computed twice.
+  Its names, `pca_baseline` and `lsi_baseline`, are reserved.
 - **Subsample:** `--scib_fraction` scores a stratified, seeded subsample, the same cells for every run.
   tic-4101 used 0.2 for 1.3M cells.
 - **Engine:** scib defaults to the GPU (`auto`). A GPU task whose jax falls back to the CPU fails rather than run
