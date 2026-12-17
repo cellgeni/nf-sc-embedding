@@ -1,6 +1,6 @@
 # cellgeni/snapatac2/spectral
 
-Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']). snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an accelerator. Cells similar to no other cell (most have no counts in the features) are embedded at the origin.
+Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix (normally atac/tfidf's output) into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']). snapATAC2's matrix-free algorithm with feature weights of one: snapATAC2 on CPU, a CuPy port when the task has an accelerator. Cells similar to no other cell are embedded at the origin.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
@@ -19,9 +19,9 @@ SNAPATAC2_SPECTRAL(channel.of(record(id: …, meta: …, adata: …, selected: �
 |---|---|---|
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
-| `adata` | file | ATAC object. |
-| `selected` | file | Feature mask from snapatac2/selectfeatures (var['selected']), matched by name. |
-| `snapatac2_spectral_args` | string | Optional per-item options (--counts-key, --n-comps, --distance-metric, --no-weighted-by-sd, --sample-size, --seed); ext.args, set by users, replaces them. |
+| `adata` | file | ATAC object holding the matrix to embed (normally atac/tfidf's output), without negative values. |
+| `selected` | file | Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name. |
+| `snapatac2_spectral_args` | string | Optional per-item options (--matrix-key, --n-comps, --no-weighted-by-sd, --seed); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 
 ## Output

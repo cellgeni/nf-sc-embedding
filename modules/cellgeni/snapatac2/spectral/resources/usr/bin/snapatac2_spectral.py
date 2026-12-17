@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""Spectral embedding of ATAC counts (Laplacian eigenmaps), as snapATAC2's tl.spectral.
+"""Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix, as snapATAC2's
+tl.spectral computes it, without its feature weighting.
 
 Writes <prefix>.spectral.h5ad, a slim embedding: the cell names, obsm['X_spectral'] and uns['spectral_eigenvalue'],
-and <prefix>.spectral.json, a summary. Features: var['selected'] of --selected (a feature mask from
-snapatac2/selectfeatures, matched to the input by name) or every feature.
+and <prefix>.spectral.json, a summary. The matrix is --matrix-key of --adata (X, layers/<name> or raw/X): normally the
+TF-IDF from atac/tfidf, or the counts when a run skips normalisation; it must not hold negative values. Features:
+var['selected'] of --selected (a feature mask, matched to the input by name) or every feature.
 
-CPU: snapATAC2 spectral (matrix-free cosine similarity of IDF-weighted counts; Nystrom with --sample-size; jaccard
-with --distance-metric jaccard). GPU (--gpu): a CuPy port of snapATAC2's matrix-free cosine algorithm (IDF
-log(n / df), row L2 normalisation, degree normalisation, eigsh on X~ X~^T - D^-1), cosine without sampling only.
-With weighted_by_sd (default) only positive eigenvalues are kept and the vectors are scaled by their square roots, so
-the embedding may have fewer than --n-comps columns; one with none left fails.
+The graph links every pair of cells by the cosine similarity of their rows; its normalised Laplacian is never formed
+(each Lanczos iteration multiplies by X and X^T), so the cost grows with the stored values, not with the number of
+cells squared. snapATAC2 weights features by IDF inside the similarity; here every feature weighs 1, and any weighting
+belongs to the normalisation step before (an IDF-weighted matrix gives snapATAC2's own embedding). CPU: snapATAC2
+spectral with feature weights of one. GPU (--gpu): a CuPy port of the same matrix-free algorithm (row L2
+normalisation, degree normalisation, eigsh on X~ X~^T - D^-1). With weighted_by_sd (default) only positive
+eigenvalues are kept and the vectors are scaled by their square roots, so the embedding may have fewer than --n-comps
+columns; one with none left fails.
 
-Cells similar to no other cell (most have no counts in the features) are embedded at the origin, and the summary
-counts them (n_isolated). snapATAC2 would give each cell without counts an eigenvalue-1 component of its own, far from
-every other cell, and fail (ARPACK error -9999) on a cell whose features no other cell has or that holds only stored
-zeros, so the CPU path runs it on the other cells, with the feature weights it computes from every cell.
+Cells similar to no other cell (most have no values in the features) are embedded at the origin, and the summary
+counts them (n_isolated). snapATAC2 would give each such cell an eigenvalue-1 component of its own, far from every
+other cell, and fail (ARPACK error -9999) on a cell whose features no other cell has or that holds only stored zeros,
+so the CPU path runs it on the other cells.
 """
 
 import argparse
@@ -71,11 +76,12 @@ def versions(*packages):
     return found
 
 
-def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
-    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral).
+def spectral_gpu(matrix, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
+    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral), with
+    feature weights of one.
 
     A cell's degree is the sum of its similarities to the other cells, computed as sum_f x_if (colsum_f - x_if): that
-    is exactly 0 for a cell similar to no other cell (most have no counts in the features), where snapATAC2's
+    is exactly 0 for a cell similar to no other cell (most have no values in the features), where snapATAC2's
     x (x^T 1) - 1 leaves float32 rounding noise that can pass eps. Such a cell is an isolated node, whose row and D^-1
     term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree to eps instead
     gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The Lanczos vectors are
@@ -91,12 +97,10 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
         kernel(((m.shape[0] + 255) // 256,), (256,),
                (cp.int32(m.shape[0]), m.indptr.astype(cp.int32), m.data, cp.asarray(scales, dtype=cp.float32)))
 
-    x = cpsp.csr_matrix(counts.astype("float32"))
+    x = cpsp.csr_matrix(matrix.astype("float32"))
     x.sum_duplicates()
     x.eliminate_zeros()
-    n_cells, n_features = x.shape
-    df = cp.bincount(x.indices, minlength=n_features).astype(cp.float32)
-    x.data *= cp.log(cp.float32(n_cells) / cp.maximum(df, 1))[x.indices]
+    n_cells = x.shape[0]
     row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
     scale_rows(x, 1.0 / row_norm)
     others = (x.T @ cp.ones(n_cells, dtype=cp.float32))[x.indices]
@@ -106,7 +110,7 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
     del others
     connected = degree > eps
     if not bool(connected.all()):
-        log.warning("%d cells are similar to no other cell (most have no counts in the features): they are "
+        log.warning("%d cells are similar to no other cell (most have no values in the features): they are "
                     "embedded at the origin", int((~connected).sum()))
     degree = cp.where(connected, degree, 1.0)
     scale_rows(x, cp.where(connected, 1.0 / cp.sqrt(degree), 0.0))
@@ -130,32 +134,22 @@ def spectral_gpu(counts, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8)
     return evals.get(), evecs.get()
 
 
-def idf(counts, smooth=False):
-    """snapATAC2's feature weights (counts: CSR without explicit zeros): log(n / df), df being the number of cells with
-    the feature, as its cosine spectral computes them; with smooth, log(n / (1 + df)), as its idf() does for jaccard."""
+def degrees(matrix, block_nnz=1 << 26):
+    """Each cell's degree in the cosine graph, as spectral_gpu computes it but in float64: the sum of its similarities
+    to the other cells, sum_f x_if (colsum_f - x_if), x being the matrix with rows scaled to unit length. Two passes
+    over blocks of rows holding about block_nnz values, so that memory stays small."""
     import numpy as np
 
-    df = np.bincount(counts.indices, minlength=counts.shape[1]).astype(np.float64)
-    return np.log(counts.shape[0] / (df + 1 if smooth else np.maximum(df, 1)))
-
-
-def degrees(counts, weights, block_nnz=1 << 26):
-    """Each cell's degree in snapATAC2's cosine graph, as spectral_gpu computes it but in float64: the sum of its
-    similarities to the other cells, sum_f x_if (colsum_f - x_if), x being the weighted counts with rows scaled to unit
-    length. Two passes over blocks of rows holding about block_nnz values, so that memory stays small."""
-    import numpy as np
-
-    n_cells = counts.shape[0]
-    step = max(1, int(block_nnz * n_cells / max(counts.nnz, 1)))
+    n_cells = matrix.shape[0]
+    step = max(1, int(block_nnz * n_cells / max(matrix.nnz, 1)))
 
     def unit_rows(start):
-        rows = counts[start:start + step].astype(np.float64)
-        rows.data *= weights[rows.indices]
+        rows = matrix[start:start + step].astype(np.float64)
         squares = np.asarray(rows.power(2).sum(axis=1)).ravel()
         rows.data /= np.repeat(np.sqrt(np.maximum(squares, 1e-12)), np.diff(rows.indptr))
         return rows
 
-    colsum = np.zeros(counts.shape[1])
+    colsum = np.zeros(matrix.shape[1])
     for start in range(0, n_cells, step):
         colsum += np.asarray(unit_rows(start).sum(axis=0)).ravel()
     degree = np.empty(n_cells)
@@ -166,38 +160,30 @@ def degrees(counts, weights, block_nnz=1 << 26):
     return degree
 
 
-def spectral_cpu(counts, n_comps, weighted_by_sd=True, random_state=0, sample_size=None, distance_metric="cosine",
-                 threads=1, eps=1e-8):
-    """snapATAC2's spectral embedding (counts: CSR without explicit zeros), with the cells similar to no other cell
-    (degree <= eps, as spectral_gpu decides) at the origin.
+def spectral_cpu(matrix, n_comps, weighted_by_sd=True, random_state=0, threads=1, eps=1e-8):
+    """snapATAC2's spectral embedding (matrix: CSR without explicit zeros) with feature weights of one, and the cells
+    similar to no other cell (degree <= eps, as spectral_gpu decides) at the origin.
 
-    snapATAC2 is run on the other cells, with the feature weights it computes from every cell: the embedding is the one
-    it gives them in the whole matrix, without the components of the cells left out (which share eigenvalue 1 with the
-    trivial component, so they come out mixed with it). Nystrom with the cosine metric ignores feature weights, so
-    there they come from the cells it is given.
+    snapATAC2 is run on the other cells: the embedding is the one it gives them in the whole matrix, without the
+    components of the cells left out (which share eigenvalue 1 with the trivial component, so they come out mixed with
+    it).
     """
     import anndata as ad
     import numpy as np
     import snapatac2 as snap
 
-    connected = degrees(counts, idf(counts)) > eps
-    weights = None
+    connected = degrees(matrix) > eps
+    if not connected.any():
+        raise SystemExit("no cell shares a feature with another cell: the spectral embedding is empty")
     if not connected.all():
-        if not connected.any():
-            raise SystemExit("no cell shares a feature with another cell: the spectral embedding is empty")
-        log.warning("%d cells are similar to no other cell (most have no counts in the features): they are embedded "
+        log.warning("%d cells are similar to no other cell (most have no values in the features): they are embedded "
                     "at the origin", int((~connected).sum()))
-        weights = idf(counts, smooth=distance_metric != "cosine")  # an array: jaccard refuses a list
-        counts = counts[connected]
     evals, evecs = snap.tl.spectral(
-        ad.AnnData(X=counts.astype(np.float64)), n_comps=n_comps, features=None, random_state=random_state,
-        sample_size=sample_size, distance_metric=distance_metric, weighted_by_sd=weighted_by_sd,
-        feature_weights=weights, inplace=False, num_threads=threads,
+        ad.AnnData(X=matrix[connected].astype(np.float64)), n_comps=n_comps, features=None,
+        random_state=random_state, weighted_by_sd=weighted_by_sd, feature_weights=np.ones(matrix.shape[1]),
+        inplace=False, num_threads=threads,
     )
-    # The Nystrom path orthogonalises in complex arithmetic; the imaginary parts are zero
     evals, evecs = np.real(evals), np.real(evecs)
-    if weights is None:
-        return evals, evecs
     embedding = np.zeros((connected.size, evecs.shape[1]), dtype=evecs.dtype)
     embedding[connected] = evecs
     return evals, embedding
@@ -207,20 +193,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
     parser.add_argument("--prefix", required=True, help="output name prefix")
-    parser.add_argument("--selected", help="feature mask from snapatac2/selectfeatures (default: every feature)")
-    parser.add_argument("--counts-key", default="X", help="element with the counts: X, layers/<name> or raw/X")
+    parser.add_argument("--selected", help="feature mask, var['selected'] (default: every feature)")
+    parser.add_argument("--matrix-key", default="X", help="element with the matrix: X, layers/<name> or raw/X")
     parser.add_argument("--n-comps", type=int, default=50)
-    parser.add_argument("--distance-metric", default="cosine", choices=["cosine", "jaccard"])
     parser.add_argument("--no-weighted-by-sd", action="store_true", help="keep every eigenvector, unscaled")
-    parser.add_argument("--sample-size", type=float, help="Nystrom landmark cells: a count, or a fraction <= 1")
     parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start = time.time()
-    if args.gpu and (args.distance_metric != "cosine" or args.sample_size):
-        raise SystemExit("the GPU path computes the full cosine embedding only: drop --sample-size and jaccard")
 
     import anndata as ad
     import numpy as np
@@ -230,16 +212,16 @@ def main(argv=None):
 
     store = open_store(args.adata)
     try:
-        if args.counts_key not in store:
-            raise SystemExit(f"no element {args.counts_key} in the input")
+        if args.matrix_key not in store:
+            raise SystemExit(f"no element {args.matrix_key} in the input")
         obs_group, var_group = store["obs"], store["var"]
         obs_names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
         var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
-        counts = read_elem(store[args.counts_key])
+        matrix = read_elem(store[args.matrix_key])
     finally:
         if hasattr(store, "close"):
             store.close()
-    counts = sp.csr_matrix(counts) if not sp.issparse(counts) or counts.format != "csr" else counts
+    matrix = sp.csr_matrix(matrix) if not sp.issparse(matrix) or matrix.format != "csr" else matrix
 
     if args.selected:
         selection = ad.read_h5ad(args.selected).var["selected"]
@@ -255,20 +237,20 @@ def main(argv=None):
     if n_comps < 1:
         raise SystemExit(f"cannot compute a spectral embedding of {len(obs_names)} cells x {int(mask.sum())} features")
     weighted = not args.no_weighted_by_sd
-    counts = counts[:, np.flatnonzero(mask)]
-    # snapATAC2 counts any stored value as a cell with the feature, and a row of stored zeros has no length to scale to
-    counts.sum_duplicates()
-    counts.eliminate_zeros()
+    matrix = matrix[:, np.flatnonzero(mask)]
+    # A row of stored zeros has no length to scale to
+    matrix.sum_duplicates()
+    matrix.eliminate_zeros()
+    if matrix.nnz and matrix.data.min() < 0:
+        raise SystemExit("the matrix holds negative values: cosine similarities would be negative, which the "
+                         "spectral embedding's graph cannot take")
     if args.gpu:
-        if counts.nnz > NNZ_LIMIT:
-            raise SystemExit(f"{counts.nnz} non-zeros overflow cuSPARSE's int32 indices: run spectral on CPU")
+        if matrix.nnz > NNZ_LIMIT:
+            raise SystemExit(f"{matrix.nnz} non-zeros overflow cuSPARSE's int32 indices: run spectral on CPU")
         gpu_init()
-        evals, evecs = spectral_gpu(counts, n_comps, weighted, args.seed)
+        evals, evecs = spectral_gpu(matrix, n_comps, weighted, args.seed)
     else:
-        sample_size = None if args.sample_size is None else (
-            args.sample_size if args.sample_size <= 1 else int(args.sample_size))
-        evals, evecs = spectral_cpu(counts, n_comps, weighted, args.seed, sample_size, args.distance_metric,
-                                    args.threads)
+        evals, evecs = spectral_cpu(matrix, n_comps, weighted, args.seed, args.threads)
     if evecs.shape[1] == 0:
         raise SystemExit(f"no positive eigenvalue among the {n_comps} computed: the spectral embedding is empty")
     if evecs.shape[1] < n_comps:
@@ -280,9 +262,8 @@ def main(argv=None):
         uns={"spectral_eigenvalue": np.asarray(evals, dtype=np.float64)},
     )
     slim.write_h5ad(f"{args.prefix}.spectral.h5ad")
-    params = {"counts_key": args.counts_key, "n_features": int(mask.sum()), "n_comps": n_comps,
-              "distance_metric": args.distance_metric, "weighted_by_sd": weighted, "sample_size": args.sample_size,
-              "seed": args.seed}
+    params = {"matrix_key": args.matrix_key, "n_features": int(mask.sum()), "n_comps": n_comps,
+              "weighted_by_sd": weighted, "seed": args.seed}
     summary = {
         "step": "spectral",
         "key": "X_spectral",

@@ -1,11 +1,12 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/spectral
-version: 0.2.0
+version: 0.3.0
 kind: Process
 description: >
-  Spectral embedding of ATAC counts into a slim embedding (cell names, obsm['X_spectral'],
-  uns['spectral_eigenvalue']). snapATAC2 on CPU, a CuPy port of its cosine algorithm when the task has an
-  accelerator. Cells similar to no other cell (most have no counts in the features) are embedded at the origin.
+  Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix (normally
+  atac/tfidf's output) into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']).
+  snapATAC2's matrix-free algorithm with feature weights of one: snapATAC2 on CPU, a CuPy port when the task has an
+  accelerator. Cells similar to no other cell are embedded at the origin.
 keywords:
   - atac
   - spectral
@@ -40,15 +41,15 @@ input:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
-      description: ATAC object.
+      description: ATAC object holding the matrix to embed (normally atac/tfidf's output), without negative values.
       pattern: "*.{h5ad,zarr}"
     - name: selected
       type: file
-      description: Feature mask from snapatac2/selectfeatures (var['selected']), matched by name.
+      description: Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name.
       pattern: "*.h5ad"
     - name: snapatac2_spectral_args
       type: string
-      description: Optional per-item options (--counts-key, --n-comps, --distance-metric, --no-weighted-by-sd, --sample-size, --seed); ext.args, set by users, replaces them.
+      description: Optional per-item options (--matrix-key, --n-comps, --no-weighted-by-sd, --seed); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).

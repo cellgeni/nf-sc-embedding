@@ -412,10 +412,8 @@ def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
     dense[120, :3] = 1  # counts, but only in features no other cell has
     counts = sp.csr_matrix(dense)
     evals, evecs = spectral.spectral_gpu(counts, n_comps=10)
-    # The operator, dense: cosine similarity of IDF-weighted counts without self-loops, degree-normalised. The IDF is
-    # snapATAC2's for cosine spectral, log(n / df) (its idf() helper's log(n / (1 + df)) is for the other paths)
+    # The operator, dense: cosine similarity of the rows without self-loops, degree-normalised (feature weights of one)
     x = counts.toarray().astype(np.float64)
-    x *= np.log(150 / np.maximum((x > 0).sum(axis=0), 1))
     norms = np.linalg.norm(x, axis=1)
     x[norms > 0] /= norms[norms > 0, None]
     a = x @ x.T

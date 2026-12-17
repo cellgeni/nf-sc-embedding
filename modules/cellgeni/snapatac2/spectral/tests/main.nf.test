@@ -7,7 +7,7 @@ nextflow_process {
     tag "modules"
     tag "snapatac2/spectral"
 
-    test("spectral embedding of the selected peaks") {
+    test("spectral embedding of the counts of the selected peaks") {
         setup {
             run("SNAPATAC2_SELECTFEATURES") {
                 script "../../selectfeatures/main.nf"
@@ -41,13 +41,43 @@ nextflow_process {
         }
     }
 
+    test("spectral embedding of TF-IDF") {
+        setup {
+            run("ATAC_TFIDF") {
+                script "../../../atac/tfidf/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      selected: null, atac_tfidf_args: null, output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = ATAC_TFIDF.out.map { n ->
+                    record(id: n.id, meta: null, adata: n.normalized, selected: null,
+                           snapatac2_spectral_args: '--n-comps 10 --seed 0', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.params.matrix_key == 'X'
+            assert summary.n_dims > 0 && summary.n_dims <= 10
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {
             process {
                 """
                 input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
-                                  selected: file("${projectDir}/tests/data/atac.h5ad"), snapatac2_spectral_args: null, output_prefix: null)
+                                  selected: null, snapatac2_spectral_args: null, output_prefix: null)
                 """
             }
         }

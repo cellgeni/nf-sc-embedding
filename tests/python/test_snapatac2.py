@@ -52,32 +52,41 @@ def same_span(a, b):
     return np.allclose(np.linalg.svd(a.T @ b, compute_uv=False), 1, atol=1e-6)
 
 
+def idf_weighted(counts):
+    """counts x log(n / df), the weighting snapATAC2's cosine spectral applies by itself (2.10: log(n / df), not its
+    idf() helper's log(n / (1 + df)))."""
+    df = np.bincount(counts.indices, minlength=counts.shape[1])
+    weighted = counts.astype(np.float64)
+    weighted.data *= np.log(counts.shape[0] / np.maximum(df, 1))[weighted.indices]
+    return sp.csr_matrix(weighted)
+
+
 def test_degrees_are_exactly_zero_for_isolated_cells_in_any_blocks():
     counts = clustered(empty=[5], lonely=200)
-    weights = spectral.idf(counts)
-    degree = spectral.degrees(counts, weights)
-    assert np.allclose(spectral.degrees(counts, weights, block_nnz=500), degree, rtol=1e-12, atol=0)
+    degree = spectral.degrees(counts)
+    assert np.allclose(spectral.degrees(counts, block_nnz=500), degree, rtol=1e-12, atol=0)
     assert degree[5] == 0 and degree[200] == 0 and (np.delete(degree, [5, 200]) > 0.01).all()
 
 
-def test_idf_is_snapatac2s_own_weighting():
-    """spectral_cpu gives snapATAC2 idf() when it leaves cells out: that must be the weighting snapATAC2 applies by
-    itself. 2.10 uses log(n / df); log(n / (1 + df)), its idf() helper's, moves the eigenvalues by about 1e-4."""
-    counts = clustered()
-    evals, evecs = snapatac2(counts, 10)
-    weighted_evals, weighted_evecs = snapatac2(counts, 10, feature_weights=spectral.idf(counts))
-    assert np.allclose(evals, weighted_evals, rtol=0, atol=1e-10)
-    assert same_span(evecs[:, :4], weighted_evecs[:, :4])
-
-
-def test_cpu_spectral_is_snapatac2s_when_every_cell_is_connected():
+def test_cpu_spectral_has_feature_weights_of_one():
     counts = clustered()
     evals, evecs = spectral.spectral_cpu(counts, 10, weighted_by_sd=False)
-    ref_evals, ref_evecs = snapatac2(counts, 10)
+    ref_evals, ref_evecs = snapatac2(counts, 10, feature_weights=np.ones(counts.shape[1]))
     assert np.allclose(evals, ref_evals, rtol=0, atol=1e-10)
     assert same_span(evecs[:, :4], ref_evecs[:, :4])
     weighted_evals, _ = spectral.spectral_cpu(counts, 10)
-    assert np.allclose(weighted_evals, snapatac2(counts, 10, weighted_by_sd=True)[0], rtol=0, atol=1e-10)
+    ref_weighted = snapatac2(counts, 10, weighted_by_sd=True, feature_weights=np.ones(counts.shape[1]))[0]
+    assert np.allclose(weighted_evals, ref_weighted, rtol=0, atol=1e-10)
+
+
+def test_cpu_spectral_of_an_idf_weighted_matrix_is_snapatac2s_own():
+    """The IDF moved to the normalisation step: snapATAC2's spectral of the counts, with its own weighting, is the
+    spectral step's of the IDF-weighted counts."""
+    counts = clustered()
+    evals, evecs = spectral.spectral_cpu(idf_weighted(counts), 10, weighted_by_sd=False)
+    ref_evals, ref_evecs = snapatac2(counts, 10)
+    assert np.allclose(evals, ref_evals, rtol=0, atol=1e-10)
+    assert same_span(evecs[:, :4], ref_evecs[:, :4])
 
 
 def test_cpu_spectral_drops_only_the_empty_cells_components():
@@ -87,7 +96,8 @@ def test_cpu_spectral_drops_only_the_empty_cells_components():
     counts = clustered(empty=empty)
     connected = np.ones(240, dtype=bool)
     connected[empty] = False
-    full_evals, full_evecs = snapatac2(counts, 12)
+    ones = np.ones(counts.shape[1])
+    full_evals, full_evecs = snapatac2(counts, 12, feature_weights=ones)
     evals, evecs = spectral.spectral_cpu(counts, 12, weighted_by_sd=False)
     assert np.allclose(full_evals[:4], 1) and full_evals[4] < 0.99, "snapATAC2: the trivial and 3 empty cells'"
     assert np.isclose(evals[0], 1) and evals[1] < 0.99, "the trivial component only"
@@ -99,13 +109,13 @@ def test_cpu_spectral_drops_only_the_empty_cells_components():
 
 
 def test_cpu_spectral_embeds_isolated_cells_at_the_origin():
-    """Cells without counts, or with counts only in features no other cell has (snapATAC2 fails on those), are at the
-    origin; the others get the eigenvalues of snapATAC2's operator on them, with weights from every cell."""
+    """Cells without values, or with values only in features no other cell has (snapATAC2 fails on those), are at
+    the origin; the others get the eigenvalues of the cosine graph's normalised operator on them."""
     isolated = [5, 77, 150, 200]
-    counts = clustered(empty=isolated[:3], lonely=200)
+    counts = idf_weighted(clustered(empty=isolated[:3], lonely=200))
     evals, evecs = spectral.spectral_cpu(counts, 10, weighted_by_sd=False)
     assert np.isfinite(evecs).all() and not evecs[isolated].any()
-    x = counts.toarray().astype(np.float64) * spectral.idf(counts)
+    x = counts.toarray()
     x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)
     a = x @ x.T
     np.fill_diagonal(a, 0)
@@ -117,14 +127,7 @@ def test_cpu_spectral_embeds_isolated_cells_at_the_origin():
     assert np.allclose(evals, reference, rtol=0, atol=1e-8)
 
 
-@pytest.mark.parametrize("metric, sample_size", [("jaccard", None), ("jaccard", 120), ("cosine", 120)])
-def test_jaccard_and_nystrom_embed_isolated_cells_at_the_origin(metric, sample_size):
-    counts = clustered(empty=[5, 77], lonely=200)
-    _, evecs = spectral.spectral_cpu(counts, 6, distance_metric=metric, sample_size=sample_size)
-    assert np.isfinite(evecs).all() and not evecs[[5, 77, 200]].any() and evecs.any(axis=1).sum() == 237
-
-
-def test_main_treats_stored_zeros_as_no_counts(tmp_path):
+def test_main_treats_stored_zeros_as_no_values(tmp_path):
     """A row of stored zeros has no length to scale to: snapATAC2 fails on it (ARPACK error -9999)."""
     counts = clustered(empty=[5])
     counts.data[counts.indptr[9]:counts.indptr[10]] = 0
@@ -135,3 +138,11 @@ def test_main_treats_stored_zeros_as_no_counts(tmp_path):
     summary = json.loads((tmp_path / "out.spectral.json").read_text())
     assert summary["n_isolated"] == 2
     assert np.isfinite(embedding).all() and not embedding[[5, 9]].any() and embedding[[0, 1]].any(axis=1).all()
+
+
+def test_main_refuses_negative_values(tmp_path):
+    matrix = clustered()
+    matrix.data[0] = -1
+    ad.AnnData(X=matrix).write_h5ad(tmp_path / "atac.h5ad")
+    with pytest.raises(SystemExit, match="negative values"):
+        spectral.main(["--adata", str(tmp_path / "atac.h5ad"), "--prefix", str(tmp_path / "out")])
