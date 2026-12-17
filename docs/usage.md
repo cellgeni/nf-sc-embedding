@@ -151,6 +151,47 @@ How it is run:
   figure is scib-metrics' results table of the same unscaled values (a plain table when the dataset has one run).
   It is not min-max scaled: with a few runs, scaling shows every metric as 0 or 1.
 
+## Starting from existing embeddings
+
+`--embeddings sheet.csv`, in place of `--input` and `--runs`, starts from embeddings that already exist, from an
+earlier run or computed elsewhere, and makes the UMAPs, figures, scib scores (with `--scib`), slim objects and numpy
+files as a full run does:
+
+```bash
+nextflow run cellgeni/nf-sc-embedding -profile sanger --embeddings results/index/embeddings.csv --scib \
+    --outdir results-scib
+```
+
+Each row is one embedding:
+
+| Column | |
+|---|---|
+| `dataset` | `<name>.<modality>`, e.g. `atlas.gex` (a split part: `pbmc.D1.gex`) |
+| `modality` | `gex` or `atac` |
+| `run` | the embedding's name in the outputs: letters, digits, `_` or `-` |
+| `key` | its obsm entry in `embeddings` |
+| `embeddings` | an `.h5ad` file or `.zarr` store holding that entry: only the cell names and the entry are read |
+| `adata` | the dataset's counts object, with the obs columns (`--batch_key`, `--label_key`) |
+| `route` | optional: how it was made, as `index/embeddings.csv` says it; default `external` |
+| `dir` | optional: the dataset's folder under `--outdir`; default its name, with each `.` a level |
+
+A previous run's `index/embeddings.csv` is such a sheet; its other columns are ignored:
+
+```csv
+dataset,modality,run,key,embeddings,adata
+atlas.gex,gex,scvi,X_scvi,/path/atlas_scvi.h5ad,/path/atlas.h5ad
+atlas.gex,gex,pca,X_pca,/path/atlas.h5ad,/path/atlas.h5ad
+```
+
+- **Cells:** an embedding holds every cell of its counts object, matched by name (in any order). A row whose
+  embedding lacks some cells, or holds cells the counts object lacks, stops the run.
+- **Checks:** a dataset has one counts object and one folder, its runs have different names (`pca_baseline` and
+  `lsi_baseline` are reserved), and two datasets never share a folder; every problem is listed before any task runs.
+- **scib:** the baseline is computed from each counts object with the pipeline's parameters, as in a full run, so
+  give the same `--hvg_*`, `--pca_*` or `--select_*`/`--lsi_*` settings to score as that run did.
+- **UMAPs** are computed again from the embeddings, with `--umap_*`; the counts objects are read where they are,
+  never copied (docs/output.md, "Starting from embeddings").
+
 ## Tool arguments
 
 The pipeline builds each step's arguments from its parameters. To pass an option the pipeline does not expose, set

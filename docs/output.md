@@ -100,6 +100,16 @@ Cell names are the dataset's own: barcodes are made unique once, at ingest (`--b
 of a dataset, and every dataset holding the same sample, refers to the same names. Match by name, never by row
 position.
 
+## Starting from embeddings
+
+A launch from an embeddings sheet (`--embeddings`) writes the same folders, by each row's `dir` (or, without one, the
+dataset's name, with each `.` a level and `gex/` or `atac/` first when the sheet has both), with these differences:
+
+- the counts objects are not copied: `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
+  points;
+- there is no `index/runs.csv`, and `datasets.csv` has no samples;
+- `embeddings/embeddings.csv` has no step, device or runtime: the pipeline did not compute the embeddings.
+
 ## Index files
 
 `index/` lists the outputs of every dataset. A path column holds the published file's full path; `dir` is the

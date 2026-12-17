@@ -179,6 +179,12 @@ What the code does today. Stages that are planned, not written, are marked with 
 main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs in workflows/routes.nf)
                --input (a channel of Row records) → rows, checked against each other and the runs (checkRows)
                → members (one per row and modality: membersOf)
+               or --embeddings (a channel of EmbeddingInput records, without --input and --runs) → rows, checked
+               against each other (checkEmbeddingRows) → imported (one per row: importedOf); specs are then only
+               the scib baselines (baselineSpecs)
+ ├ FROM_EMBEDDINGS  --embeddings: per dataset, ANNDATA_INSPECT and ANNDATA_ASSEMBLE_IMPORTED (a slim object of
+ │             its cells with each row's embedding, X_<run>); gives the Dataset and Embedding records that
+ │             DATASETS and EMBED_* give in a full run, so the steps below are the same
  ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad, cell names) → ADATA_ATTACHOBS (cell metadata)
  ├ DATASETS    per dataset, once its own members are ingested: one assay as it is | ADATA_CONCAT (several samples,
  │             in samplesheet order) | ADATA_SPLIT (split_by), then ANNDATA_INSPECT (cells, batches, stored values)
@@ -208,7 +214,7 @@ main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset
 - Every record carries what the steps after it need, so each subworkflow takes one channel (with values for its
   settings) and gathers a dataset's items as soon as its own count has arrived: a slow sample holds up only the
   datasets it is in.
-- Subworkflows: `subworkflows/local/{ingest,datasets,embed_gex,embed_atac,visualise,evaluate,assemble}`.
+- Subworkflows: `subworkflows/local/{ingest,datasets,from_embeddings,embed_gex,embed_atac,visualise,evaluate,assemble}`.
 - Joint multiome routes come later, as `embed_joint`.
 - [docs/flow.md](flow.md) follows the channels through each workflow on one example, with a glossary and one
   sample traced from its samplesheet rows to its published files.
@@ -219,12 +225,14 @@ main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset
 
 ```groovy
 record Row        { id; dataset?; gex?; atac?; metadata?; split_by? }   // one samplesheet row
+record EmbeddingInput { dataset; modality; run; key; embeddings; adata; route?; dir? }   // one embeddings-sheet row
+record Imported   { id; dataset; name; modality; run; route; dir; key; embeddings; adata; n_runs }   // resolved
 record RunSpec    { run; route; modality; datasets; steps; params; tasks }   // one run, before it meets a dataset
 record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position; dir }
 record Assay      { id; adata }                                      // one sample's ingested object
 record Dataset    { id; name; modality; samples; dir; adata; n_obs; n_batches; nnz; summary }
 record Run        { id; run; dataset; modality; dir; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
-record Embedding  { id; run; dataset; modality; dir; route; task; key; embedding; summary; adata; nnz; n_batches;
+record Embedding  { id; run; dataset; modality; dir; route; task; key; embedding; summary?; adata; nnz; n_batches;
                     n_runs }
 record Umap       { id; run; dataset; dir; umap; summary; adata; n_runs }   // one run's UMAP
 record Plots      { id; dataset; dir; plots }                         // a dataset's figures
@@ -382,11 +390,11 @@ nf-core template shape, typed:
 ```
 main.nf                   params {}, entry workflow (includable), output {} block
 workflows/routes.nf; workflows/types.nf
-subworkflows/local/…      ingest, datasets, embed_gex, embed_atac, visualise, evaluate, assemble
+subworkflows/local/…      ingest, datasets, from_embeddings, embed_gex, embed_atac, visualise, evaluate, assemble
 modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
 conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
-assets/schema_input.json, assets/schema_runs.json, nextflow_schema.json (flat params, one group per tool)
+assets/schema_input.json, assets/schema_runs.json, assets/schema_embeddings.json, nextflow_schema.json (flat params)
 docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
 docs/{usage,output,architecture,flow}.md, CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
 tests/                    pipeline nf-tests, test-data generator, gpu/ smoke and parity scripts; .github/workflows/ci.yml

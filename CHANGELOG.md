@@ -70,6 +70,12 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     (an obsm entry the dataset already has under the same name is replaced, with a warning);
   - a dataset is built as soon as its own samples are ingested, and its figures, scores table and objects are made
     as soon as its own runs are done, whatever the other datasets' progress.
+- **Starting from embeddings:** `--embeddings <sheet>`, in place of `--input` and `--runs`, takes existing
+  embeddings (obsm entries of `.h5ad` files or `.zarr` stores) with their datasets' counts objects, and makes the
+  UMAPs, figures, scib scores (against a baseline computed from the counts objects) and slim objects as a full run
+  does. A previous run's `index/embeddings.csv` works as it is. The rows are checked together before any task, an
+  embedding must hold every cell of its counts object, and the counts objects are not copied. Test profile
+  `test_embeddings`.
 - **Includable:** other pipelines include `main.nf` as a workflow. They pass the samplesheet as a channel of `Row`
   records with the settings, and get every output back as a channel of typed records.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it
@@ -89,5 +95,6 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   tables.
 - `--assemble` is off by default.
 - `--plot` is `--umap`: one flag computes the UMAPs and draws their figures.
+- `--input` and `--runs` are no longer required on their own: a launch gives both, or `--embeddings`.
 - The samplesheet is checked against `assets/schema_input.json` again (since the samplesheet became a channel of
   records, it was not, so a sample id with a `.` passed).

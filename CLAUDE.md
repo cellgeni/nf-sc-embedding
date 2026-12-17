@@ -37,8 +37,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 
 - **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
   defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
-  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Three warnings are expected: `collectFile` and
-  `toList` with static typing (both in `main.nf`), and the right-wins join in ingest.
+  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Expected warnings: `collectFile` and `toList` (twice:
+  the samplesheet and the embeddings sheet) with static typing in `main.nf`, the right-wins join in ingest, and three
+  `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
 - **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
@@ -48,9 +49,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
   no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
-  `test_grid`, `test_scib`; add `-stub-run` for a wiring check, still with `sanger`: the modules' `eval()` version
-  outputs run in stubs too, so stubs need the containers). Test samplesheets use paths relative to the
-  repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
+  `test_grid`, `test_scib`, `test_embeddings`; add `-stub-run` for a wiring check, still with `sanger`: the
+  modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test samplesheets use paths
+  relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a row.
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
 
@@ -108,6 +109,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   and UMAP as numpy files (`embeddings/<run>.npy`, `umap/<run>.npy`, rows in `obs_names.txt`'s order); `index/`
   holds the index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run
   reports.
+- **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
+  embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
+  (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines
+  (`baselineSpecs`), and the counts objects are not copied (`DatasetRow.copy` is null).
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
   a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
 - **Data between steps is standard AnnData:**
@@ -152,7 +157,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - `matches` (use `==~`), `padLeft`, `Map.findAll`, `combinations`, `Path.toFile`;
   - dynamic `params[name]`.
 
-  Use `entrySet()`, `subMap`, `collect`/`collectMany`/`inject`, and `toList()` before `+` on lists.
+  Use `entrySet()`, `subMap`, `collect`/`collectMany`/`inject`, and `toList()` before `+` on lists. Also missing:
+  `String.split` (`tokenize` drops empty fields: `line.replace(',', ' ,').tokenize(',')` keeps them, padded),
+  `List.drop`, `Path.toAbsolutePath` (use `file(p.toUriString())`).
 - **A typed workflow with one `emit`** returns that channel itself when called (no `.name`); with several, a record
   of them.
 - **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
@@ -167,9 +174,22 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   intended right-wins update.
 - **`collect()` returns a Bag, which does not keep the channel's order;** `toList()` does (lint discourages it).
   `main.nf` gathers the samplesheet rows with `toList()`: a pooled dataset is concatenated in samplesheet order.
-- **A `Value` has no `collectFile`:** `collect()` returns a Value, and `flatMap { x -> [x] }` turns it back into a
-  channel (how `main.nf` writes `software_versions.yml`). The type checker knows Nextflow's version as
+- **A `Value` has no `collectFile` or `filter`:** `collect()` and `toList()` return a Value, and
+  `flatMap { x -> [x] }` turns it back into a channel (how `main.nf` writes `software_versions.yml`, and drops the
+  empty list `toList()` gives for the sheet a launch does not use). The type checker knows Nextflow's version as
   `nextflow.version`, not `workflow.nextflow.version`.
+- **The output block's `path` closure takes only `>>` statements** (no `if`), but a `null` source is skipped, which
+  turns publishing off per record (`umap_npy` without `--umap`, `DatasetRow.copy` from embeddings). An index column
+  holding a file the same record publishes shows the published path; `index { header([...]) }` picks the columns.
+- **Sheets as typed params:** a nullable `Channel<R>?` param works (`--input`, `--embeddings`). Reading a sheet into
+  records ignores extra columns and gives `null` for an empty or missing cell, and the cast does not validate: only
+  the param's `"schema"` key in `nextflow_schema.json` makes `validateParameters()` check the rows (124f139 dropped it
+  for the samplesheet, and ids with a `.` passed until phase 9).
+- **`-resume <session>` works only from the checkout that ran the session:** its cache is `.nextflow/cache/<session>/`
+  in that launch folder, and a task's hash includes the absolute path of its module's `resources/usr/bin` (it is on
+  the task's `PATH`). Resumed from another worktree, even with the cache copied, every module with scripts reruns
+  (REQ-85978 started over from ADATA_ATTACHOBS). Run a phase's REQ-85978 resume from the worktree that ran the last
+  one, with the new branch checked out there.
 - **`-with-trace` skips an existing file:** the run keeps the old trace, writes none, and only warns in
   `.nextflow.log` (unless `trace.overwrite`). Give each launch its own trace name.
 - **`error()` inside a `flatMap` closure** is reported only as "Unexpected error [UndeclaredThrowableException]";

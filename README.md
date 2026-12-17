@@ -26,6 +26,10 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger \
 `-profile sanger` submits to LSF, runs in Singularity with the shared image cache, and sends GPU tasks to the `gpu`
 queue. Elsewhere, use `-profile docker`, `singularity` or `apptainer` with your own executor settings.
 
+To make UMAPs, figures and scib scores of embeddings that already exist (a previous run's, or your own), give
+`--embeddings index/embeddings.csv` instead of `--input` and `--runs` (docs/usage.md, "Starting from existing
+embeddings").
+
 ## Samplesheet
 
 ```csv
@@ -113,6 +117,7 @@ nextflow run . -profile test_10x,docker      # 10x .h5 (multiome) and mtx inputs
 nextflow run . -profile test_split,docker    # one object split by an obs column
 nextflow run . -profile test_grid,docker     # a runs sheet with a grid and a dataset filter
 nextflow run . -profile test_scib,docker     # scib-metrics on the pooled dataset
+nextflow run . -profile test_embeddings,docker   # from existing embeddings (.h5ad and .zarr), with scib
 ```
 
 Use `-profile <test>,sanger` on the farm.
