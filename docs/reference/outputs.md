@@ -211,7 +211,8 @@ dataset's name, with each `.` a level and `gex/` or `atac/` first when the sheet
 
 - the counts objects are not copied: `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points;
-- there is no `index/runs.csv` or `index/processed.csv`, no `processed/` folder, and `datasets.csv` has no samples;
+- there is no `index/runs.csv` and no `processed/` folder (`index/processed.csv` is empty), and `datasets.csv` has
+  no samples;
 - in `embeddings/embeddings.csv`, a row's route is the sheet's (default `external`), its task is its run name, and
   its parameter, device and runtime cells are empty: the pipeline did not compute the embeddings. Their kNN graphs
   and UMAPs are computed as in a full run.
@@ -226,7 +227,7 @@ dataset's folder, relative to `--outdir`.
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
 | `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
 | `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object) |
-| `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix) |
+| `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
 | `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 
