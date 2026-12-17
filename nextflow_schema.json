@@ -26,8 +26,8 @@
           "schema": "assets/schema_embeddings.json",
           "exists": true,
           "pattern": "^\\S+\\.(csv|tsv|ya?ml|json)$",
-          "description": "Start from existing embeddings instead of --input and --runs: dataset, modality, run, key, embeddings, adata, and optionally route and dir.",
-          "help_text": "Each row is obsm[key] of the file `embeddings` (an .h5ad or .zarr, e.g. a slim object of embeddings), an embedding named `run` of the dataset <name>.<modality> whose counts object is `adata`. Embeddings hold the dataset's cells, matched by name. A previous run's index/embeddings.csv works as it is. UMAPs, figures, scib scores (with --scib, against a baseline computed from the counts objects) and the slim objects are made as in a full run; the counts objects are not copied.",
+          "description": "Start from existing embeddings instead of --input and --runs: dataset, modality, run, key, embeddings, adata, and optionally route, dir and params.",
+          "help_text": "Each row is obsm[key] of the file `embeddings` (an .h5ad or .zarr, e.g. a slim object of embeddings), an embedding named `run` of the dataset <name>.<modality> whose counts object is `adata`. Embeddings hold the dataset's cells, matched by name. params gives the run's parameters (key=value pairs joined by ';'), which the listings show as in a full run. A previous run's index/embeddings.csv works as it is, parameters included. UMAPs, figures, scib scores (with --scib, against a baseline computed from the counts objects) and the slim objects are made as in a full run; the counts objects are not copied.",
           "fa_icon": "fas fa-file-csv"
         },
         "outdir": {

@@ -126,7 +126,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
   embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
   (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines
-  (`baselineSpecs`), and the counts objects are not copied (`DatasetRow.copy` is null).
+  (`baselineSpecs`), and the counts objects are not copied (`DatasetRow.copy` is null). A run's parameters travel
+  as `index/embeddings.csv`'s `params` column (`paramsText`: `key=value` pairs joined by `;`), which the sheet reads
+  back (`paramsOf`) into `Embedding.params`, so a launch from embeddings lists them as a full run does.
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
   a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
 - **Data between steps is standard AnnData:**

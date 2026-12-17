@@ -123,6 +123,7 @@ graph = graph[order][:, order]
 | `embedding_npy`, `umap_npy` | the numpy files |
 | `connectivities_npz`, `distances_npz` | the kNN graph |
 | `adata` | the dataset's counts object |
+| `params` | the run's parameters, `key=value` pairs joined by `;` (`hvg_n_top_genes=5000;pca_n_comps=50;...`) |
 
 ```python
 runs = pd.read_csv("results/index/embeddings.csv")

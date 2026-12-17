@@ -88,7 +88,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, and its kNN
     graph two npz files, with rows in the order of `embeddings/obs_names.txt`, so one run loads without the others;
   - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key, its
-    numpy and npz files and counts object, for nf-metacells), `processed.csv` and `scib.csv`;
+    numpy and npz files and counts object, for nf-metacells, and its parameters in one `params` column,
+    `key=value` pairs joined by `;`), `processed.csv` and `scib.csv`;
   - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
     Nextflow's reports are no longer written (`-with-trace` and the others still give them);
   - `--assemble` (off by default) adds the counts object with every embedding and UMAP, `<dataset>.assembled.h5ad`
@@ -98,9 +99,10 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Starting from embeddings:** `--embeddings <sheet>`, in place of `--input` and `--runs`, takes existing
   embeddings (obsm entries of `.h5ad` files or `.zarr` stores) with their datasets' counts objects, and makes the
   UMAPs, figures, scib scores (against a baseline computed from the counts objects) and slim objects as a full run
-  does. A previous run's `index/embeddings.csv` works as it is. The rows are checked together before any task, an
-  embedding must hold every cell of its counts object, and the counts objects are not copied. Test profile
-  `test_embeddings`.
+  does. A row's optional `params` (`key=value` pairs joined by `;`) gives its run's parameters, which the listings
+  show as a full run's. A previous run's `index/embeddings.csv` works as it is, parameters included. The rows are
+  checked together before any task, an embedding must hold every cell of its counts object, and the counts objects
+  are not copied. Test profile `test_embeddings`.
 - **Includable:** other pipelines include `main.nf` as a workflow. They pass the samplesheet as a channel of `Row`
   records with the settings, and get every output back as a channel of typed records.
 - **Resources:** steps that load a count matrix ask for memory by the values it stores, counted without loading it

@@ -39,8 +39,12 @@ atlas.atac,atac,peakvi,X_peakvi,/lustre/.../atlas_atac.h5ad,/lustre/.../atlas_at
   read, so a large object costs little.
 - **`adata`** holds the counts and the obs columns `--batch_key` and `--label_key` name.
 
-A previous run's `index/embeddings.csv` is such a sheet as it is: its other columns are ignored. That redraws the
-figures with other colours, or adds scib scores to a run made without `--scib`:
+- **`params`** (optional) gives the run's parameters, `key=value` pairs joined by `;` (`n_latent=10`), which the
+  listings show as parameter columns.
+
+A previous run's `index/embeddings.csv` is such a sheet as it is, its route, folder and parameters included: its
+other columns are ignored. That redraws the figures with other colours, or adds scib scores to a run made without
+`--scib`:
 
 ```bash
 nextflow run cellgeni/nf-sc-embedding -profile sanger \

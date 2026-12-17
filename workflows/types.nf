@@ -20,8 +20,9 @@ record Row {
 
 // One row of the embeddings sheet (--embeddings, assets/schema_embeddings.json), as given: obsm[key] of the file
 // `embeddings` (an .h5ad or .zarr) is an embedding named `run` of the dataset <name>.<modality>, whose counts object
-// is `adata`. route says how it was made (empty: external) and dir is the dataset's folder (empty: from its name).
-// A previous run's index/embeddings.csv is such a sheet: its other columns are ignored.
+// is `adata`. route says how it was made (empty: external), dir is the dataset's folder (empty: from its name) and
+// params the run's parameters, key=value pairs joined by ';' (empty: none). A previous run's index/embeddings.csv is
+// such a sheet: its other columns are ignored.
 record EmbeddingInput {
     dataset: String
     modality: String
@@ -31,10 +32,11 @@ record EmbeddingInput {
     adata: Path
     route: String?
     dir: String?
+    params: String?
 }
 
 // An embedding of the embeddings sheet, resolved (importedOf in main.nf): its id <dataset>.<run>, its dataset's name
-// (without .<modality>), route and folder, and n_runs, the number of rows of its dataset
+// (without .<modality>), route, folder and parameters, and n_runs, the number of rows of its dataset
 record Imported {
     id: String
     dataset: String
@@ -46,6 +48,7 @@ record Imported {
     key: String
     embeddings: Path
     adata: Path
+    params: Map<String, String>
     n_runs: Integer
 }
 
@@ -292,8 +295,9 @@ record ProcessedListing {
 
 // One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
 // dataset's slim object (embeddings) and as numpy and npz files, published with the row (embedding_npy, its kNN graph
-// as connectivities_npz and distances_npz, and umap_npy, null without --umap), and where its dataset's counts object
-// is published (adata, for nf-metacells, which reads the counts from there)
+// as connectivities_npz and distances_npz, and umap_npy, null without --umap), where its dataset's counts object is
+// published (adata, for nf-metacells, which reads the counts from there), and the run's parameters as key=value pairs
+// joined by ';', sorted (params, which a launch from this sheet reads back)
 record EmbeddingRow {
     id: String
     run: String
@@ -309,5 +313,6 @@ record EmbeddingRow {
     distances_npz: Path
     umap_npy: Path?
     adata: String
+    params: String
 }
 

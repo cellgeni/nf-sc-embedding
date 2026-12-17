@@ -27,9 +27,10 @@ schema is
 | `adata` | yes | The dataset's counts object (`.h5ad` or `.zarr`), with the obs columns `--batch_key` and `--label_key` name |
 | `route` | no | How the embedding was made, copied to the outputs' `route` column. Default `external` |
 | `dir` | no | The dataset's folder under `--outdir`, such as `gex/atlas`: names of letters, digits, `_` or `-`, joined by `/`. Default: the dataset's name with each `.` a level (`pbmc.D1` → `pbmc/D1`), under `gex/` or `atac/` when the sheet has both modalities |
+| `params` | no | The run's parameters, as `key=value` pairs joined by `;`, e.g. `pca_n_comps=30;seed=4` or `n_latent=10`. The listings show them as a full run's: one column per parameter. Default: none |
 
-Other columns are ignored, so a previous run's `index/embeddings.csv` is an embeddings sheet as it is: its `route`
-and `dir` are kept, and the outputs land in the same folders.
+Other columns are ignored, so a previous run's `index/embeddings.csv` is an embeddings sheet as it is: its `route`,
+`dir` and `params` are kept, and the outputs land in the same folders with the same parameters.
 
 ```csv
 dataset,modality,run,key,embeddings,adata
@@ -57,7 +58,7 @@ the number of cells.
 - **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points.
 - **No `index/runs.csv`** is written, and `index/datasets.csv` lists no samples.
-- **`embeddings/embeddings.csv`** gives each row's route (default `external`) and its run name as task, with no
-  parameters, device or runtime: the pipeline did not compute the embeddings.
+- **`embeddings/embeddings.csv`** gives each row's route (default `external`), its run name as task and its
+  `params` as parameter columns, with no device or runtime: the pipeline did not compute the embeddings.
 
 [Outputs](outputs.md#starting-from-embeddings) has the rest.

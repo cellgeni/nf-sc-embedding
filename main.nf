@@ -313,7 +313,8 @@ workflow {
     // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
     // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy and npz files (published with this row, so the index
-    // names their copies) and where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points)
+    // names their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points),
+    // and the run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them)
     embeddings = with_arrays.map { e ->
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
                key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
@@ -322,7 +323,8 @@ workflow {
                distances_npz: e.distances_npz, umap_npy: e.umap_npy,
                adata: params.embeddings != null
                    ? "${e.adata}"
-                   : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}")
+                   : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}",
+               params: paramsText(e.params))
     }
     // runs: Map, 10, e.g. pca_grid-01, the rows of index/runs.csv: one per run name, with every resolved parameter
     // (runRows, below); the baselines are left out (none from the embeddings sheet)
@@ -566,17 +568,17 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
 
 // The embeddings of the embeddings sheet's rows (--embeddings), resolved: each with its id <dataset>.<run>, its
 // dataset's name (the dataset less its .<modality>), its route (external when the row gives none), its dataset's
-// folder, the number of rows of its dataset, and absolute paths (a sheet's relative paths are relative to the launch
+// folder, its parameters (paramsOf), the number of rows of its dataset, and absolute paths (a sheet's relative paths are relative to the launch
 // folder, and the index files name the counts objects). The folder is the row's dir, or else the dataset's name with each '.'
 // a level (a split part's sko_split.D1 goes to sko_split/D1), under gex/ or atac/ when the sheet has both
 // modalities. (The rows come as a list: a row read from a sheet without the optional columns is not a complete
 // EmbeddingInput, so it cannot be passed as one.)
 //
 //   [EmbeddingInput(dataset: 'atlas.gex', modality: 'gex', run: 'scvi', key: 'X_scvi', embeddings: scvi.h5ad,
-//                   adata: atlas.h5ad, route: null, dir: null), ...]                 two rows of atlas.gex, gex only
+//                   adata: atlas.h5ad, route: null, dir: null, params: null), ...]   two rows of atlas.gex, gex only
 //     -> [Imported(id: 'atlas.gex.scvi', dataset: 'atlas.gex', name: 'atlas', modality: 'gex', run: 'scvi',
 //                  route: 'external', dir: 'atlas', key: 'X_scvi', embeddings: scvi.h5ad, adata: atlas.h5ad,
-//                  n_runs: 2), ...]
+//                  params: [:], n_runs: 2), ...]
 //   a row of index/embeddings.csv (route 'gex:pca', dir 'gex/samples/S1')  -> route 'gex:pca', dir 'gex/samples/S1'
 def importedOf(rows: List<EmbeddingInput>) -> List<Imported> {
     def both = rows.collect { r -> r.modality }.toUnique().size() > 1
@@ -586,8 +588,28 @@ def importedOf(rows: List<EmbeddingInput>) -> List<Imported> {
         record(id: "${r.dataset}.${r.run}", dataset: r.dataset, name: name, modality: r.modality, run: r.run,
                route: r.route ?: 'external', dir: r.dir ?: (both ? "${r.modality}/${folder}" : folder), key: r.key,
                embeddings: file(r.embeddings.toUriString()), adata: file(r.adata.toUriString()),
-               n_runs: rows.findAll { o -> o.dataset == r.dataset }.size())
+               params: paramsOf(r.params), n_runs: rows.findAll { o -> o.dataset == r.dataset }.size())
     }.toList()
+}
+
+// A run's parameters as index/embeddings.csv's params column writes them, and the embeddings sheet's column as a map:
+// key=value pairs joined by ';', sorted by key (the schema checks the form; an empty value stays empty)
+//
+//   [pca_n_comps: '50', hvg_flavor: 'seurat', hvg_batch_key: '']  ->  'hvg_batch_key=;hvg_flavor=seurat;pca_n_comps=50'
+//   'hvg_flavor=seurat;pca_n_comps=50'  ->  [hvg_flavor: 'seurat', pca_n_comps: '50'];   null or ''  ->  [:]
+def paramsText(params: Map<String, String>) -> String {
+    return params.keySet().toList().toSorted().collect { k -> "${k}=${params[k]}" }.join(';')
+}
+
+def paramsOf(text: String?) -> Map<String, String> {
+    if (!text) {
+        return [:]
+    }
+    def empty: Map<String, String> = [:]
+    return text.tokenize(';').inject(empty) { acc, pair ->
+        def at = pair.indexOf('=')
+        acc + [(pair.substring(0, at)): pair.substring(at + 1)]
+    }
 }
 
 // The problems of the embeddings sheet that need several rows to see, as messages (the schema checks each value)

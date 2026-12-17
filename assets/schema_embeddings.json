@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/cellgeni/nf-sc-embedding/main/assets/schema_embeddings.json",
   "title": "cellgeni/nf-sc-embedding embeddings sheet",
-  "description": "One row per existing embedding (--embeddings). A previous run's index/embeddings.csv is such a sheet: its other columns are ignored.",
+  "description": "One row per existing embedding (--embeddings), with its run's parameters if known (params). A previous run's index/embeddings.csv is such a sheet: its other columns are ignored.",
   "type": "array",
   "items": {
     "type": "object",
@@ -50,6 +50,11 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$",
         "errorMessage": "dir must be a folder under --outdir, such as gex/atlas: names of letters, digits, '_' or '-', joined by '/'"
+      },
+      "params": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_]+=[^;]*(;[A-Za-z0-9_]+=[^;]*)*$",
+        "errorMessage": "params must be the run's parameters as key=value pairs joined by ';', e.g. pca_n_comps=50;seed=4"
       }
     },
     "required": ["dataset", "modality", "run", "key", "embeddings", "adata"]

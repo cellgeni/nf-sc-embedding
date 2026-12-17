@@ -83,7 +83,7 @@ workflow FROM_EMBEDDINGS {
         .join(slim.map { s -> record(dataset: s.id, slim: s.assembled) }, by: 'dataset')
         .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, modality: i.modality, dir: i.dir, route: i.route,
                            steps: [], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
-                           processed: null, processed_task: null, params: [:], adata: i.adata, nnz: i.nnz,
+                           processed: null, processed_task: null, params: i.params, adata: i.adata, nnz: i.nnz,
                            n_batches: i.n_batches, n_runs: i.n_runs) }
 }
 

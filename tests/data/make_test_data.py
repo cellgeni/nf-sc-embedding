@@ -25,7 +25,7 @@ Outputs (all small enough to commit):
                           counts) and X_scvi (10 noisy dimensions set by cell type), and S1's obs
     embeddings_s2.zarr    the same for S2's cells, as a .zarr store
     samplesheet_*.csv     inputs for the test profiles (paths relative to the repository root)
-    embeddings_gex.csv    the embeddings sheet of test_embeddings: both embeddings of S1 and of S2
+    embeddings_gex.csv    the embeddings sheet of test_embeddings: both embeddings of S1 (with parameters) and of S2
 """
 
 import gzip
@@ -208,13 +208,14 @@ def main(out: Path) -> None:
         "samplesheet_metadata.csv": "id,gex,metadata\nS1,{d}/rna.h5ad,\nS2,{d}/rna_s2.h5ad,{d}/metadata_S2.csv\n",
         # One object cut into one dataset per value of its `batch` column
         "samplesheet_split.csv": "id,gex,split_by\nS1,{d}/rna.h5ad,batch\n",
-        # Existing embeddings: S1's from an .h5ad, with its PCA's route given; S2's from a .zarr, in a folder of its own
+        # Existing embeddings: S1's from an .h5ad, with its PCA's route and both runs' parameters given; S2's from a
+        # .zarr, in a folder of its own
         "embeddings_gex.csv": (
-            "dataset,modality,run,key,embeddings,adata,route,dir\n"
-            "S1.gex,gex,pca,X_pca,{d}/embeddings.h5ad,{d}/rna.h5ad,gex:pca,\n"
-            "S1.gex,gex,scvi,X_scvi,{d}/embeddings.h5ad,{d}/rna.h5ad,,\n"
-            "S2.gex,gex,pca,X_pca,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2\n"
-            "S2.gex,gex,scvi,X_scvi,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2\n"
+            "dataset,modality,run,key,embeddings,adata,route,dir,params\n"
+            "S1.gex,gex,pca,X_pca,{d}/embeddings.h5ad,{d}/rna.h5ad,gex:pca,,pca_n_comps=30;pca_scale=false\n"
+            "S1.gex,gex,scvi,X_scvi,{d}/embeddings.h5ad,{d}/rna.h5ad,,,n_latent=10\n"
+            "S2.gex,gex,pca,X_pca,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2,\n"
+            "S2.gex,gex,scvi,X_scvi,{d}/embeddings_s2.zarr,{d}/rna_s2.h5ad,,second/S2,\n"
         ),
     }
     for name, text in sheets.items():
