@@ -1,10 +1,11 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/plotembedding
-version: 0.1.1
+version: 0.2.0
 kind: Process
 description: >
-  UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one PNG per run
-  and colour, and one comparison per colour. A gene is named by its var name (gene id) or by var['gene_symbols'].
+  UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison
+  per colour (plots/<colour>[.<page>].png) and one PNG per run and colour, in a folder per colour
+  (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols'].
 keywords:
   - scanpy
   - umap
@@ -56,8 +57,8 @@ output:
       description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: plots
       type: file
-      description: The figures.
-      pattern: "*.png"
+      description: "The figures: plots/<colour>[.<page>].png, every run side by side, and plots/<colour>/<run>.png."
+      pattern: "plots/**.png"
 topics:
   - - name: process
       type: string

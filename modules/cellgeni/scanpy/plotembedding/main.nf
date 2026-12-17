@@ -1,9 +1,10 @@
 nextflow.enable.types = true
 
 /*
- * UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's `color` argument: one PNG per
- * run and colour, and one comparison per colour with a panel per run. A gene is named by its var name (gene id) or by
- * var['gene_symbols']. `umaps` and `names` are in the same order.
+ * UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's `color` argument: one comparison
+ * per colour with a panel per run (plots/<colour>[.<page>].png), and one PNG per run and colour, in a folder per colour
+ * (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols']. `umaps` and `names`
+ * are in the same order.
  * Options in scanpy_plotembedding_args (per item) or ext.args (users): --color (comma-separated), --counts-key
  * (gene colours), --dpi (default 150), --point-size, --ncols, --max-panels.
  */
@@ -28,7 +29,7 @@ process SCANPY_PLOTEMBEDDING {
     stageAs umaps, 'umap*/*'
 
     output:
-    record(id: id, meta: meta, plots: files('plots/*.png'))
+    record(id: id, meta: meta, plots: files('plots/**.png'))
 
     topic:
     record(process: task.process, tool: 'scanpy',
@@ -43,7 +44,7 @@ process SCANPY_PLOTEMBEDDING {
 
     stub:
     """
-    mkdir plots
-    ${names.collect { n -> "touch plots/${n}.umap.png" }.join('\n')}
+    mkdir -p plots/umap
+    ${names.collect { n -> "touch plots/umap/${n}.png" }.join('\n')}
     """
 }

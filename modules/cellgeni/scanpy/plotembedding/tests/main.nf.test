@@ -76,11 +76,12 @@ nextflow_process {
             }
         }
         then {
-            def names = process.out[0][0].plots.collect { p -> file(p).name }.toSorted()
+            // each figure's path under plots/: a comparison per colour, and a folder per colour with a figure per run
+            def names = process.out[0][0].plots.collect { p -> "${p}".substring("${p}".indexOf('/plots/') + 7) }.toSorted()
             assertAll(
                 { assert process.success },
-                { assert names == ['compare.GENE0001.png', 'compare.celltype.png', 'run_a.GENE0001.png', 'run_a.celltype.png',
-                                   'run_b.GENE0001.png', 'run_b.celltype.png'] }
+                { assert names == ['GENE0001.png', 'GENE0001/run_a.png', 'GENE0001/run_b.png', 'celltype.png',
+                                   'celltype/run_a.png', 'celltype/run_b.png'] }
             )
         }
     }

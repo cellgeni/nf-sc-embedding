@@ -7,9 +7,9 @@ or by var["gene_symbols"]; genes are plotted as log-normalised expression, compu
 --counts-key. A key the dataset lacks is skipped with a warning. Without any colour, one uncoloured figure per run is
 drawn.
 
-Writes plots/<run>.<colour>.png for every run and colour, and, with more than one run,
-plots/compare.<colour>[.<page>].png: one panel per run, --max-panels per page. Only the requested obs columns and
-genes are read from the dataset object.
+Writes, with more than one run, plots/<colour>[.<page>].png: one panel per run, --max-panels per page; and
+plots/<colour>/<run>.png for every run and colour, a folder per colour (umap without colours). Only the requested obs
+columns and genes are read from the dataset object.
 """
 
 import argparse
@@ -131,7 +131,9 @@ def main(argv=None):
         for key in colours:
             fig = sc.pl.embedding(view, basis="umap", color=key, show=False, return_fig=True,
                                   size=args.point_size, title=f"{name}" + (f" — {key}" if key else ""))
-            fig.savefig(f"plots/{safe(name)}.{safe(key or 'umap')}.png", dpi=args.dpi, bbox_inches="tight")
+            folder = f"plots/{safe(key or 'umap')}"
+            os.makedirs(folder, exist_ok=True)
+            fig.savefig(f"{folder}/{safe(name)}.png", dpi=args.dpi, bbox_inches="tight")
             plt.close(fig)
 
     if len(runs) > 1:
@@ -149,7 +151,7 @@ def main(argv=None):
                 for ax in list(axes.flat)[len(page):]:
                     ax.axis("off")
                 suffix = f".{number}" if len(pages) > 1 else ""
-                fig.savefig(f"plots/compare.{safe(key or 'umap')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
+                fig.savefig(f"plots/{safe(key or 'umap')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
                 plt.close(fig)
     log.info("%d runs, colours: %s", len(runs), ", ".join(keys) or "none")
     return 0

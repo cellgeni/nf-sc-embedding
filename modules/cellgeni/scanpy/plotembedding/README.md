@@ -1,6 +1,6 @@
 # cellgeni/scanpy/plotembedding
 
-UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one PNG per run and colour, and one comparison per colour. A gene is named by its var name (gene id) or by `var['gene_symbols']`.
+UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison per colour (`plots/<colour>[.<page>].png`) and one PNG per run and colour, in a folder per colour (`plots/<colour>/<run>.png`). A gene is named by its var name (gene id) or by `var['gene_symbols']`.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record (nf-core typed-records convention); `meta` passes through unchanged.
@@ -31,7 +31,7 @@ SCANPY_PLOTEMBEDDING(channel.of(record(id: …, meta: …, adata: …, umaps: �
 |---|---|---|
 | `id` | string | Item id; default output name. |
 | `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
-| `plots` | file | The figures. |
+| `plots` | file | The figures: `plots/<colour>[.<page>].png`, every run side by side, and `plots/<colour>/<run>.png`. |
 
 Versions go to the `versions` topic: `record(process, tool, version)`.
 
