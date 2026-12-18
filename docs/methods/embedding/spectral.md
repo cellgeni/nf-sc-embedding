@@ -136,4 +136,6 @@ variance, and follows curved trajectories that a linear projection such as [PCA]
   Processing Systems* 14.
 - Haghverdi, Buettner & Theis 2015, Diffusion maps for high-dimensional single-cell analysis of differentiation
   data, *Bioinformatics* 31:2989, [doi:10.1093/bioinformatics/btv325](https://doi.org/10.1093/bioinformatics/btv325).
-- Source: [`snapatac2_spectral.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py).
+- Source: [`snapatac2_spectral.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py)
+  (CPU), [`cupy_spectral.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/cupy/spectral/resources/usr/bin/cupy_spectral.py)
+  (the GPU port).

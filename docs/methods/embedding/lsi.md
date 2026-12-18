@@ -91,4 +91,6 @@ the groups rather than merging them. Where depth differs between samples or cell
   analysis, *Nature Genetics* 53:403, [doi:10.1038/s41588-021-00790-6](https://doi.org/10.1038/s41588-021-00790-6).
 - Bredikhin, Kats & Stegle 2022, MUON: multimodal omics analysis framework, *Genome Biology* 23:42,
   [doi:10.1186/s13059-021-02577-8](https://doi.org/10.1186/s13059-021-02577-8).
-- Source: [`atac_lsi.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py).
+- Source: [`atac_lsi.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/atac/lsi/resources/usr/bin/atac_lsi.py)
+  (CPU), [`cupy_lsi.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/cupy/lsi/resources/usr/bin/cupy_lsi.py)
+  (GPU).

@@ -95,5 +95,6 @@ main one, next to the non-classical monocytes.
   Biology* 15:e8746, [doi:10.15252/msb.20188746](https://doi.org/10.15252/msb.20188746).
 - Lehoucq, Sorensen & Yang 1998, *ARPACK Users' Guide*, SIAM,
   [doi:10.1137/1.9780898719628](https://doi.org/10.1137/1.9780898719628).
-- Source: [`scanpy_pca.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py);
-  [rapids-singlecell](https://github.com/scverse/rapids_singlecell).
+- Source: [`scanpy_pca.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py)
+  (CPU), [`rapidssinglecell_pca.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/rapidssinglecell/pca/resources/usr/bin/rapidssinglecell_pca.py)
+  (GPU); [rapids-singlecell](https://github.com/scverse/rapids_singlecell).
