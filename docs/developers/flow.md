@@ -141,8 +141,8 @@ cells.
 | VISUALISE | SCANPY_UMAP | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
 | VISUALISE | SCANPY_PLOTEMBEDDING | the folder's figures, coloured by `celltype` only (one batch) | `S1.gex` | `celltype.png`, `celltype/pca.png` … `celltype/pca_grid-04.png` (6) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
-| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `pca.npy`, `pca.connectivities.npz`, … |
-| ASSEMBLE | STEP 5 | the 2 matrices the PCAs read, and their listing | `S1.gex.hvg-01`, `-02` | `processed/hvg-01.h5ad`, `processed/processed.csv` |
+| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `runs/pca.npy`, `connectivities/pca.npz`, … |
+| ASSEMBLE | STEP 5 | the 2 matrices the PCAs read, and their listing | `S1.gex.hvg-01`, `-02` | `processed/tasks/hvg-01.h5ad`, `processed/processed.csv` |
 
 The shared cells' runs take the same steps, with ids under `S1.shared.gex` and `S1.shared.atac`, and are gathered in
 one folder, `S1.shared`: one listing and one figure per colour with 6 runs (the 5 RNA runs and `lsi`), and no slim
@@ -153,11 +153,11 @@ Published under `results/samples/S1/gex/`:
 ```
 S1.gex.h5ad, S1.gex.inspect.json            the dataset
 S1.gex.embeddings.h5ad                      obs, and X_<run> and X_umap_<run> for the 5 runs
-embeddings/embeddings.csv, embeddings.json, obs_names.txt
-neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
-embeddings/<run>.npy, umap/<run>.npy        5 runs each (pca and pca_grid-04 hold the same values)
-processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes the PCAs read
-neighbors/<run>.connectivities.npz, <run>.distances.npz
+obs_names.txt                               the row order of every .npy and .npz file
+embeddings/embeddings.csv, embeddings.json, neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
+embeddings/runs/<run>.npy, umap/runs/<run>.npy   5 runs each (pca and pca_grid-04 hold the same values)
+processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad   the log-normalised genes the PCAs read
+neighbors/connectivities/<run>.npz, neighbors/distances/<run>.npz
 plots/celltype.png, celltype/<run>.png
 ```
 
@@ -166,8 +166,9 @@ and under `results/samples/S1/`:
 ```
 S1.shared.gex.h5ad, S1.shared.gex.inspect.json    the shared cells' RNA, with X_<run> and X_umap_<run> of the 5 RNA runs
 S1.shared.atac.h5ad, S1.shared.atac.inspect.json  their ATAC, with X_lsi and X_umap_lsi
+obs_names.txt                               one cell order for both modalities
 embeddings/, neighbors/, umap/              listings and files of the 6 runs
-processed/hvg-01.h5ad, hvg-02.h5ad, tfidf.h5ad, processed.csv
+processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad, tasks/tfidf.h5ad
 plots/celltype.png, celltype/<run>.png
 ```
 

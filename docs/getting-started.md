@@ -109,10 +109,11 @@ results/
   atlas/                 RNA only: the runs on its cells
     atlas.gex.h5ad                   the counts object
     atlas.gex.embeddings.h5ad        obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
-    embeddings/<run>.npy             one array per run, rows in embeddings/obs_names.txt's order, and a listing
-    processed/<task>.h5ad            each matrix an embedding read (normalised, selected), and a listing
-    neighbors/<run>.*.npz            each run's kNN graph, for clustering
-    umap/<run>.npy
+    obs_names.txt                    the cells, in the row order of every array below
+    embeddings/runs/<run>.npy        one array per run, and a listing (embeddings.csv)
+    processed/tasks/<task>.h5ad      each matrix an embedding read (normalised, selected), and a listing
+    neighbors/connectivities/<run>.npz, distances/<run>.npz   each run's kNN graph, for clustering
+    umap/runs/<run>.npy
     plots/<colour>.png               every run side by side, per colour
     plots/<colour>/<run>.png         one figure per run and colour
   samples/               the samples, under samples/ because a row names a dataset
@@ -127,8 +128,8 @@ To load one embedding:
 
 ```python
 import numpy as np
-x = np.load("results/atlas/embeddings/pca.npy")          # cells x components, float32
-cells = open("results/atlas/embeddings/obs_names.txt").read().split()
+x = np.load("results/atlas/embeddings/runs/pca.npy")     # cells x components, float32
+cells = open("results/atlas/obs_names.txt").read().split()
 ```
 
 [Using the outputs](guides/using-outputs.md) has more, and [Outputs](reference/outputs.md) describes every file.

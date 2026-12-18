@@ -39,16 +39,17 @@ results/
   atlas/                          the runs on the cells both modalities share (below)
     atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings and UMAPs
     atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings and UMAPs
-    atlas.shared.gex.inspect.json  atlas.shared.atac.inspect.json
+    atlas.shared.gex.inspect.json  atlas.shared.atac.inspect.json  obs_names.txt
     embeddings/  processed/  neighbors/  umap/  plots/  scib/
     gex/                          the RNA runs on every RNA cell of atlas
       atlas.gex.h5ad              the dataset's counts object
       atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
       atlas.gex.inspect.json
-      embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
-      processed/processed.csv, <task>.h5ad
-      neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
-      umap/umap.csv, umap.json, <run>.npy
+      obs_names.txt               the cells, in the row order of every .npy and .npz file
+      embeddings/embeddings.csv, embeddings.json, runs/<run>.npy
+      processed/processed.csv, tasks/<task>.h5ad
+      neighbors/neighbors.csv, neighbors.json, connectivities/<run>.npz, distances/<run>.npz
+      umap/umap.csv, umap.json, runs/<run>.npy
       plots/  scib/
     atac/ ...                     the ATAC runs on every ATAC cell of atlas
   pbmc/D1/ ...  pbmc/D2/ ...      a split dataset: one folder per value
@@ -75,18 +76,18 @@ atlas/gex/
   atlas.gex.inspect.json          cells, features, stored values, batch and label counts
   atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
                                   UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
+  obs_names.txt                   the cell names, one per line: the row order of every .npy and .npz file below
   embeddings/embeddings.csv       one row per run's embedding: its route, task and parameters
   embeddings/embeddings.json      the same entries, each with the summary of every step of its route
-  embeddings/obs_names.txt        the cell names, one per line: the row order of every .npy and .npz file below
-  embeddings/<run>.npy            one run's embedding, cells x components (float32)
+  embeddings/runs/<run>.npy       one run's embedding, cells x components (float32)
   processed/processed.csv         one row per matrix an embedding read: its name, steps and their parameters
-  processed/<task>.h5ad           one such matrix (X only), named after the task that wrote it
+  processed/tasks/<task>.h5ad     one such matrix (X only), named after the task that wrote it
   neighbors/neighbors.csv         one row per run's kNN graph: its embedding, task and parameters
   neighbors/neighbors.json        the same entries, each with its step summary
-  neighbors/<run>.connectivities.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
-  neighbors/<run>.distances.npz        the distances to each cell's neighbours, cells x cells (CSR, float32)
+  neighbors/connectivities/<run>.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
+  neighbors/distances/<run>.npz        the distances to each cell's neighbours, cells x cells (CSR, float32)
   umap/umap.csv, umap.json        one row per run's UMAP, as for the graphs (--umap)
-  umap/<run>.npy                  one run's UMAP, cells x 2 (--umap)
+  umap/runs/<run>.npy             one run's UMAP, cells x 2 (--umap)
   plots/<colour>[.<page>].png     every run of the dataset side by side (--umap, two or more runs)
   plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
@@ -108,8 +109,9 @@ atlas/
                                   RNA run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>, with --umap)
   atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP
   atlas.shared.gex.inspect.json, atlas.shared.atac.inspect.json
+  obs_names.txt                   the shared cells, in the row order of every .npy and .npz file
   embeddings/embeddings.csv       one row per run of either modality: its route says which
-  embeddings/embeddings.json, obs_names.txt, <run>.npy
+  embeddings/embeddings.json, runs/<run>.npy
   processed/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
   plots/<colour>[.<page>].png     every run of either modality side by side (--umap, two or more runs)
   plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
@@ -142,7 +144,7 @@ parameters up to that step) share an embedding, a graph and a UMAP.
 | `key` | its obsm key in the slim object: `X_<run>` |
 | `route` | its route, such as `gex:pca` |
 | `task` | the task that computed it, within the dataset (`pca-01`): runs with the same task have the same embedding |
-| `processed` | the matrix it read, by the task that wrote it (`hvg-01`, a file in `processed/`); empty when it read the counts object |
+| `processed` | the matrix it read, by the task that wrote it (`hvg-01`, a file in `processed/tasks/`); empty when it read the counts object |
 | one column per parameter | every parameter a run of the dataset has, with its `normalize`, `select` and `select_on`, sorted as in `runs.csv`; empty where the run's steps do not read it |
 | `n_dims` | its dimensions |
 | `n_missing` | cells of the dataset without a value (NaN); 0 for every route so far |
@@ -185,8 +187,8 @@ import numpy as np
 emb = ad.read_h5ad("results/atlas/gex/atlas.gex.embeddings.h5ad")
 emb.obsm["X_pca_grid-01"]          # cells x components, indexed by emb.obs_names
 
-x = np.load("results/atlas/gex/embeddings/pca_grid-01.npy")
-cells = open("results/atlas/gex/embeddings/obs_names.txt").read().split("\n")[:-1]
+x = np.load("results/atlas/gex/embeddings/runs/pca_grid-01.npy")
+cells = open("results/atlas/gex/obs_names.txt").read().split("\n")[:-1]
 ```
 
 Every `.npy` and `.npz` file of a dataset has one row per cell of its slim object, in `obs_names.txt`'s order (the
@@ -195,18 +197,18 @@ an empty row and column in a graph.
 
 ## Processed matrices
 
-`processed/` holds the matrices the embeddings read: the output of the step before each embedding (its
+`processed/tasks/` holds the matrices the embeddings read: the output of the step before each embedding (its
 normalisation or its selection), once per task that wrote it, named after that task. For the `test_steps` profile's
 sample S1, whose RNA and ATAC share one folder:
 
 ```
 S1/processed/
   processed.csv
-  hvg-01.h5ad                     log1pnorm > hvg (seurat): read by pca
-  hvg-03.h5ad                     log1pnorm > hvg (seurat_v3): read by pca_v3-02 and pca_norm-01
-  log1pnorm-02.h5ad               hvg > log1pnorm (seurat_v3): read by pca_v3-01
-  tfidf-01.h5ad                   accessible > tfidf: read by lsi
-  accessible-02.h5ad              tfidf > accessible: read by lsi_after
+  tasks/hvg-01.h5ad               log1pnorm > hvg (seurat): read by pca
+  tasks/hvg-03.h5ad               log1pnorm > hvg (seurat_v3): read by pca_v3-02 and pca_norm-01
+  tasks/log1pnorm-02.h5ad         hvg > log1pnorm (seurat_v3): read by pca_v3-01
+  tasks/tfidf-01.h5ad             accessible > tfidf: read by lsi
+  tasks/accessible-02.h5ad        tfidf > accessible: read by lsi_after
 ```
 
 ```
@@ -232,22 +234,23 @@ log1pnorm-02,hvg>log1pnorm,,,,,X,seurat_v3,500,10000.0,
 ```python
 import anndata as ad
 
-x = ad.read_h5ad("results/S1/processed/hvg-01.h5ad")   # cells x selected genes, log-normalised
+x = ad.read_h5ad("results/S1/processed/tasks/hvg-01.h5ad")   # cells x selected genes, log-normalised
 ```
 
 ## kNN graphs
 
 Each embedding task gets one kNN graph, by exact search (scanpy with scikit-learn's brute force on the CPU,
 rapids-singlecell's brute force on the GPU), with `--neighbors_n_neighbors` neighbours (default 15, counting the
-cell itself) and Euclidean distances. The UMAPs are drawn from it. `<run>.connectivities.npz` holds UMAP's fuzzy
-connectivities, which clustering reads, and `<run>.distances.npz` the distances to each cell's other neighbours.
+cell itself) and Euclidean distances. The UMAPs are drawn from it. `neighbors/connectivities/<run>.npz` holds UMAP's
+fuzzy connectivities, which clustering reads, and `neighbors/distances/<run>.npz` the distances to each cell's other
+neighbours.
 
 ```python
 import scanpy as sc
 import scipy.sparse as sp
 
 adata = sc.read_h5ad("results/atlas/gex/atlas.gex.h5ad")   # its cells are in obs_names.txt's order
-sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/pca.connectivities.npz"))
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/connectivities/pca.npz"))
 ```
 
 Cell names are the dataset's own: barcodes are made unique once, at ingest (`--barcode_delimiter`), so every file

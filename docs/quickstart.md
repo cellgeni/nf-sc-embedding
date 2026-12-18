@@ -90,10 +90,11 @@ results/
   pbmc10k/
     pbmc10k.shared.gex.h5ad        the RNA counts, with every RNA run's embedding and UMAP
     pbmc10k.shared.atac.h5ad       the ATAC counts of the same cells, with every ATAC run's
-    embeddings/pca.npy, pca_seurat_v3.npy, lsi.npy, spectral.npy, obs_names.txt, embeddings.csv
-    processed/hvg-01.h5ad, hvg-02.h5ad, tfidf.h5ad, processed.csv   the matrix each embedding read
-    neighbors/pca.connectivities.npz, pca.distances.npz, ...   the kNN graphs
-    umap/pca.npy, pca_seurat_v3.npy, lsi.npy, spectral.npy
+    obs_names.txt                  the cells, in the row order of every array below
+    embeddings/embeddings.csv, runs/pca.npy, runs/pca_seurat_v3.npy, runs/lsi.npy, ...
+    processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad, tasks/tfidf.h5ad   the matrix each embedding read
+    neighbors/connectivities/pca.npz, distances/pca.npz, ...   the kNN graphs
+    umap/runs/pca.npy, runs/pca_seurat_v3.npy, ...
     plots/celltype.png              every run side by side, coloured by cell type
     plots/celltype/pca.png, lsi.png, ...   one figure per run
   index/embeddings.csv             one row per embedding, with the paths of its files

@@ -9,24 +9,24 @@ nav_order: 7
 
 Every embedding is published three ways: as a numpy file of its own, in its dataset's slim object, and listed in
 `index/embeddings.csv`. Load the one that fits. Its kNN graph is published next to it, for clustering, and the
-normalised matrix it read in `processed/`.
+normalised matrix it read in `processed/tasks/`.
 
 1. TOC
 {:toc}
 
 ## One embedding: the numpy file
 
-`embeddings/<run>.npy` holds one run's embedding (cells × components, float32), and `umap/<run>.npy` its UMAP
-(cells × 2). Their rows follow `embeddings/obs_names.txt`, one cell name per line:
+`embeddings/runs/<run>.npy` holds one run's embedding (cells × components, float32), and `umap/runs/<run>.npy` its
+UMAP (cells × 2). Their rows follow the folder's `obs_names.txt`, one cell name per line:
 
 ```python
 import numpy as np
 import pandas as pd
 
 folder = "results/atlas/gex"
-cells = pd.Index(open(f"{folder}/embeddings/obs_names.txt").read().splitlines())
-pca = np.load(f"{folder}/embeddings/pca_grid-01.npy")
-umap = np.load(f"{folder}/umap/pca_grid-01.npy")
+cells = pd.Index(open(f"{folder}/obs_names.txt").read().splitlines())
+pca = np.load(f"{folder}/embeddings/runs/pca_grid-01.npy")
+umap = np.load(f"{folder}/umap/runs/pca_grid-01.npy")
 ```
 
 To put it into an AnnData of the same cells, align by name, never by position:
@@ -75,7 +75,7 @@ listing.route.str.split(":").str[0].value_counts()            # gex 5, atac 2
 
 ## The matrix an embedding read
 
-`processed/<task>.h5ad` is the matrix an embedding read: the output of its normalisation and selection, `X` only
+`processed/tasks/<task>.h5ad` is the matrix an embedding read: the output of its normalisation and selection, `X` only
 (float32 CSR), with the cell names and the selection's statistics in `var`. The `processed` column of
 `embeddings/embeddings.csv` names each run's file, and is empty for a run that read the counts object:
 
@@ -84,7 +84,7 @@ import anndata as ad
 
 listing = pd.read_csv("results/atlas/gex/embeddings/embeddings.csv")
 task = listing.set_index("name").loc["pca_grid-01", "processed"]      # e.g. hvg-02
-hvg = ad.read_h5ad(f"results/atlas/gex/processed/{task}.h5ad")      # cells x selected genes, log-normalised
+hvg = ad.read_h5ad(f"results/atlas/gex/processed/tasks/{task}.h5ad")      # cells x selected genes, log-normalised
 ```
 
 Its cells are the counts object's, in the same order, so the selected genes' expression can go back on it:
@@ -108,8 +108,8 @@ Parameter values are read as pandas infers them; an empty cell (a parameter the 
 
 ## Clustering: the kNN graphs
 
-Every run's kNN graph is in `neighbors/`, as two scipy sparse matrices with rows and columns in
-`embeddings/obs_names.txt`'s order: `<run>.connectivities.npz`, which clustering reads, and `<run>.distances.npz`.
+Every run's kNN graph is in `neighbors/`, as two scipy sparse matrices with rows and columns in `obs_names.txt`'s
+order: `connectivities/<run>.npz`, which clustering reads, and `distances/<run>.npz`.
 Leiden on the counts object, whose cells are in that order:
 
 ```python
@@ -117,14 +117,14 @@ import scanpy as sc
 import scipy.sparse as sp
 
 adata = sc.read_h5ad("results/atlas/gex/atlas.gex.h5ad")
-sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/pca_grid-01.connectivities.npz"),
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/connectivities/pca_grid-01.npz"),
              key_added="leiden_pca_grid-01")
 ```
 
 For another AnnData of the same cells, reorder the graph by name first:
 
 ```python
-graph = sp.load_npz("results/atlas/gex/neighbors/pca_grid-01.connectivities.npz")
+graph = sp.load_npz("results/atlas/gex/neighbors/connectivities/pca_grid-01.npz")
 order = cells.get_indexer(adata.obs_names)
 graph = graph[order][:, order]
 ```

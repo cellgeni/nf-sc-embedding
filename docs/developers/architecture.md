@@ -430,10 +430,11 @@ results/
   <dataset>[/<part>][/gex|atac]/, [samples/]<sample>[/gex|atac]/
     <dataset id>.h5ad              the counts object
     <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
-    embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
-    processed/processed.csv, <task>.h5ad   each matrix an embedding read (X only), named after its task
-    neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
-    umap/umap.csv, umap.json, <run>.npy
+    obs_names.txt                  the row order of every .npy and .npz file
+    embeddings/embeddings.csv, embeddings.json, runs/<run>.npy
+    processed/processed.csv, tasks/<task>.h5ad   each matrix an embedding read (X only), named after its task
+    neighbors/neighbors.csv, neighbors.json, connectivities/<run>.npz, distances/<run>.npz
+    umap/umap.csv, umap.json, runs/<run>.npy
     plots/<colour>[.<page>].png, <colour>/<run>.png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble

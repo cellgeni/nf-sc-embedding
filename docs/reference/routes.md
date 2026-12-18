@@ -24,7 +24,7 @@ parameter values on one dataset ([How it works](../how-it-works.md)). The lists 
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md), [LSI](../embedding/atac/factorization/lsi.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md), [Spectral (atac)](../embedding/atac/factorization/spectral.md) |
 
-The embedding is stored in each dataset's slim object under `X_<run>` and written to `embeddings/<run>.npy`
+The embedding is stored in each dataset's slim object under `X_<run>` and written to `embeddings/runs/<run>.npy`
 ([Outputs](outputs.md)). Runs that agree on a step and the steps before it share its task: `atac:lsi` and
 `atac:spectral` at their defaults select peaks and compute the TF-IDF once.
 

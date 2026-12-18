@@ -66,6 +66,6 @@ process {
 
 ## UMAP arrays
 
-The UMAP coordinates are published too: `umap/<run>.npy` (cells × 2, rows in `embeddings/obs_names.txt`'s order) and
+The UMAP coordinates are published too: `umap/runs/<run>.npy` (cells × 2, rows in `obs_names.txt`'s order) and
 `X_umap_<run>` in the dataset's slim object, so you can draw your own figures without recomputing them
 ([Using the outputs](using-outputs.md)).
