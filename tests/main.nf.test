@@ -1,0 +1,196 @@
+nextflow_pipeline {
+
+    // One test per test profile, on the data tests/fetch_data.nf downloads: each loads its profile's config file
+    // (nf-test takes a profile only for a whole file) and links tests/data into its launch folder (Inputs.link). Each
+    // snapshots the published files and every dataset's folder and cells, and runs tests/scripts/check_outputs.py, the
+    // layout and index contract.
+    name "Test profiles"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("test: two RNA samples, each alone and pooled") {
+        config "../conf/test.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_atac: one ATAC sample, LSI and spectral embeddings") {
+        config "../conf/test_atac.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_paired: one paired RNA and ATAC sample with cell metadata") {
+        config "../conf/test_paired.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_10x: a multiome h5 for both modalities and an mtx folder") {
+        config "../conf/test_10x.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_split: one object cut into a dataset per batch") {
+        config "../conf/test_split.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_grid: a 2 x 2 PCA grid and a named run") {
+        config "../conf/test_grid.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_scib: the grid, the pooled dataset scored") {
+        config "../conf/test_scib.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_embeddings: from an embeddings sheet (h5ad and zarr), scored") {
+        config "../conf/test_embeddings.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_steps: every place a normalisation and a selection can take") {
+        config "../conf/test_steps.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                // log1pnorm, hvg on counts, log1pnorm after it, accessible > tfidf and tfidf > accessible
+                { assert Outputs.rows("${outputDir}/index/processed.csv").size() == 5 },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("test_multiome: multiome datasets in every mode, scored") {
+        config "../conf/test_multiome.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def datasets = Outputs.rows("${outputDir}/index/datasets.csv").collectEntries { r -> [r.id, r] }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                // S3 has no atac: mixed's shared cells are S1's
+                { assert datasets['mixed.shared.gex'].n_obs == datasets['S1.gex'].n_obs },
+                { assert new File("${outputDir}/both/scib/both.shared.scib.csv").exists() },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+}
