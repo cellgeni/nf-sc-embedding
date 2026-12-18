@@ -5,9 +5,11 @@ nf-work/
 reports/
 pipeline_info/
 
-# nf-test
+# nf-test, and the farm test runner's shard copies and logs
 .nf-test/
 .nf-test.log
+.nf-test-shards/
+tests/logs/
 
 # Test data: in iRODS (tests/data/irods.csv, nextflow run tests/fetch_data.nf) or written by make_test_data.py
 tests/data/*.h5ad
@@ -24,6 +26,7 @@ results*/
 *.log
 *.log.[0-9]*
 *.bsub
+!tests/scripts/*.bsub
 
 # Python
 __pycache__/

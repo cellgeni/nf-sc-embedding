@@ -1,0 +1,52 @@
+#BSUB -q normal
+#BSUB -n 4
+#BSUB -M 16G
+#BSUB -R "select[mem>16G] rusage[mem=16G] span[hosts=1]"
+#BSUB -J "nft-cpu[1-6]"
+#BSUB -o tests/logs/nft-cpu.%J.%I.log
+
+# The CPU tests, every module's main.nf.test and the pipeline tests (tests/main.nf.test), in N shards: one per job of
+# the array, each in a copy of the repository, with the tasks on the job's 4 CPUs. Submit from the repository root once
+# the data is in tests/data, with N the array's size:
+#
+#   bsub -env "all, N=6" < tests/scripts/run_tests.bsub
+#
+# tests/scripts/run_tests.sh submits it with the data fetch and the other tests. Optional environment:
+#   TESTS   test files or folders instead of every CPU test, e.g. TESTS=modules/cellgeni/scanpy/pca/tests/main.nf.test
+#   UPDATE  1: update the snapshots and copy those that changed back into the repository
+#   LOGS    where the JUnit report goes (default tests/logs)
+
+# a job submitted from a shell without the module command (not a login shell) sets it up here
+if ! command -v module > /dev/null; then
+    source /usr/share/modules/init/bash
+    export MODULEPATH=${MODULEPATH:+$MODULEPATH:}/software/modules
+fi
+module load cellgen/nextflow/26.10.7 cellgen/nf-test/0.9.5
+
+set -euo pipefail
+
+i=${LSB_JOBINDEX:-1}
+[[ "$i" -gt 0 ]] || i=1
+n=${N:-6}
+repo=$PWD
+logs=$(realpath "${LOGS:-tests/logs}")
+# each test's Nextflow keeps its Java heap small: the tasks share the job's memory
+export NXF_OPTS="-Xms512m -Xmx2g"
+
+# missing snapshots fail, unless they are being updated
+mode=(--ci)
+[[ -z "${UPDATE:-}" ]] || mode=(--update-snapshot)
+
+copy=$(tests/scripts/copy_repo.sh "cpu-$i")
+cd "$copy"
+started=$(date +%Y-%m-%dT%H:%M:%S)
+status=0
+# shellcheck disable=SC2086
+nf-test test ${TESTS:---tag modules,pipeline} --profile singularity --shard "$i/$n" \
+    "${mode[@]}" --junitxml "$logs/nft-cpu-$i.xml" || status=1
+
+if [[ -n "${UPDATE:-}" ]]; then
+    # only the entries this job wrote: other shards update other entries of the same files
+    python3 tests/scripts/merge_snapshots.py "$started" . "$repo"
+fi
+exit $status

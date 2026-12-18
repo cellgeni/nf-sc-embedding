@@ -1,0 +1,32 @@
+#BSUB -q normal
+#BSUB -n 2
+#BSUB -M 4G
+#BSUB -R "select[mem>4G] rusage[mem=4G]"
+#BSUB -J nft-fetch
+#BSUB -o tests/logs/nft-fetch.%J.log
+
+# Downloads the test data from iRODS into tests/data (tests/fetch_data.nf), unless every file of tests/data/irods.csv
+# is already there with its MD5. Submit from the repository root; your iRODS login works on compute nodes too:
+#
+#   bsub < tests/scripts/fetch_data.bsub
+#
+# tests/scripts/run_tests.sh submits it before the tests.
+
+# a job submitted from a shell without the module command (not a login shell) sets it up here
+if ! command -v module > /dev/null; then
+    source /usr/share/modules/init/bash
+    export MODULEPATH=${MODULEPATH:+$MODULEPATH:}/software/modules
+fi
+module load cellgen/nextflow/26.10.7
+
+set -euo pipefail
+
+export NXF_OPTS="-Xms512m -Xmx2g"
+
+if (cd tests/data && sed 1d irods.csv | awk -F, '{print $2 "  " $1}' | md5sum --quiet -c - 2> /dev/null); then
+    echo "tests/data holds every file of tests/data/irods.csv, with its MD5: nothing to fetch"
+    exit 0
+fi
+command -v iget > /dev/null || { echo "iget not found: put the iRODS icommands on PATH" >&2; exit 1; }
+
+nextflow run tests/fetch_data.nf -ansi-log false

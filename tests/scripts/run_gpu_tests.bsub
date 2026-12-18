@@ -1,0 +1,55 @@
+#BSUB -q gpu
+#BSUB -n 4
+#BSUB -M 32G
+#BSUB -R "select[mem>32G] rusage[mem=32G] span[hosts=1]"
+#BSUB -gpu "mode=shared:j_exclusive=yes:gmem=40000:num=1"
+#BSUB -J nft-gpu
+#BSUB -o tests/logs/nft-gpu.%J.log
+
+# The GPU tests on one GPU: the gpu.nf.test files (six modules, and test_multiome with --engine gpu) and tests/python's
+# GPU tests in the rapids-singlecell image. Submit from the repository root once the data is in tests/data:
+#
+#   bsub < tests/scripts/run_gpu_tests.bsub                                  # gpu queue: no cost code
+#   bsub -q cub22-inference -G s4690 < tests/scripts/run_gpu_tests.bsub     # or tiger22-inference
+#
+# tests/scripts/run_tests.sh submits it with the data fetch and the other tests. Optional environment:
+#   UPDATE  1: update the GPU tests' snapshots and copy those that changed back into the repository
+#   LOGS    where the JUnit reports go (default tests/logs)
+#   TESTS   gpu.nf.test files instead of every GPU test (then without the Python tests), e.g. TESTS=tests/gpu.nf.test
+
+# a job submitted from a shell without the module command (not a login shell) sets it up here
+if ! command -v module > /dev/null; then
+    source /usr/share/modules/init/bash
+    export MODULEPATH=${MODULEPATH:+$MODULEPATH:}/software/modules
+fi
+module load cellgen/nextflow/26.10.7 cellgen/nf-test/0.9.5
+
+set -euo pipefail
+
+repo=$PWD
+logs=$(realpath "${LOGS:-tests/logs}")
+rapids=/nfs/cellgeni/singularity/images/quay.io-cellgeni-rapids-singlecell-0.18.1.img
+export NXF_OPTS="-Xms512m -Xmx2g"
+
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+status=0
+
+if [[ -z "${TESTS:-}" ]]; then
+    tests/scripts/pytest_in.sh "$rapids" --nv tests/python -k gpu --junitxml "$logs/pytest-gpu.xml" || status=1
+fi
+
+# missing snapshots fail, unless they are being updated
+mode=(--ci)
+[[ -z "${UPDATE:-}" ]] || mode=(--update-snapshot)
+
+copy=$(tests/scripts/copy_repo.sh gpu)
+cd "$copy"
+started=$(date +%Y-%m-%dT%H:%M:%S)
+nf-test test ${TESTS:---tag gpu} --profile singularity "${mode[@]}" \
+    --junitxml "$logs/nft-gpu.xml" || status=1
+
+if [[ -n "${UPDATE:-}" ]]; then
+    # only the entries this job wrote
+    python3 tests/scripts/merge_snapshots.py "$started" . "$repo"
+fi
+exit $status
