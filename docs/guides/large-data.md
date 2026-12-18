@@ -23,11 +23,12 @@ have asked for 178 GB.
 selected peaks; its CPU peak on this object is not re-measured (the phase 12 example run is a 4.1e8-value subset, on
 GPU). -->
 
-To change a step's request, set `memory` for its process in a config file:
+To change a step's request, set `memory` for its processes in a config file. A step that runs on both engines has
+a process for each ([Routes and steps](../reference/routes.md#processes)):
 
 ```groovy
 process {
-    withName: '.*:ATAC_LSI' {
+    withName: '.*:ATAC_LSI|.*:CUPY_LSI' {
         memory = { 120.GB * task.attempt }
     }
 }

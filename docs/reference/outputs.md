@@ -299,7 +299,8 @@ per sample.
 ## Versions
 
 `software_versions.yml` is the collated versions file of nf-core pipelines: each process with the tools it ran, then
-the pipeline's and Nextflow's versions.
+the pipeline's and Nextflow's versions. GPU steps have processes of their own (`RAPIDSSINGLECELL_PCA`, `CUPY_LSI`:
+[Routes and steps](routes.md#processes)).
 
 ```yaml
 SCANPY_PCA:

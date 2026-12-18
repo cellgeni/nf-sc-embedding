@@ -30,6 +30,10 @@ a runs-sheet entry (`pca_engine: gpu`).
 `auto` puts on the GPU the steps whose gain is large and grows with the data. PCA of a few thousand genes takes
 seconds on a CPU, so it stays there. Normalisation and feature selection have no GPU path.
 
+Each engine has a process of its own: a GPU PCA runs as `RAPIDSSINGLECELL_PCA`, a CPU one as `SCANPY_PCA`
+([Routes and steps](../reference/routes.md#processes) lists them all). A config that sets a step's resources names
+both (`withName: '.*:ATAC_LSI|.*:CUPY_LSI'`).
+
 The engine is part of a step's parameters: a CPU run and a GPU run never share a task, so a runs sheet can compare
 them:
 

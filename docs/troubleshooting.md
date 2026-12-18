@@ -32,13 +32,15 @@ If a step still runs out, raise its request in a config file and pass it with `-
 
 ```groovy
 process {
-    withName: '.*:ATAC_LSI' {
+    withName: '.*:ATAC_LSI|.*:CUPY_LSI' {
         memory = { 200.GB * task.attempt }
     }
 }
 ```
 
-The process names are in the error message and in `software_versions.yml`. Requests are capped at 512 GB, 32 CPUs
+The process names are in the error message and in `software_versions.yml`. A step that runs on both engines has a
+process for each (`ATAC_LSI` on CPU, `CUPY_LSI` on GPU): [Routes and steps](reference/routes.md#processes) lists
+them. Requests are capped at 512 GB, 32 CPUs
 and 168 hours (`resourceLimits` in `conf/base.config`).
 
 ## Inputs

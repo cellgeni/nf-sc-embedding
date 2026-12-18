@@ -82,6 +82,26 @@ The kNN graph is computed whatever the flags; the UMAP is drawn from it.
 | `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes) | scanpy | none | CPU |
 | `scib` (`--scib`) | `scib_fraction`, `seed`, `label_key`, `batch_key`, `scib_engine` | scib-metrics (jax) | scib-metrics (jax) | GPU |
 
+## Processes
+
+Each step runs as a Nextflow process, and a step with a GPU path has a process for each engine. These are the names in
+the log, in error messages and in `software_versions.yml`, and the names a `withName` selector in a config file
+matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
+
+| Step | CPU | GPU |
+|---|---|---|
+| `log1pnorm` | `SCANPY_LOG1PNORM` | |
+| `hvg` | `SCANPY_HVG_BEFORE` (on the counts), `SCANPY_HVG_AFTER` (on normalised values) | |
+| `pca` | `SCANPY_PCA` | `RAPIDSSINGLECELL_PCA` |
+| `tfidf` | `ATAC_TFIDF` | |
+| `accessible` | `SNAPATAC2_SELECTFEATURES_BEFORE`, `SNAPATAC2_SELECTFEATURES_AFTER` | |
+| `lsi` | `ATAC_LSI` | `CUPY_LSI` |
+| `spectral` | `SNAPATAC2_SPECTRAL` | `CUPY_SPECTRAL` |
+| `neighbors` | `SCANPY_NEIGHBORS` | `RAPIDSSINGLECELL_NEIGHBORS` |
+| `umap` | `SCANPY_UMAP` | `RAPIDSSINGLECELL_UMAP` |
+| `plots` | `SCANPY_PLOTEMBEDDING` | |
+| `scib` | `SCIBMETRICS_BENCHMARK` | `SCIBMETRICS_BENCHMARK` (one image runs on both) |
+
 ## Ids
 
 | Item | Id | Example |

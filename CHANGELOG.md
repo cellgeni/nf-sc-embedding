@@ -10,6 +10,16 @@ minor version, anything else the patch.
   what it must settle first, and the methods not yet scheduled.
 
 ### Changed
+- **GPU steps run as processes of their own:** `RAPIDSSINGLECELL_PCA`, `RAPIDSSINGLECELL_NEIGHBORS`,
+  `RAPIDSSINGLECELL_UMAP`, `CUPY_LSI` and `CUPY_SPECTRAL`, from modules of the same names. GPU tasks show under these
+  names in the log and in `software_versions.yml`, and a config's `withName` selector for the CPU process
+  (`'.*:ATAC_LSI'`) no longer matches them: name both (`'.*:ATAC_LSI|.*:CUPY_LSI'`). The Routes and steps page lists
+  every step's processes. The CPU modules (`scanpy/pca`, `scanpy/neighbors`, `scanpy/umap`, `atac/lsi`,
+  `snapatac2/spectral`) have no GPU path any more.
+- **Modules have no `meta` input:** each declares only what its script or config reads (`nnz` where memory follows
+  the stored values; `engine` in `scibmetrics/benchmark`, which runs on both engines in one image), and the
+  workflows join everything else back by `id`. All 24 modules are at version 0.1.0, with `meta.yml` files that pass
+  `nextflow module validate`, ready for the registry.
 - **Docs: one Methods section.** The method pages are under Methods › step › method (feature selection,
   normalisation, embedding, batch correction), without the gex and atac levels, and each step's table has a Routes
   column. The old URLs redirect to the new pages (jekyll-redirect-from). Spectral (gex) and Spectral (atac) are one
