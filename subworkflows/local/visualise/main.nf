@@ -7,19 +7,21 @@ include { umapArgs } from '../../../workflows/routes'
 
 /*
  * VISUALISE: a UMAP of every embedding, drawn from its kNN graph (once per embedding task: runs that share one share
- * its UMAP), then the figures of each dataset: one per run and colour, and one comparison per colour. Colours: --plot_color_by, or else
- * the batch column (when the dataset has two or more batches) and the label column. Each embedding carries its
- * dataset's run count, so a dataset's figures start as soon as its own UMAPs are done.
+ * its UMAP), then the figures of each unit (a folder: a dataset, or the two datasets of a shared folder): one per run
+ * and colour, and one comparison per colour. Colours: --plot_color_by, or else the batch column (when the unit has two
+ * or more batches) and the label column, from the unit's gex object when it has one (a shared folder's ATAC panels
+ * too: the two objects hold the same cells). Each embedding carries its unit's run count, so a unit's figures start as
+ * soon as its own UMAPs are done.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SCANPY_UMAP           once per embedding task, from its graph: a slim object with obsm['X_umap']
  *   STEP 2   back to runs          each run picks up its embedding task's UMAP
- *   STEP 3   gather per dataset    a dataset's UMAPs, as soon as all of its runs have one
- *   STEP 4   SCANPY_PLOTEMBEDDING  once per dataset: the PNG figures
+ *   STEP 3   gather per unit       a unit's UMAPs, as soon as all of its runs have one
+ *   STEP 4   SCANPY_PLOTEMBEDDING  once per unit: the PNG figures
  *
- * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
- * where 5 runs have 4 PCA tasks, so 4 UMAP tasks and one figure task:
+ * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
+ * dataset atlas.gex, where 5 runs have 4 PCA tasks, so 4 UMAP tasks and one figure task:
  *
  *   run           embedding task    UMAP task
  *   pca           atlas.gex.pca-01  atlas.gex.pca-01.umap
@@ -30,7 +32,7 @@ include { umapArgs } from '../../../workflows/routes'
  */
 workflow VISUALISE {
     take:
-    graphs: Channel<Neighbors>         // 36: each run's embedding and its kNN graph, e.g. atlas.gex.pca_grid-01; none
+    graphs: Channel<Neighbors>         // 55: each run's embedding and its kNN graph, e.g. atlas.gex.pca_grid-01; none
                                        // without --umap
     umap_params: Map<String, String>   // [umap_min_dist: '0.5', seed: '4', umap_engine: 'gpu']
     plot_color_by: String?             // null: --plot_color_by, the obs columns and genes to colour by
@@ -54,44 +56,46 @@ workflow VISUALISE {
     // run_umaps: Umap, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
     // id (many runs to one task)
     run_umaps = graphs
-        .map { g -> record(task: "${g.embedding_task}.umap", id: g.id, run: g.run, dataset: g.dataset, dir: g.dir,
-                           key: g.key, adata: g.adata, n_runs: g.n_runs) }
+        .map { g -> record(task: "${g.embedding_task}.umap", id: g.id, run: g.run, dataset: g.dataset, unit: g.unit,
+                           modality: g.modality, dir: g.dir, key: g.key, adata: g.adata, nnz: g.nnz,
+                           n_batches: g.n_batches, n_runs: g.n_runs) }
         .join(umaps.map { u -> record(task: u.id, umap: u.umap, summary: u.summary) }, by: 'task')
-        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, dir: u.dir, key: u.key, task: u.task,
-                           umap: u.umap, summary: u.summary, params: umap_params, adata: u.adata, n_runs: u.n_runs) }
+        .map { u -> record(id: u.id, run: u.run, dataset: u.dataset, unit: u.unit, modality: u.modality, dir: u.dir,
+                           key: u.key, task: u.task, umap: u.umap, summary: u.summary, params: umap_params,
+                           adata: u.adata, nnz: u.nnz, n_batches: u.n_batches, n_runs: u.n_runs) }
 
-    // STEP 3: gather per dataset
-    // per_dataset: record(dataset, dir, adata, nnz, n_batches, umaps, names), 9, e.g. atlas.gex with 5 UMAPs. groupBy
-    // emits a dataset as soon as its n_runs UMAPs are in; they are sorted by run name.
-    per_dataset = graphs
-        .map { g -> record(id: g.id, nnz: g.nnz, n_batches: g.n_batches) }
-        .join(run_umaps, by: 'id')
-        .map { u -> tuple(u.dataset, u.n_runs, u) }
+    // STEP 3: gather per unit
+    // per_unit: record(unit, dir, adata, nnz, n_batches, umaps, names), 12, e.g. atlas.shared with 7 UMAPs (5 gex, 2
+    // atac). groupBy emits a unit as soon as its n_runs UMAPs are in; they are sorted by run name. The colours come
+    // from its gex object when it has one.
+    per_unit = run_umaps
+        .map { u -> tuple(u.unit, u.n_runs, u) }
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { u -> u.run }
-            record(dataset: "${group[0]}", dir: sorted[0].dir, adata: sorted[0].adata, nnz: sorted[0].nnz,
-                   n_batches: sorted[0].n_batches, umaps: sorted.collect { u -> u.umap }.toList(),
+            def colours = sorted.find { u -> u.modality == 'gex' } ?: sorted[0]
+            record(unit: "${group[0]}", dir: colours.dir, adata: colours.adata, nnz: colours.nnz,
+                   n_batches: colours.n_batches, umaps: sorted.collect { u -> u.umap }.toList(),
                    names: sorted.collect { u -> u.run }.toList())
         }
 
-    // STEP 4: SCANPY_PLOTEMBEDDING, once per dataset
-    // plotted: record(id, meta, plots), 9, e.g. atlas.gex ([sample.png, celltype.png, sample/pca.png,
-    // celltype/pca.png, ...])
+    // STEP 4: SCANPY_PLOTEMBEDDING, once per unit
+    // plotted: record(id, meta, plots), 12, e.g. atlas.shared ([sample.png, celltype.png, sample/pca.png,
+    // sample/lsi.png, celltype/pca.png, ...])
     plotted = SCANPY_PLOTEMBEDDING(
-        per_dataset.map { p ->
+        per_unit.map { p ->
             def colours = plot_color_by ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')
-            record(id: p.dataset, meta: record(nnz: p.nnz), adata: p.adata, umaps: p.umaps, names: p.names,
+            record(id: p.unit, meta: record(nnz: p.nnz), adata: p.adata, umaps: p.umaps, names: p.names,
                    scanpy_plotembedding_args: (colours ? "--color '${colours}' " : '') + plot_args,
-                   output_prefix: p.dataset)
+                   output_prefix: p.unit)
         }
     )
 
     emit:
-    // umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; plots: Plots, 9, e.g. atlas.gex: each figure set back on its
-    // dataset's record (for its folder), joined by id
+    // umaps: Umap, 55, e.g. atlas.gex.pca_grid-01; plots: Plots, 12, e.g. atlas.shared: each figure set back on its
+    // unit's record (for its folder), joined by id
     umaps: Channel<Umap> = run_umaps
-    plots: Channel<Plots> = per_dataset.map { p -> record(id: p.dataset, dir: p.dir) }
+    plots: Channel<Plots> = per_unit.map { p -> record(id: p.unit, dir: p.dir) }
         .join(plotted, by: 'id')
         .map { p -> record(id: p.id, dataset: p.id, dir: p.dir, plots: p.plots) }
 }

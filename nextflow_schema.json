@@ -88,6 +88,17 @@
           "type": "string",
           "default": "celltype",
           "description": "obs column holding cell labels: scib bio-conservation metrics and the default plot colour."
+        },
+        "multiome_mode": {
+          "type": "string",
+          "default": "shared",
+          "enum": [
+            "shared",
+            "independent",
+            "all"
+          ],
+          "description": "Datasets and samples with both modalities: embed gex and atac on the cells they share (shared), each on its own cells (independent), or both (all).",
+          "help_text": "Applies only to a dataset or sample whose rows give both gex and atac. shared puts the runs of both modalities, on the cells they share, in its folder; independent puts each modality's runs, on its own cells, in <folder>/gex and <folder>/atac; all does both. shared needs every sample of such a dataset to give both modalities; all leaves the others out of the shared cells, with a warning. A dataset or sample with one modality runs on its own cells in its folder, whatever the mode."
         }
       }
     },

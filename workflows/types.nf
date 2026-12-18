@@ -36,11 +36,14 @@ record EmbeddingInput {
 }
 
 // An embedding of the embeddings sheet, resolved (importedOf in main.nf): its id <dataset>.<run>, its dataset's name
-// (without .<modality>), route, folder and parameters, and n_runs, the number of rows of its dataset
+// (without .<modality>, and without .shared for a dataset of shared cells), its unit (the folder's id: <name>.shared
+// for the two datasets of a shared folder, else the dataset), route, folder and parameters, n_rows, the number of rows
+// of its dataset, and n_runs, the number of rows of its unit
 record Imported {
     id: String
     dataset: String
     name: String
+    unit: String
     modality: String
     run: String
     route: String
@@ -49,6 +52,7 @@ record Imported {
     embeddings: Path
     adata: Path
     params: Map<String, String>
+    n_rows: Integer
     n_runs: Integer
 }
 
@@ -68,10 +72,12 @@ record RunSpec {
 
 // One row's file of one modality, as a member of its dataset: dataset = <name>.<modality>, assay =
 // <sample>.<modality>. `position` is the row's place in the samplesheet: a pooled dataset's members are
-// concatenated in that order. `dir` is the dataset's folder under --outdir, which every later record carries:
-// <dataset>[/<modality>], or for a row without a dataset [samples/]<id>[/<modality>] (samples/ only when the
-// samplesheet also names datasets, the modality level only when the dataset's rows give both modalities); a split
-// part adds /<value>.
+// concatenated in that order. `dir` is the folder of the dataset's own-cell runs under --outdir, which every later
+// record carries: <dataset>[/<modality>], or for a row without a dataset [samples/]<id>[/<modality>] (samples/ only
+// when the samplesheet also names datasets, the modality level only when the dataset's rows give both modalities);
+// null when the dataset is not run on its own cells (--multiome_mode shared, a dataset with both modalities).
+// `shared` is the folder of its shared-cell runs, <dataset> or [samples/]<id>, or null when it has none
+// (--multiome_mode independent, one modality, or no sample with both). A split part adds /<value> to both.
 record Member {
     dataset: String
     name: String
@@ -82,7 +88,8 @@ record Member {
     metadata: Path?
     split_by: String?
     position: Integer
-    dir: String
+    dir: String?
+    shared: String?
 }
 
 // One modality of one sample, ingested once however many datasets it is in (converted, cells renamed, metadata
@@ -93,14 +100,20 @@ record Assay {
 }
 
 // The cells one set of embeddings is computed on; id = <name>.<modality>, where a split part's name is
-// <name>.<value>. n_batches counts the values of the --batch_key column (1 without it); nnz, the stored values of the
-// largest matrix, sizes the memory of the steps that load it; summary is ANNDATA_INSPECT's.
+// <name>.<value>, or <name>.shared.<modality> for the cells both modalities share (SHARED). unit is the id of its
+// folder, the cells that ASSEMBLE, VISUALISE and EVALUATE gather the runs of: the dataset itself, or <name>.shared for
+// the two datasets of a shared folder. dir and shared are its Members' (a shared dataset's dir is its unit's folder,
+// and its shared is null); a dataset whose dir is null is only the input of its shared one. n_batches counts the
+// values of the --batch_key column (1 without it); nnz, the stored values of the largest matrix, sizes the memory of
+// the steps that load it; summary is ANNDATA_INSPECT's.
 record Dataset {
     id: String
     name: String
+    unit: String
     modality: String
     samples: List<String>
-    dir: String
+    dir: String?
+    shared: String?
     adata: Path
     n_obs: Integer
     n_batches: Integer
@@ -108,13 +121,14 @@ record Dataset {
     summary: Path
 }
 
-// One run on one dataset; id = <dataset>.<run>. It carries what later steps need from its dataset (adata, nnz,
-// n_batches) and how many runs the dataset has (n_runs): steps that gather a dataset's runs go on as soon as that
-// many have arrived. steps, tasks and params come from its RunSpec.
+// One run on one dataset; id = <dataset>.<run>. It carries what later steps need from its dataset (unit, adata, nnz,
+// n_batches) and how many runs its unit has (n_runs, both modalities' in a shared folder): steps that gather a unit's
+// runs go on as soon as that many have arrived. steps, tasks and params come from its RunSpec.
 record Run {
     id: String
     run: String
     dataset: String
+    unit: String
     modality: String
     dir: String
     route: String
@@ -138,6 +152,7 @@ record Embedding {
     id: String
     run: String
     dataset: String
+    unit: String
     modality: String
     dir: String
     route: String
@@ -159,11 +174,13 @@ record Embedding {
 // distances and uns['neighbors'], computed once per embedding task (task: <embedding_task>.neighbors, shared by the
 // runs of that task) with params (neighbors_n_neighbors, and neighbors_engine resolved to cpu or gpu); summary is its
 // step summary. It carries the run's embedding (embedding_task, key, embedding), which UMAP reads with it, and what
-// later steps need from the run's dataset (adata, nnz, n_batches, n_runs).
+// later steps need from the run's dataset (unit, modality, adata, nnz, n_batches, n_runs).
 record Neighbors {
     id: String
     run: String
     dataset: String
+    unit: String
+    modality: String
     dir: String
     embedding_task: String
     key: String
@@ -180,11 +197,14 @@ record Neighbors {
 
 // A two-dimensional UMAP of one run's embedding, drawn from its kNN graph once per embedding task (task:
 // <embedding_task>.umap) with params (umap_min_dist, seed, and umap_engine resolved to cpu or gpu), and its step
-// summary, with what ASSEMBLE needs from the run (key, the embedding's obsm key; adata; n_runs)
+// summary, with what ASSEMBLE and the figures need from the run (key, the embedding's obsm key; unit; modality, as a
+// shared folder's figures take their colours from its gex object; adata; nnz; n_batches; n_runs)
 record Umap {
     id: String
     run: String
     dataset: String
+    unit: String
+    modality: String
     dir: String
     key: String
     task: String
@@ -192,10 +212,12 @@ record Umap {
     summary: Path
     params: Map<String, String>
     adata: Path
+    nnz: Long
+    n_batches: Integer
     n_runs: Integer
 }
 
-// The figures of one dataset: per run and colour, and one comparison per colour
+// The figures of one unit (dataset: the unit's id): per run and colour, and one comparison per colour
 record Plots {
     id: String
     dataset: String
@@ -208,11 +230,12 @@ record Scores {
     id: String
     run: String
     dataset: String
+    unit: String
     dir: String
     scores: Path
 }
 
-// The scib-metrics table and figure of one dataset
+// The scib-metrics table and figure of one unit (dataset: the unit's id), a row per run of either modality
 record ScoreTable {
     id: String
     dataset: String
@@ -221,15 +244,16 @@ record ScoreTable {
     figure: Path
 }
 
-// The slim object of one dataset (its obs, and every run's embedding and UMAP in obsm, X_<run> and X_umap_<run>),
-// its listings, a CSV (table) and a JSON (listing) for each kind of entry: embeddings, kNN graphs (neighbors_) and
-// UMAPs (umap_, null without --umap), and the cell names in its order (obs_names), which is the row order of every
-// numpy and npz file of the dataset
+// The slim object of one unit (dataset: the unit's id; its obs, and every run's embedding and UMAP in obsm, X_<run>
+// and X_umap_<run>; null for a shared folder, whose two objects with counts hold them), its listings, a CSV (table)
+// and a JSON (listing) for each kind of entry: embeddings, kNN graphs (neighbors_) and UMAPs (umap_, null without
+// --umap), and the cell names in its order (obs_names), which is the row order of every numpy and npz file of the
+// folder
 record Master {
     id: String
     dataset: String
     dir: String
-    embeddings: Path
+    embeddings: Path?
     table: Path
     listing: Path
     neighbors_table: Path
@@ -258,9 +282,9 @@ record Assembled {
 }
 
 // One row of datasets.csv: a dataset, its samples (;-separated), its folder and its counts object and summary. copy
-// is the counts object to publish into the folder (the same file as adata, so the index names the copy), or null for
-// a launch from the embeddings sheet, whose counts objects stay where the sheet points (the index names them there).
-// The index leaves copy out.
+// is the counts object to publish into the folder (the same file as adata, so the index names the copy): a shared
+// dataset's is its counts with its runs' embeddings and UMAPs (ASSEMBLE). It is null for a launch from the embeddings
+// sheet, whose counts objects stay where the sheet points (the index names them there). The index leaves copy out.
 record DatasetRow {
     id: String
     name: String
@@ -286,8 +310,8 @@ record ProcessedRow {
     h5ad: Path
 }
 
-// The listing of one dataset's processed matrices (processed/processed.csv): name, steps, then the parameters of
-// those steps, empty where a matrix's steps do not read one
+// The listing of one unit's processed matrices (processed/processed.csv; id: the unit's): name, steps, then the
+// parameters of those steps, empty where a matrix's steps do not read one
 record ProcessedListing {
     id: String
     dir: String
@@ -295,10 +319,11 @@ record ProcessedListing {
 }
 
 // One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
-// dataset's slim object (embeddings) and as numpy and npz files, published with the row (embedding_npy, its kNN graph
-// as connectivities_npz and distances_npz, and umap_npy, null without --umap), where its dataset's counts object is
-// published (adata, for nf-metacells, which reads the counts from there), and the run's parameters as key=value pairs
-// joined by ';', sorted (params, which a launch from this sheet reads back)
+// dataset's slim object (embeddings; in a shared folder, its dataset's object with counts) and as numpy and npz
+// files, published with the row (embedding_npy, its kNN graph as connectivities_npz and distances_npz, and umap_npy,
+// null without --umap), where its dataset's counts object is published (adata, for nf-metacells, which reads the
+// counts from there), and the run's parameters as key=value pairs joined by ';', sorted (params, which a launch from
+// this sheet reads back)
 record EmbeddingRow {
     id: String
     run: String

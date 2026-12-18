@@ -33,10 +33,10 @@ include { accessibleArgs; lsiArgs; spectralArgs; stepBefore; tfidfArgs } from '.
  * run's first step. The two routes share their selection and TF-IDF when they agree on them, and two spectral runs
  * that differ only in spectral parameters share them too.
  *
- * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.atac
- * (samples S1 and S2), where 2 runs and the scib baseline need 1 task per step, on the default chain (so no
- * SNAPATAC2_SELECTFEATURES_AFTER task). The runs sheet limits spectral to atlas, so S1.atac and S2.atac get lsi only
- * (and no baseline: one batch, so scib does not score them).
+ * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
+ * dataset atlas.atac (samples S1 and S2), where 2 runs and the scib baseline need 1 task per step, on the default chain
+ * (so no SNAPATAC2_SELECTFEATURES_AFTER task). The runs sheet limits spectral to atlas, so S1.atac and S2.atac get lsi
+ * only (and no baseline: one batch, so scib does not score them).
  *
  *   run           route          tasks                               engine of the embedding
  *   lsi           atac:lsi       accessible > tfidf > lsi            gpu (--engine auto)
@@ -48,7 +48,8 @@ include { accessibleArgs; lsiArgs; spectralArgs; stepBefore; tfidfArgs } from '.
  */
 workflow EMBED_ATAC {
     take:
-    runs: Channel<Run>  // 5: one per run and ATAC dataset, and atlas.atac's baseline, e.g. atlas.atac.spectral
+    runs: Channel<Run>  // 10: one per run and ATAC dataset, and the baselines of atlas.atac and atlas.shared.atac, e.g.
+                        // atlas.atac.spectral
 
     main:
     // STEP 1: SNAPATAC2_SELECTFEATURES_BEFORE, once per selection task on the counts (a run whose first step is
@@ -172,12 +173,13 @@ workflow EMBED_ATAC {
     // summaries and the matrix it read, joined by task id (many runs to one task: lsi and lsi_baseline get
     // atlas.atac.lsi's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route in ['atac:lsi', 'atac:spectral'] }
-        .map { r -> record(task: taskId(r, r.steps.last()), id: r.id, run: r.run, dataset: r.dataset,
+        .map { r -> record(task: taskId(r, r.steps.last()), id: r.id, run: r.run, dataset: r.dataset, unit: r.unit,
                            modality: r.modality, dir: r.dir, route: r.route, steps: r.steps, params: r.params,
                            adata: r.adata, nnz: r.nnz, n_batches: r.n_batches, n_runs: r.n_runs) }
         .join(embedded, by: 'task')
-        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, dir: e.dir, route: e.route,
-                           steps: e.steps, task: e.task, key: e.key, embedding: e.embedding, summaries: e.summaries,
+        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir,
+                           route: e.route, steps: e.steps, task: e.task, key: e.key, embedding: e.embedding,
+                           summaries: e.summaries,
                            processed: e.processed, processed_task: e.processed_task, params: e.params,
                            adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
 }

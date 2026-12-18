@@ -31,9 +31,9 @@ include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows
  * (upstream, for the tasks after it), the matrix it wrote or the mask (selected), and the summaries of its chain up to
  * it. Step 5 hands each PCA task's output to every run that named it.
  *
- * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
- * where 5 runs and the scib baseline need 1 normalisation task, 2 HVG tasks and 4 PCA tasks, all on the default chain
- * log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE task):
+ * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
+ * dataset atlas.gex, where 5 runs and the scib baseline need 1 normalisation task, 2 HVG tasks and 4 PCA tasks, all on
+ * the default chain log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE task):
  *
  *   run           hvg_n_top_genes  pca_n_comps  tasks
  *   pca           5000             50           log1pnorm > hvg-01 > pca-01
@@ -45,7 +45,8 @@ include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows
  */
 workflow EMBED_GEX {
     take:
-    runs: Channel<Run>  // 33: one per run and gex dataset, and atlas.gex's baseline, e.g. atlas.gex.pca_grid-01
+    runs: Channel<Run>  // 49: one per run and gex dataset, and the baselines of atlas.gex and atlas.shared.gex, e.g.
+                        // atlas.gex.pca_grid-01
 
     main:
     // STEP 1: SCANPY_HVG_BEFORE, once per HVG task on the counts (a run whose first step is hvg)
@@ -143,12 +144,13 @@ workflow EMBED_GEX {
     // chain's summaries and the matrix it read, joined by task id (many runs to one task: pca, pca_grid-04 and
     // pca_baseline get atlas.gex.pca-01's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route == 'gex:pca' }
-        .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, modality: r.modality,
-                           dir: r.dir, route: r.route, steps: r.steps, params: r.params, adata: r.adata, nnz: r.nnz,
-                           n_batches: r.n_batches, n_runs: r.n_runs) }
+        .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, unit: r.unit,
+                           modality: r.modality, dir: r.dir, route: r.route, steps: r.steps, params: r.params,
+                           adata: r.adata, nnz: r.nnz, n_batches: r.n_batches, n_runs: r.n_runs) }
         .join(embedded, by: 'task')
-        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, dir: e.dir, route: e.route,
-                           steps: e.steps, task: e.task, key: 'X_pca', embedding: e.embedding, summaries: e.summaries,
+        .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir,
+                           route: e.route, steps: e.steps, task: e.task, key: 'X_pca', embedding: e.embedding,
+                           summaries: e.summaries,
                            processed: e.processed, processed_task: e.processed_task, params: e.params,
                            adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
 }

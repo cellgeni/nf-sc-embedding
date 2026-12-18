@@ -13,8 +13,8 @@ include { neighborsArgs } from '../../../workflows/routes'
  *   STEP 1   SCANPY_NEIGHBORS   once per embedding task: a slim object with obsp connectivities and distances
  *   STEP 2   back to runs       each run picks up its embedding task's graph
  *
- * Running example: examples/samplesheet.csv with examples/runs.yml and --scib, on the pooled dataset atlas.gex,
- * where 5 runs have 4 PCA tasks, so 4 graph tasks:
+ * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
+ * dataset atlas.gex, where 5 runs have 4 PCA tasks, so 4 graph tasks:
  *
  *   run           embedding task    graph task
  *   pca           atlas.gex.pca-01  atlas.gex.pca-01.neighbors
@@ -25,7 +25,7 @@ include { neighborsArgs } from '../../../workflows/routes'
  */
 workflow NEIGHBORS {
     take:
-    embeddings: Channel<Embedding>          // 36: one per run and dataset, e.g. atlas.gex.pca_grid-01
+    embeddings: Channel<Embedding>          // 55: one per run and dataset, e.g. atlas.gex.pca_grid-01
     neighbors_params: Map<String, String>   // [neighbors_n_neighbors: '15', neighbors_engine: 'gpu']
 
     main:
@@ -45,12 +45,12 @@ workflow NEIGHBORS {
     // STEP 2: back to runs. Neighbors, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's graph,
     // joined by graph task id (many runs to one task)
     neighbors: Channel<Neighbors> = embeddings
-        .map { e -> record(task: "${e.task}.neighbors", id: e.id, run: e.run, dataset: e.dataset, dir: e.dir,
-                           embedding_task: e.task, key: e.key, embedding: e.embedding, adata: e.adata, nnz: e.nnz,
-                           n_batches: e.n_batches, n_runs: e.n_runs) }
+        .map { e -> record(task: "${e.task}.neighbors", id: e.id, run: e.run, dataset: e.dataset, unit: e.unit,
+                           modality: e.modality, dir: e.dir, embedding_task: e.task, key: e.key, embedding: e.embedding,
+                           adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
         .join(graphs.map { g -> record(task: g.id, graph: g.neighbors, summary: g.summary) }, by: 'task')
-        .map { n -> record(id: n.id, run: n.run, dataset: n.dataset, dir: n.dir, embedding_task: n.embedding_task,
-                           key: n.key, embedding: n.embedding, task: n.task, graph: n.graph, summary: n.summary,
-                           params: neighbors_params, adata: n.adata, nnz: n.nnz, n_batches: n.n_batches,
-                           n_runs: n.n_runs) }
+        .map { n -> record(id: n.id, run: n.run, dataset: n.dataset, unit: n.unit, modality: n.modality, dir: n.dir,
+                           embedding_task: n.embedding_task, key: n.key, embedding: n.embedding, task: n.task,
+                           graph: n.graph, summary: n.summary, params: neighbors_params, adata: n.adata, nnz: n.nnz,
+                           n_batches: n.n_batches, n_runs: n.n_runs) }
 }

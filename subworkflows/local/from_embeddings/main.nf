@@ -16,31 +16,32 @@ include { Dataset; Embedding; Imported } from '../../../workflows/types'
  *                                        obsm['X_<run>'], read from its .h5ad or .zarr without any count matrix
  *   STEP 4   the Dataset and Embedding records
  *
- * Running example: tests/data/embeddings_gex.csv (-profile test_embeddings), 4 rows: runs pca and scvi on S1.gex (one
- * batch) and on all.gex (two batches)
+ * Running example: tests/data/embeddings_gex.csv (-profile test_embeddings), 4 rows: runs pca and scvi on S1.gex (an
+ * .h5ad, in its default folder S1) and on S2.gex (a .zarr store, in the folder its row names, second/S2), two batches
+ * each
  */
 workflow FROM_EMBEDDINGS {
     take:
-    imported: Channel<Imported>  // 4: one per row of the embeddings sheet, e.g. all.gex.scvi
+    imported: Channel<Imported>  // 4: one per row of the embeddings sheet, e.g. S2.gex.scvi
     inspect_args: String         // "--batch-key 'sample' --label-key 'celltype'": the columns ANNDATA_INSPECT counts
 
     main:
     // STEP 1: each dataset's rows, gathered
-    // per_dataset: record(id, name, modality, dir, adata, files, keys, names), 2, e.g. all.gex with 2 rows. groupBy
-    // emits a dataset as soon as its n_runs rows are in (at launch: the sheet is read before any task starts); they
-    // are sorted by run name.
+    // per_dataset: record(id, name, unit, modality, dir, adata, files, keys, names), 2, e.g. S2.gex with 2 rows.
+    // groupBy emits a dataset as soon as its n_rows rows are in (at launch: the sheet is read before any task starts);
+    // they are sorted by run name.
     per_dataset = imported
-        .map { i -> tuple(i.dataset, i.n_runs, i) }
+        .map { i -> tuple(i.dataset, i.n_rows, i) }
         .groupBy()
         .map { group ->
             def sorted = group[1].toSorted { i -> i.run }
-            record(id: "${group[0]}", name: sorted[0].name, modality: sorted[0].modality, dir: sorted[0].dir,
-                   adata: sorted[0].adata, files: sorted.collect { i -> i.embeddings }.toList(),
+            record(id: "${group[0]}", name: sorted[0].name, unit: sorted[0].unit, modality: sorted[0].modality,
+                   dir: sorted[0].dir, adata: sorted[0].adata, files: sorted.collect { i -> i.embeddings }.toList(),
                    keys: sorted.collect { i -> i.key }.toList(), names: sorted.collect { i -> i.run }.toList())
         }
 
     // STEP 2: ANNDATA_INSPECT, once per dataset
-    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 2, e.g. all.gex. The counts are the text of a file
+    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 2, e.g. S2.gex. The counts are the text of a file
     // each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
         per_dataset.map { d -> record(id: d.id, meta: null, adata: d.adata, anndata_inspect_args: inspect_args,
@@ -48,8 +49,8 @@ workflow FROM_EMBEDDINGS {
     )
 
     // STEP 3: ANNDATA_ASSEMBLE_IMPORTED, once per dataset
-    // slim: record(id, meta, assembled, listings, tables, arrays), 2, e.g. all.gex (all.gex.imported.h5ad: obs and
-    // obsm X_pca and X_scvi; all.gex.imported.csv lists them). An embedding holding a cell the dataset lacks fails the
+    // slim: record(id, meta, assembled, listings, tables, arrays), 2, e.g. S2.gex (S2.gex.imported.h5ad: obs and
+    // obsm X_pca and X_scvi; S2.gex.imported.csv lists them). An embedding holding a cell the dataset lacks fails the
     // task; one lacking a cell of the dataset (NaN in the slim object, which UMAP and scib cannot use) stops the run
     // here. (The check is a map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
     slim = ANNDATA_ASSEMBLE_IMPORTED(
@@ -66,22 +67,24 @@ workflow FROM_EMBEDDINGS {
     }
 
     // STEP 4: the Dataset and Embedding records
-    // datasets: Dataset, 2, e.g. all.gex: each dataset with its inspection, joined back by id. Its samples are not
+    // datasets: Dataset, 2, e.g. S2.gex: each dataset with its inspection, joined back by id. Its samples are not
     // known.
     datasets = per_dataset.join(inspected, by: 'id')
-        .map { d -> record(id: d.id, name: d.name, modality: d.modality, samples: [], dir: d.dir, adata: d.adata,
-                           n_obs: d.n_obs.trim().toInteger(), n_batches: d.n_batches.trim().toInteger(),
-                           nnz: d.nnz.trim().toLong(), summary: d.summary) }
+        .map { d -> record(id: d.id, name: d.name, unit: d.unit, modality: d.modality, samples: [], dir: d.dir,
+                           shared: null, adata: d.adata, n_obs: d.n_obs.trim().toInteger(),
+                           n_batches: d.n_batches.trim().toInteger(), nnz: d.nnz.trim().toLong(),
+                           summary: d.summary) }
 
     emit:
-    // datasets: Dataset, 2, e.g. all.gex
+    // datasets: Dataset, 2, e.g. S2.gex
     datasets: Channel<Dataset> = datasets
-    // embeddings: Embedding, 4, e.g. all.gex.scvi: each row with its dataset's counts and slim object, joined by
+    // embeddings: Embedding, 4, e.g. S2.gex.scvi: each row with its dataset's counts and slim object, joined by
     // dataset (many rows to one); its embedding is obsm['X_<run>'] there
     embeddings: Channel<Embedding> = imported
         .join(datasets.map { d -> record(dataset: d.id, nnz: d.nnz, n_batches: d.n_batches) }, by: 'dataset')
         .join(slim.map { s -> record(dataset: s.id, slim: s.assembled) }, by: 'dataset')
-        .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, modality: i.modality, dir: i.dir, route: i.route,
+        .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, unit: i.unit, modality: i.modality, dir: i.dir,
+                           route: i.route,
                            steps: [], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
                            processed: null, processed_task: null, params: i.params, adata: i.adata, nnz: i.nnz,
                            n_batches: i.n_batches, n_runs: i.n_runs) }
@@ -91,8 +94,8 @@ workflow FROM_EMBEDDINGS {
 // object's table (ANNDATA_ASSEMBLE's CSV: name, key, n_dims, n_missing, device, runtime_s), whose n_missing column is
 // found by its header
 //
-//   'name,key,n_dims,n_missing,device,runtime_s\npca,X_pca,50,0,,\nscvi,X_scvi,10,25,,\n', 'all.gex'
-//     -> ["Run scvi of all.gex: 25 of the dataset's cells are not in its embedding, which must hold every cell of
+//   'name,key,n_dims,n_missing,device,runtime_s\npca,X_pca,50,0,,\nscvi,X_scvi,10,25,,\n', 'S2.gex'
+//     -> ["Run scvi of S2.gex: 25 of the dataset's cells are not in its embedding, which must hold every cell of
 //          the counts object (adata)"]
 def missingCells(table: String, dataset: String) -> List<String> {
     // tokenize drops empty fields, so each field gets a space first (empty cells stay fields). A stub's table is empty.

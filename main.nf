@@ -11,33 +11,43 @@ nextflow.enable.types = true
  *
  *   STEP 1   members           one per samplesheet row and modality, once the rows pass the cross-row checks
  *   STEP 2   INGEST            one AnnData per sample and modality
- *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected
+ *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected; SHARED, the cells both
+ *                              modalities of a multiome dataset share (--multiome_mode shared or all)
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
  *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
  *   STEP 6   NEIGHBORS         the kNN graph of every embedding
- *   STEP 7   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects, listings and arrays; copies of the
- *            counts objects with --assemble)
+ *   STEP 7   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects, listings and arrays, per folder; the
+ *            objects of the shared cells; copies of the other counts objects with --assemble)
  *
  * A launch can instead start from existing embeddings (--embeddings, the format of index/embeddings.csv, in place of
  * --input and --runs): FROM_EMBEDDINGS gives its datasets (STEP 3) and embeddings (STEP 5), and STEP 4 and 5 compute
  * only the scib baselines (with --scib), from the counts objects; STEP 6 and 7 are the same.
  *
- * Running example: examples/samplesheet.csv with examples/runs.yml, run with --scib, where pbmc has two donors (D1,
- * D2): 7 rows -> 11 members -> 6 assays -> 9 datasets -> 36 runs (32 gex, 4 atac) and 2 scib baselines -> 36
- * embeddings -> 36 kNN graphs -> 36 UMAPs and 9 figure sets, 7 scored runs and 2 score tables, 9 slim objects of
- * embeddings with their listings.
+ * Running example: examples/samplesheet.csv with examples/runs.yml, run with --multiome_mode all and --scib, where
+ * pbmc has two donors (D1, D2) and S3 has no ATAC (so it is left out of atlas's shared cells): 7 rows -> 11 members ->
+ * 6 assays -> 9 datasets on their own cells and 6 on shared cells (S1, S2, atlas) -> 55 runs (47 gex, 8 atac) and 4
+ * scib baselines -> 55 embeddings -> 55 kNN graphs -> 55 UMAPs, 12 folders (units) with their figure sets and
+ * listings, 14 scored runs and 3 score tables, 9 slim objects of embeddings and 6 objects of shared cells.
  *
- *   dataset                    batches  runs                                         scored, against the baseline
- *   S1.gex, S2.gex, S3.gex     1        pca, pca_grid-01 ... pca_grid-04 (5 each)    no: a single batch
- *   atlas.gex                  3        the same 5                                   yes: pca_baseline
- *   pbmc.D1.gex, pbmc.D2.gex   1        the same 5 and pca_scaled (6 each)           no
- *   S1.atac, S2.atac           1        lsi                                          no
- *   atlas.atac                 2        lsi, spectral                                yes: lsi_baseline
+ *   dataset                          folder           batches  runs                                       scored
+ *   S1.gex, S2.gex                   samples/S1/gex   1        pca, pca_grid-01 ... pca_grid-04 (5 each)  no: a single
+ *                                                                                                         batch
+ *   S3.gex                           samples/S3       1        the same 5                                 no
+ *   atlas.gex                        atlas/gex        3        the same 5                                 pca_baseline
+ *   pbmc.D1.gex, pbmc.D2.gex         pbmc/D1          1        the same 5 and pca_scaled (6 each)         no
+ *   S1.atac, S2.atac                 samples/S1/atac  1        lsi                                        no
+ *   atlas.atac                       atlas/atac       2        lsi, spectral                              lsi_baseline
+ *   S1.shared.gex, S1.shared.atac    samples/S1       1        the 5 gex runs and lsi (6 in the folder)   no
+ *   atlas.shared.gex, .shared.atac   atlas            2        the 5 gex runs, lsi and spectral (7)       each
+ *                                                                                                         modality's
+ *
+ * (S2's folders are samples/S2, as S1's; pbmc.D2.gex's is pbmc/D2.)
  */
 
 include { paramsHelp; paramsSummaryLog; validateParameters } from 'plugin/nf-schema'
 include { INGEST } from './subworkflows/local/ingest'
 include { DATASETS } from './subworkflows/local/datasets'
+include { SHARED } from './subworkflows/local/shared'
 include { EMBED_GEX } from './subworkflows/local/embed_gex'
 include { EMBED_ATAC } from './subworkflows/local/embed_atac'
 include { NEIGHBORS } from './subworkflows/local/neighbors'
@@ -64,6 +74,7 @@ params {
     atac_counts_key: String = 'X'
     batch_key: String = 'sample'
     label_key: String = 'celltype'
+    multiome_mode: String = 'shared'
 
     // Runs (with --input)
     runs: Path?
@@ -218,15 +229,24 @@ workflow {
         .toList()
         .flatMap { list -> params.input != null ? [list] : [] }
         .map { list ->
-            def problems = checkRows(list, specs)
+            def problems = checkRows(list, specs, params.multiome_mode)
             if (problems) {
                 error(problems.join('\n'))
+            }
+            if (params.multiome_mode == 'all') {
+                unpairedSamples(list).entrySet().each { e ->
+                    def many = e.value.size() > 1
+                    log.warn("Dataset ${e.key}: ${e.value.join(', ')} ${many ? 'have' : 'has'} only one modality, " +
+                             "so the shared-cell runs leave ${many ? 'them' : 'it'} out; " +
+                             "${many ? 'they stay' : 'it stays'} in the runs on each modality's own cells " +
+                             "(${e.key}/gex, ${e.key}/atac)")
+                }
             }
             list
         }
     // members: Member, 11, e.g. atlas.gex's S1.gex: one per row and modality it names, with the row's place in the
-    // samplesheet
-    members = rows.flatMap { rs -> membersOf(rs) }
+    // samplesheet and its dataset's folders (dir 'atlas/gex', shared 'atlas')
+    members = rows.flatMap { rs -> membersOf(rs, params.multiome_mode) }
 
     // STEP 2: INGEST. assays: Assay, 6, e.g. S1.gex
     assays = INGEST(members, name_args, attach_args)
@@ -249,82 +269,109 @@ workflow {
     // e.g. atlas.gex.scvi
     given = FROM_EMBEDDINGS(imported, inspect_args)
 
-    // STEP 3: DATASETS. datasets: Dataset, 9, e.g. atlas.gex (from the embeddings sheet, given.datasets)
-    datasets = DATASETS(members, assays, params.batch_key, concat_args, inspect_args).mix(given.datasets)
+    // STEP 3: DATASETS. built: Dataset, 9, e.g. atlas.gex, each on its own cells
+    built = DATASETS(members, assays, params.batch_key, concat_args, inspect_args)
+    // shared: Dataset, 6, e.g. atlas.shared.gex: the cells both modalities of S1, S2 and atlas share
+    shared = SHARED(built.filter { d -> d.shared != null }, inspect_args)
+    // datasets: Dataset, 15, e.g. atlas.gex and atlas.shared.gex: the datasets the runs are computed on, those on
+    // their own cells that have a folder (dir), and the shared ones (from the embeddings sheet, given.datasets)
+    datasets = built.filter { d -> d.dir != null }.mix(shared).mix(given.datasets)
 
     // STEP 4: runs
-    // runs: Run, 38, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
-    // patterns match its name (an empty list matches every name), with what later steps need from the dataset and
-    // its run count: atlas.gex has 5 runs, pbmc.D1.gex 6 (pca_scaled's 'pbmc.*' matches it), atlas.atac 2. A
-    // dataset scib scores (two or more batches) also gets its modality's baseline, scib's reference, which n_runs
-    // leaves out: atlas.gex's pca_baseline and atlas.atac's lsi_baseline.
+    // runs: Run, 59, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
+    // patterns match its name (an empty list matches every name; a shared dataset's name is its dataset's, atlas),
+    // with what later steps need from the dataset and its unit's run count: atlas.gex has 5 runs, pbmc.D1.gex 6
+    // (pca_scaled's 'pbmc.*' matches it), atlas.atac 2, and the unit atlas.shared 7, the 5 of atlas.shared.gex and the
+    // 2 of atlas.shared.atac. A dataset scib scores (two or more batches) also gets its modality's baseline, scib's
+    // reference, which n_runs leaves out: atlas.gex's and atlas.shared.gex's pca_baseline, atlas.atac's and
+    // atlas.shared.atac's lsi_baseline.
     runs = datasets.flatMap { d ->
-        def mine = specs.findAll { s ->
-            s.modality == d.modality && s.run != baselines[d.modality] && matchesAny(d.name, s.datasets)
+        def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac']
+        def applies = specs.findAll { s ->
+            s.modality in unit && s.run != baselines[s.modality] && matchesAny(d.name, s.datasets)
         }.toList()
+        def mine = applies.findAll { s -> s.modality == d.modality }.toList()
         def reference = specs.findAll { s -> s.run == baselines[d.modality] && d.n_batches > 1 }.toList()
         (mine + reference).collect { s ->
-            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, modality: d.modality, dir: d.dir, route: s.route,
-                   steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
-                   n_batches: d.n_batches, n_runs: mine.size())
+            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, unit: d.unit, modality: d.modality, dir: d.dir,
+                   route: s.route, steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
+                   n_batches: d.n_batches, n_runs: applies.size())
         }.toList()
     }
 
-    // STEP 5: the embeddings. computed: Embedding, 38 (33 gex, 5 atac), e.g. atlas.gex.pca_grid-01. A baseline
+    // STEP 5: the embeddings. computed: Embedding, 59 (49 gex, 10 atac), e.g. atlas.gex.pca_grid-01. A baseline
     // shares its task with a run of the same parameters (atlas.gex's pca_baseline is pca's PCA), so it costs nothing
     // more then.
     computed = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
         .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
-    // embeddings: Embedding, 36, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
+    // embeddings: Embedding, 55, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
     // the embeddings sheet, given.embeddings)
     embeddings = computed.filter { e -> e.run != baselines[e.modality] }.mix(given.embeddings)
-    // references: Embedding, 2, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
+    // references: Embedding, 4, e.g. atlas.gex.pca_baseline: the baselines, for EVALUATE only (none without --scib)
     references = computed.filter { e -> e.run == baselines[e.modality] }
 
-    // STEP 6: the kNN graph of every embedding. graphs: Neighbors, 36, e.g. atlas.gex.pca_grid-01
+    // STEP 6: the kNN graph of every embedding. graphs: Neighbors, 55, e.g. atlas.gex.pca_grid-01
     graphs = NEIGHBORS(embeddings, neighbors_params)
 
     // STEP 7: figures and scores, each turned on by its flag (`filter { _g -> params.umap }` passes every graph or
-    // none, so no task of that subworkflow starts when the flag is off), and each dataset's slim object of
-    // embeddings, with a copy of its counts object with --assemble.
-    // vis.umaps: Umap, 36, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 9, e.g. atlas.gex
+    // none, so no task of that subworkflow starts when the flag is off), and each folder's listings and slim object
+    // of embeddings (a shared folder's objects of its two datasets instead), with a copy of the counts object of the
+    // other folders with --assemble. Each gathers the runs of a unit: a dataset, or a shared folder's two.
+    // vis.umaps: Umap, 55, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 12, e.g. atlas.shared
     vis = VISUALISE(
         graphs.filter { _g -> params.umap }, umap_params, params.plot_color_by, params.batch_key, params.label_key,
         plot_args
     )
-    // ev.scores: Scores, 7, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 2, e.g. atlas.gex
+    // ev.scores: Scores, 14, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 3, e.g. atlas.shared
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
-    // asm.master: Master, 9, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 36,
+    // asm.master: Master, 12, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 55,
     // e.g. atlas.gex.pca_grid-01 (its numpy and npz files); asm.assembled: Assembled, 9 with --assemble, else none,
-    // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.processed: ProcessedRow, 15, e.g. atlas.gex.hvg-01 (the matrix
-    // pca-01 and pca-04 read); asm.processed_listings: ProcessedListing, 9, e.g. atlas.gex
+    // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.shared: Assembled, 6, e.g. atlas.shared.gex
+    // (atlas.shared.gex.h5ad); asm.processed: ProcessedRow, 24, e.g. atlas.gex.hvg-01 (the matrix pca-01 and pca-04
+    // read); asm.processed_listings: ProcessedListing, 12, e.g. atlas.gex
     asm = ASSEMBLE(embeddings, graphs, vis.umaps, params.umap, params.assemble)
-    // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 36, e.g.
+    // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 55, e.g.
     // atlas.gex.pca_grid-01: each run with its numpy and npz files (asm.arrays, joined back by id)
     with_arrays = embeddings.join(asm.arrays, by: 'id')
 
     publish:
-    // datasets: DatasetRow, 9, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv: each counts
-    // object is copied into its folder, unless it comes from the embeddings sheet
-    datasets = datasets.map { d ->
-        record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
-               n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary,
-               copy: params.embeddings != null ? null : d.adata)
-    }
-    // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
+    // datasets: DatasetRow, 15, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv: each counts
+    // object is copied into its folder, unless it comes from the embeddings sheet; a shared dataset's is its counts
+    // with its runs' obsm entries (asm.shared, joined by id), e.g. atlas.shared.gex (samples 'S1;S2')
+    datasets = datasets.filter { d -> d.unit == d.id }
+        .map { d ->
+            record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
+                   n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary,
+                   copy: params.embeddings != null ? null : d.adata)
+        }
+        .mix(
+            datasets.filter { d -> d.unit != d.id }
+                .join(asm.shared.map { a -> record(id: a.id, object: a.assembled) }, by: 'id')
+                .map { d ->
+                    record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
+                           n_obs: d.n_obs, n_batches: d.n_batches, adata: d.object, summary: d.summary,
+                           copy: d.object)
+                }
+        )
+    // embeddings: EmbeddingRow, 55, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
-    // ('<outdir>/atlas/gex/atlas.gex.embeddings.h5ad'), its numpy and npz files (published with this row, so the index
-    // names their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points),
-    // and the run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them)
+    // ('<outdir>/atlas/gex/atlas.gex.embeddings.h5ad'; in a shared folder, its dataset's object with counts,
+    // '<outdir>/atlas/atlas.shared.gex.h5ad'), its numpy and npz files (published with this row, so the index names
+    // their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points), and the
+    // run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them)
     embeddings = with_arrays.map { e ->
+        def object = "${workflow.outputDir}/${e.dir}/${e.dataset}.h5ad"
+        def own = e.unit == e.dataset
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
                key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
-               embeddings: "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad",
+               embeddings: own ? "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad" : object,
                embedding_npy: e.embedding_npy, connectivities_npz: e.connectivities_npz,
                distances_npz: e.distances_npz, umap_npy: e.umap_npy,
-               adata: params.embeddings != null
-                   ? "${e.adata}"
-                   : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}",
+               adata: !own
+                   ? object
+                   : (params.embeddings != null
+                       ? "${e.adata}"
+                       : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}"),
                params: paramsText(e.params))
     }
     // runs: Map, 10, e.g. pca_grid-01, the rows of runs.csv: one per run name, with every resolved parameter
@@ -332,16 +379,16 @@ workflow {
     // (importedRunRows, below)
     runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
         .mix(sheet.flatMap { list -> importedRunRows(importedOf(list)) })
-    // The subworkflows' channels as they are: plots (9), scores (7), scib (the score tables, 2), master (9) and
+    // The subworkflows' channels as they are: plots (12), scores (14), scib (the score tables, 3), master (12) and
     // assembled (9 with --assemble)
     plots = vis.plots
     scores = ev.scores
     scib = ev.tables
     master = asm.master
     assembled = asm.assembled
-    // processed: ProcessedRow, 15, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
+    // processed: ProcessedRow, 24, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
     // read, once per task that wrote it (none for a run that reads the counts object, or from the embeddings sheet);
-    // processed_listings: ProcessedListing, 9, e.g. atlas.gex, each dataset's listing of them
+    // processed_listings: ProcessedListing, 12, e.g. atlas.gex, each folder's listing of them
     processed = asm.processed
     processed_listings = asm.processed_listings
     // versions: software_versions.yml, nf-core's collated versions file: every module sends record(process, tool,
@@ -361,12 +408,14 @@ workflow {
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/reference/outputs.md).
 // The outputs of a step that is off (--umap, --scib, --assemble) are off too, so no empty index file is written.
 // A dataset's files go in its folder (`dir`), e.g. atlas/gex for atlas.gex, samples/S1/gex for S1.gex, samples/S3 for
-// S3.gex (S3 has no ATAC) and pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run
-// pca_grid-01.
+// S3.gex (S3 has no ATAC), pbmc/D1 for the split part pbmc.D1.gex, and atlas for the shared datasets atlas.shared.gex
+// and atlas.shared.atac, whose runs share the folder's files (listings, figures, scores). Example paths are for
+// atlas.gex and its run pca_grid-01.
 output {
     // index/datasets.csv, and each dataset's counts object and summary in its folder: atlas/gex/atlas.gex.h5ad,
-    // atlas/gex/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr). From the
-    // embeddings sheet, the counts objects are not copied (copy is null: a null path is not published).
+    // atlas/gex/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr); a shared
+    // dataset's object holds its runs' obsm entries too, atlas/atlas.shared.gex.h5ad. From the embeddings sheet, the
+    // counts objects are not copied (copy is null: a null path is not published).
     datasets: Channel<DatasetRow> {
         path { d ->
             d.copy >> "${d.dir}/${d.id}.${d.adata.extension}"
@@ -419,8 +468,9 @@ output {
             header true
         }
     }
-    // each dataset's slim object, atlas/gex/atlas.gex.embeddings.h5ad; the listings of its embeddings, kNN graphs and
-    // UMAPs, atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json and
+    // each folder's slim object, atlas/gex/atlas.gex.embeddings.h5ad (none in a shared folder, whose two objects hold
+    // the obsm entries: a null path is not published); the listings of its embeddings, kNN graphs and UMAPs,
+    // atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json and
     // atlas/gex/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
     // file), atlas/gex/embeddings/obs_names.txt
     master: Channel<Master> {
@@ -466,23 +516,26 @@ output {
 // SAMPLESHEET
 
 // The members of the samplesheet's rows: one per row and modality it names, in the dataset <name>.<modality>, where
-// the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet; `dir`
-// the dataset's folder under --outdir, which needs every row to know: the dataset's name, under samples/ for the rows
-// without a dataset when other rows name one, then a modality level when the dataset's rows give both modalities.
-// (The rows come as a list: a row read from a samplesheet without some columns is not a complete Row, so it cannot be
-// passed as one.)
+// the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet. The
+// dataset's folder under --outdir needs every row to know: its name, under samples/ for the rows without a dataset
+// when other rows name one. A dataset with one modality runs on its own cells there (`dir`). One with both has its
+// shared-cell runs there (`shared`, sharedNames) and its own-cell runs in <folder>/<modality> (`dir`, unless
+// --multiome_mode is shared: then it runs only on the shared cells, and dir is null). (The rows come as a list: a row
+// read from a samplesheet without some columns is not a complete Row, so it cannot be passed as one.)
 //
-//   [..., Row(id: 'S1', dataset: 'atlas', gex: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
+//   [..., Row(id: 'S1', dataset: 'atlas', gex: gex.h5ad, atac: atac.h5ad, ...), ...], 'all'     the 4th row
 //     -> [..., Member(dataset: 'atlas.gex', name: 'atlas', assay: 'S1.gex', sample: 'S1', modality: 'gex',
-//                     source: gex.h5ad, position: 3, dir: 'atlas/gex', ...),
+//                     source: gex.h5ad, position: 3, dir: 'atlas/gex', shared: 'atlas', ...),
 //              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad,
-//                     dir: 'atlas/atac', ...), ...]
-//   the 1st row, Row(id: 'S1', dataset: null, gex: ..., atac: ...)  -> Member(dataset: 'S1.gex', ...,
-//                                                                       dir: 'samples/S1/gex'), ...
-//   the 3rd row, Row(id: 'S3', dataset: null, gex: ..., atac: null) -> Member(dataset: 'S3.gex', ..., dir: 'samples/S3')
-//   a samplesheet of gex rows without datasets                     -> Member(dataset: 'S1.gex', ..., dir: 'S1')
-def membersOf(rows: List<Row>) -> List<Member> {
+//                     dir: 'atlas/atac', shared: 'atlas', ...), ...]
+//   the same, 'shared'            -> dir null, shared 'atlas'   (with a samplesheet that pairs every sample of atlas)
+//   the same, 'independent'       -> dir 'atlas/gex', shared null
+//   the 3rd row, Row(id: 'S3', dataset: null, gex: ..., atac: null)  -> Member(dataset: 'S3.gex', ...,
+//                                                                        dir: 'samples/S3', shared: null)
+//   a samplesheet of gex rows without datasets                      -> Member(dataset: 'S1.gex', ..., dir: 'S1')
+def membersOf(rows: List<Row>, mode: String) -> List<Member> {
     def named = rows.any { r -> r.dataset }
+    def shared = sharedNames(rows, mode)
     return (0..<rows.size()).collectMany { i ->
         def row = rows[i]
         def name = row.dataset ?: row.id
@@ -490,10 +543,50 @@ def membersOf(rows: List<Row>) -> List<Member> {
         def both = mine.any { r -> r.gex } && mine.any { r -> r.atac }
         def folder = row.dataset ?: (named ? "samples/${row.id}" : row.id)
         [gex: row.gex, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
+            def dir = !both ? "${folder}" : (mode != 'shared' ? "${folder}/${e.key}" : null)
             record(dataset: "${name}.${e.key}", name: name, assay: "${row.id}.${e.key}", sample: row.id,
                    modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i,
-                   dir: both ? "${folder}/${e.key}" : "${folder}")
+                   dir: dir, shared: name in shared ? "${folder}" : null)
         }.toList()
+    }.toList()
+}
+
+// The samples of each dataset with both modalities that do not give both in it, by dataset name. A sample is paired
+// in a dataset when the dataset's rows give its gex and its atac.
+//
+//   rows of mixed: S1 (gex, atac), S3 (gex); rows of both: S1, S2 (gex, atac)   -> [mixed: ['S3']]
+//   rows of sko: four samples with gex, sko4 with atac                         -> [sko: [<the four>, 'sko4']]
+//   rows of one modality, or that pair every sample                            -> [:]
+def unpairedSamples(rows: List<Row>) -> Map<String, List<String>> {
+    def names = rows.collect { r -> r.dataset ?: r.id }.toUnique().toList()
+    def empty: Map<String, List<String>> = [:]
+    return names.inject(empty) { acc, name ->
+        def mine = rows.findAll { r -> (r.dataset ?: r.id) == name }.toList()
+        def both = mine.any { r -> r.gex } && mine.any { r -> r.atac }
+        def unpaired = !both ? [] : mine.collect { r -> r.id }.toUnique().findAll { id ->
+            def own = mine.findAll { r -> r.id == id }.toList()
+            !(own.any { r -> r.gex } && own.any { r -> r.atac })
+        }.toList()
+        unpaired ? acc + [(name): unpaired] : acc
+    }
+}
+
+// The datasets, by name, that get a shared folder: those whose rows give both modalities and pair at least one
+// sample, unless --multiome_mode is independent
+//
+//   rows of atlas: S1, S2 (gex, atac), S3 (gex); rows of pbmc (gex); 'all'   -> ['atlas']
+//   rows of sko, which pair no sample; 'all'                                -> []
+//   any rows, 'independent'                                                 -> []
+def sharedNames(rows: List<Row>, mode: String) -> List<String> {
+    if (mode == 'independent') {
+        return []
+    }
+    def unpaired = unpairedSamples(rows)
+    return rows.collect { r -> r.dataset ?: r.id }.toUnique().findAll { name ->
+        def mine = rows.findAll { r -> (r.dataset ?: r.id) == name }.toList()
+        def missing = unpaired[name] ?: []
+        def samples = mine.collect { r -> r.id }.toUnique()
+        mine.any { r -> r.gex } && mine.any { r -> r.atac } && samples.size() > missing.size()
     }.toList()
 }
 
@@ -504,7 +597,10 @@ def membersOf(rows: List<Row>) -> List<Member> {
 //   - split_by applies to a dataset of one row
 //   - the runs sheet and the samplesheet name the same modalities
 //   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality
-//   - no dataset or sample is called samples or index, the names of output folders
+//   - no dataset or sample is called samples, index or shared, the names of output folders and of shared units
+//   - --multiome_mode shared: every sample of a dataset with both modalities gives both in it (unpairedSamples; all
+//     leaves such samples out of the shared cells, with a warning in main.nf)
+//   - a dataset with a shared folder (sharedNames) has runs of both modalities
 //
 //   rows S1 (gex a.h5ad), S1 (gex b.h5ad)           -> ['Sample S1 is listed with different gex files: a.h5ad, b.h5ad']
 //   runs of gex:pca and atac:lsi, rows of gex only   -> ['The runs sheet has atac routes, but no samplesheet row has an
@@ -513,10 +609,15 @@ def membersOf(rows: List<Row>) -> List<Member> {
 //                                                        datasets"]
 //   datasets: [pbmc], pbmc split by donor            -> ["Run pca: ... matches 'pbmc' in its datasets (pbmc is split by
 //                                                        donor: its datasets are pbmc.<value>, e.g. 'pbmc.*')"]
-//   a row with dataset 'index'                       -> ['Dataset index: samples and index are the names of output
-//                                                        folders, so no dataset or sample can have them']
+//   a row with dataset 'index'                       -> ['Dataset index: samples, index and shared are reserved
+//                                                        names ...']
+//   mixed: S1 (gex, atac), S3 (gex), 'shared'        -> ['Dataset mixed: --multiome_mode shared embeds its gex and atac
+//                                                        on the cells they share, but S3 has only one modality ...']
+//   spectral's datasets: [atlas] the only atac run,
+//     a multiome sample S1, 'all'                    -> ['Dataset S1: its shared-cell runs need runs of both
+//                                                        modalities, but no atac run applies to it ...']
 //   rows and runs that agree                         -> []
-def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
+def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<String> {
     def files = rows.groupBy { r -> r.id }.entrySet().collectMany { e ->
         def given = [
             gex: e.value.collect { r -> r.gex }.findAll { f -> f }.collect { f -> "${f}" }.toUnique().toList(),
@@ -547,10 +648,30 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>) -> List<String> {
                 "Run ${s.run}: no ${s.modality} dataset matches '${p}' in its datasets${hint}"
             }.toList()
     }.toList()
-    def reserved = rows.collect { r -> r.dataset ?: r.id }.findAll { n -> n in ['samples', 'index'] }.toUnique()
-        .collect { n -> "Dataset ${n}: samples and index are the names of output folders, so no dataset or sample can " +
-            'have them' }.toList()
-    return files + splits + unrouted + unused + unmatched + reserved
+    def reserved = rows.collect { r -> r.dataset ?: r.id }.findAll { n -> n in ['samples', 'index', 'shared'] }
+        .toUnique()
+        .collect { n -> "Dataset ${n}: samples, index and shared are reserved names (of output folders and shared " +
+            'units), so no dataset or sample can have them' }.toList()
+    def unpaired = mode != 'shared' ? [] : unpairedSamples(rows).entrySet().collect { e ->
+        def many = e.value.size() > 1
+        "Dataset ${e.key}: --multiome_mode shared embeds its gex and atac on the cells they share, but " +
+            "${e.value.join(', ')} ${many ? 'have' : 'has'} only one modality in it. " +
+            "Give ${many ? 'them' : 'it'} both, or use --multiome_mode all (the shared-cell runs leave " +
+            "${many ? 'them' : 'it'} out, and each modality also runs on its own cells) or independent"
+    }.toList()
+    def lacking = sharedNames(rows, mode).collectMany { name ->
+        def split = rows.any { r -> (r.dataset ?: r.id) == name && r.split_by }
+        ['gex', 'atac'].findAll { m ->
+            !specs.any { s ->
+                s.modality == m && !(s.run in baselineRuns().values()) &&
+                    (!s.datasets || s.datasets.any { p -> couldMatch("${p}", name, split) })
+            }
+        }.collect { m ->
+            "Dataset ${name}: its shared-cell runs need runs of both modalities, but no ${m} run applies to it (the " +
+                "runs sheet's datasets): use --multiome_mode independent to run its other modality alone"
+        }.toList()
+    }.toList()
+    return files + splits + unrouted + unused + unmatched + reserved + unpaired + lacking
 }
 
 // Whether a `datasets:` pattern can match a dataset of this name. A split dataset's parts are named <name>.<value>,
@@ -574,32 +695,41 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
 // EMBEDDINGS SHEET
 
 // The embeddings of the embeddings sheet's rows (--embeddings), resolved: each with its id <dataset>.<run>, its
-// dataset's name (the dataset less its .<modality>), its route (external when the row gives none), its dataset's
-// folder, its parameters (paramsOf), the number of rows of its dataset, and absolute paths (a sheet's relative paths
-// are relative to the launch folder, and the index files name the counts objects). The folder is the row's dir, or
-// else the dataset's name with each '.' a level (a split part's sko_split.D1 goes to sko_split/D1), then /gex or
-// /atac when the sheet has both modalities for that name. (The rows come as a list: a row read from a sheet without
-// the optional columns is not a complete EmbeddingInput, so it cannot be passed as one.)
+// dataset's name (the dataset less its .<modality>, and less .shared for a dataset of shared cells), its unit
+// (<name>.shared for those, else the dataset), its route (external when the row gives none), its dataset's folder,
+// its parameters (paramsOf), the number of rows of its dataset and of its unit, and absolute paths (a sheet's relative
+// paths are relative to the launch folder, and the index files name the counts objects). The folder is the row's dir,
+// or else the dataset's name with each '.' a level (a split part's sko_split.D1 goes to sko_split/D1), then, for a
+// dataset of its own cells, /gex or /atac when the sheet has both modalities for that name. (The rows come as a list: a
+// row read from a sheet without the optional columns is not a complete EmbeddingInput, so it cannot be passed as one.)
 //
 //   [EmbeddingInput(dataset: 'atlas.gex', modality: 'gex', run: 'scvi', key: 'X_scvi', embeddings: scvi.h5ad,
 //                   adata: atlas.h5ad, route: null, dir: null, params: null), ...]   two rows of atlas.gex, gex only
-//     -> [Imported(id: 'atlas.gex.scvi', dataset: 'atlas.gex', name: 'atlas', modality: 'gex', run: 'scvi',
-//                  route: 'external', dir: 'atlas', key: 'X_scvi', embeddings: scvi.h5ad, adata: atlas.h5ad,
-//                  params: [:], n_runs: 2), ...]
+//     -> [Imported(id: 'atlas.gex.scvi', dataset: 'atlas.gex', name: 'atlas', unit: 'atlas.gex', modality: 'gex',
+//                  run: 'scvi', route: 'external', dir: 'atlas', key: 'X_scvi', embeddings: scvi.h5ad,
+//                  adata: atlas.h5ad, params: [:], n_rows: 2, n_runs: 2), ...]
 //   rows of atlas.gex and atlas.atac, without dirs                         -> dirs 'atlas/gex' and 'atlas/atac'
+//   2 rows of atlas.shared.gex, 1 of atlas.shared.atac, without dirs       -> name 'atlas', unit 'atlas.shared', dir
+//                                                                             'atlas', n_rows 2 or 1, n_runs 3
 //   a row of index/embeddings.csv (route 'gex:pca', dir 'samples/S1/gex')  -> route 'gex:pca', dir 'samples/S1/gex'
 def importedOf(rows: List<EmbeddingInput>) -> List<Imported> {
-    def names = rows.collect { r -> r.dataset.substring(0, r.dataset.length() - r.modality.length() - 1) }.toList()
+    def bases = rows.collect { r -> r.dataset.substring(0, r.dataset.length() - r.modality.length() - 1) }.toList()
+    def units = (0..<rows.size()).collect { i -> bases[i].endsWith('.shared') ? bases[i] : rows[i].dataset }.toList()
+    def names = bases.collect { b -> b.endsWith('.shared') ? b.substring(0, b.length() - '.shared'.length()) : b }
+        .toList()
     return (0..<rows.size()).collect { i ->
         def r = rows[i]
         def name = names[i]
         def both = (0..<rows.size()).findAll { j -> names[j] == name }.collect { j -> rows[j].modality }
             .toUnique().size() > 1
         def folder = name.replace('.', '/')
-        record(id: "${r.dataset}.${r.run}", dataset: r.dataset, name: name, modality: r.modality, run: r.run,
-               route: r.route ?: 'external', dir: r.dir ?: (both ? "${folder}/${r.modality}" : folder), key: r.key,
+        def own = units[i] == r.dataset
+        record(id: "${r.dataset}.${r.run}", dataset: r.dataset, name: name, unit: units[i], modality: r.modality,
+               run: r.run, route: r.route ?: 'external',
+               dir: r.dir ?: (own && both ? "${folder}/${r.modality}" : folder), key: r.key,
                embeddings: file(r.embeddings.toUriString()), adata: file(r.adata.toUriString()),
-               params: paramsOf(r.params), n_runs: rows.findAll { o -> o.dataset == r.dataset }.size())
+               params: paramsOf(r.params), n_rows: rows.findAll { o -> o.dataset == r.dataset }.size(),
+               n_runs: units.findAll { u -> u == units[i] }.size())
     }.toList()
 }
 
@@ -625,7 +755,8 @@ def paramsOf(text: String?) -> Map<String, String> {
 
 // The problems of the embeddings sheet that need several rows to see, as messages (the schema checks each value)
 //   - a dataset is <name>.<modality>, with its rows' modality
-//   - each dataset has one counts object and one folder, and no other dataset has that folder
+//   - each dataset has one counts object and one folder, and no other dataset has that folder, but for the other
+//     modality of its shared unit (<name>.shared.gex and <name>.shared.atac)
 //   - a dataset's embeddings have different run names, none of them scib's baselines
 //   - no dataset's folder is index, where the index files go
 //
@@ -655,7 +786,10 @@ def checkEmbeddingRows(rows: List<EmbeddingInput>) -> List<String> {
     // the folders, of the rows whose dataset is <name>.<modality>, as importedOf needs
     def valid = importedOf(rows.findAll { r -> r.dataset.endsWith(".${r.modality}") }.toList())
     def shared = valid.groupBy { i -> i.dir }.entrySet()
-        .findAll { e -> e.value.collect { i -> i.dataset }.toUnique().size() > 1 }
+        .findAll { e ->
+            e.value.collect { i -> i.dataset }.toUnique().size() > 1 &&
+                (e.value.collect { i -> i.unit }.toUnique().size() > 1 || e.value.any { i -> i.unit == i.dataset })
+        }
         .collect { e -> "Datasets ${e.value.collect { i -> i.dataset }.toUnique().join(', ')} have the same folder (dir): ${e.key}" }
         .toList()
     def index = valid.findAll { i -> i.dir == 'index' || i.dir.startsWith('index/') }
