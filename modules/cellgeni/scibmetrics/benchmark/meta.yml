@@ -1,12 +1,13 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scibmetrics/benchmark
-version: 0.1.2
+version: 0.1.0
 kind: Process
 description: >
   scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name;
-  pcr_comparison against a baseline embedding in a pass of its own. Only the cells with a label are scored; when
-  no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, pcr_comparison). jax runs on
-  the GPU when the task has an accelerator and fails rather than fall back to the CPU.
+  pcr_comparison against a baseline embedding in a pass of its own. Only the cells with a label are scored; when no
+  cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, pcr_comparison). One image serves
+  both engines: `engine` gpu gives the task an accelerator and runs jax on the GPU, failing rather than falling back
+  to the CPU.
 keywords:
   - scib
   - integration
@@ -30,9 +31,9 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: engine
+      type: string
+      description: "Optional engine, `cpu` or `gpu` (null: cpu). `gpu` gives the task an accelerator and runs jax on it."
     - name: adata
       type: file
       description: Dataset object; only obs is read.
@@ -64,9 +65,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: scores
       type: file
       description: Long-format scores (run, metric, type, value).

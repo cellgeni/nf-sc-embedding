@@ -6,6 +6,7 @@ nextflow.enable.types = true
  * `<prefix>.obs_names.txt` and the cell counts in `<prefix>.json`. Fails when the stores share no cell. A store that
  * already holds exactly those cells in that order is linked, not copied. No options yet (anndata_intersect_args,
  * ext.args).
+ * `nnz`, the stored values of the larger store's largest matrix (from anndata/inspect), is for memory config.
  */
 process ANNDATA_INTERSECT {
     tag id
@@ -18,7 +19,7 @@ process ANNDATA_INTERSECT {
     ]
 
     input:
-    record(id: String, meta: Record?, first: Path, second: Path, first_name: String, second_name: String,
+    record(id: String, nnz: Long?, first: Path, second: Path, first_name: String, second_name: String,
            anndata_intersect_args: String?, output_prefix: String?)
 
     stage:
@@ -26,7 +27,7 @@ process ANNDATA_INTERSECT {
     stageAs second, 'second/*'
 
     output:
-    record(id: id, meta: meta, first: file("${first_name}.h5ad"), second: file("${second_name}.h5ad"),
+    record(id: id, first: file("${first_name}.h5ad"), second: file("${second_name}.h5ad"),
            obs_names: file("${task.ext.prefix}.obs_names.txt"), summary: file("${task.ext.prefix}.json"))
 
     topic:

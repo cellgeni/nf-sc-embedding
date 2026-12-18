@@ -26,9 +26,6 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
       description: AnnData store.
@@ -43,9 +40,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: summary
       type: file
       description: "The summary, `<prefix>.inspect.json`."

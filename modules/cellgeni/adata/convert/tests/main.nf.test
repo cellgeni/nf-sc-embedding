@@ -11,8 +11,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null,
-                                  source: file("${projectDir}/tests/data/multiome/filtered_feature_bc_matrix.h5", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', source: file("${projectDir}/tests/data/multiome/filtered_feature_bc_matrix.h5", checkIfExists: true),
                                   to: 'h5ad', adata_convert_args: '--feature-type "Gene Expression"', output_prefix: null)
                 """
             }
@@ -31,7 +30,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   to: null, adata_convert_args: "--key S1 --index-unique _ --label sample --keep-obs-names barcode",
                                   output_prefix: null)
                 """
@@ -52,7 +51,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S2.rna', meta: null, source: file("${projectDir}/tests/data/rna_mtx", checkIfExists: true),
+                input[0] = record(id: 'S2.rna', source: file("${projectDir}/tests/data/rna_mtx", checkIfExists: true),
                                   to: null, adata_convert_args: null, output_prefix: 'S2')
                 """
             }
@@ -68,7 +67,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S2.rna', meta: null, source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S2.rna', source: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   to: 'zarr', adata_convert_args: null, output_prefix: null)
                 """
             }

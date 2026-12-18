@@ -70,9 +70,9 @@ workflow DATASETS {
     // STEP 2: ADATA_CONCAT, once per pooled dataset
     // pooled_groups: 2: atlas.gex, atlas.atac
     pooled_groups = groups.filter { g -> g.adatas.size() > 1 }
-    // concatenated: record(id, meta, adata), 2, e.g. atlas.gex (atlas.gex.h5ad, obs 'sample' = S1, S2 or S3)
+    // concatenated: record(id, adata), 2, e.g. atlas.gex (atlas.gex.h5ad, obs 'sample' = S1, S2 or S3)
     concatenated = ADATA_CONCAT(
-        pooled_groups.map { g -> record(id: g.id, meta: null, adatas: g.adatas, keys: g.samples, label: batch_key,
+        pooled_groups.map { g -> record(id: g.id, adatas: g.adatas, keys: g.samples, label: batch_key,
                                         adata_concat_args: concat_args, output_prefix: g.id) }
     )
     // pooled: record(id, name, modality, samples, dir, shared, adata), 2, e.g. atlas.gex: the concatenated object,
@@ -84,10 +84,10 @@ workflow DATASETS {
     // STEP 3: ADATA_SPLIT, once per split dataset
     // split_groups: 1: pbmc.gex (split by donor). main.nf allows a split only on a one-row dataset.
     split_groups = groups.filter { g -> g.split_by }
-    // split: record(id, meta, parts, manifest), 1: pbmc.gex, with parts [pbmc.gex/D1.h5ad, pbmc.gex/D2.h5ad]
+    // split: record(id, parts, manifest), 1: pbmc.gex, with parts [pbmc.gex/D1.h5ad, pbmc.gex/D2.h5ad]
     // (cells without a value: NA.h5ad)
     split = ADATA_SPLIT(
-        split_groups.map { g -> record(id: g.id, meta: null, adata: g.adatas[0], split_by: g.split_by,
+        split_groups.map { g -> record(id: g.id, adata: g.adatas[0], split_by: g.split_by,
                                        adata_split_args: null, output_prefix: g.id) }
     )
     // parts: record(id, name, modality, samples, dir, shared, adata), 2, e.g. pbmc.D1.gex: one dataset per part, named
@@ -115,10 +115,10 @@ workflow DATASETS {
     // STEP 4: ANNDATA_INSPECT, once per dataset
     // candidates: 9: single, pooled and parts, in the order they arrive
     candidates = single.mix(pooled).mix(parts)
-    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 9, e.g. atlas.gex. The counts are the text of a
+    // inspected: record(id, summary, n_obs, n_batches, nnz), 9, e.g. atlas.gex. The counts are the text of a
     // file each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
-        candidates.map { d -> record(id: d.id, meta: null, adata: d.adata, anndata_inspect_args: inspect_args,
+        candidates.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                      output_prefix: d.id) }
     )
 

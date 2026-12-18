@@ -50,7 +50,7 @@ workflow EVALUATE {
     baseline = references.map { e -> record(dataset: e.dataset, baseline: e.embedding, baseline_key: e.key) }
 
     // STEP 1: SCIBMETRICS_BENCHMARK, once per embedding task
-    // scored: record(id, meta, scores, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.scib
+    // scored: record(id, scores, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.scib
     // (atlas.gex.pca-02.scib.scib.csv, with the task id in its run column). Each run's embedding is joined to its
     // dataset's baseline (many runs to one); runs that share a task then give the same record: unique keeps one.
     scored = SCIBMETRICS_BENCHMARK(
@@ -58,7 +58,7 @@ workflow EVALUATE {
             .map { e -> record(id: "${e.task}.scib", adata: e.adata, embedding: e.embedding, key: e.key,
                                baseline: e.baseline, baseline_key: e.baseline_key, name: e.task) }
             .unique()
-            .map { t -> record(id: t.id, meta: record(engine: scib_engine), adata: t.adata, embedding: t.embedding,
+            .map { t -> record(id: t.id, engine: scib_engine, adata: t.adata, embedding: t.embedding,
                                embedding_key: t.key, baseline: t.baseline, baseline_key: t.baseline_key,
                                name: t.name, scibmetrics_benchmark_args: benchmark_args, output_prefix: t.id) }
     )
@@ -86,10 +86,10 @@ workflow EVALUATE {
         }
 
     // STEP 4: SCIBMETRICS_COLLECT, once per unit
-    // tables: record(id, meta, table, figure), 3, e.g. atlas.shared (atlas.shared.scib.csv: a row per run, named by
+    // tables: record(id, table, figure), 3, e.g. atlas.shared (atlas.shared.scib.csv: a row per run, named by
     // `names`; atlas.shared.scib.svg)
     tables = SCIBMETRICS_COLLECT(
-        per_unit.map { p -> record(id: p.id, meta: null, scores: p.scores, summaries: p.summaries, names: p.names,
+        per_unit.map { p -> record(id: p.id, scores: p.scores, summaries: p.summaries, names: p.names,
                                       scibmetrics_collect_args: null, output_prefix: p.id) }
     )
 

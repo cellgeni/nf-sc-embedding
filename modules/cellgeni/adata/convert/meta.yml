@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/adata/convert
-version: 0.3.0
+version: 0.1.0
 kind: Process
 description: >
   Converts a single-cell matrix (10x .h5 including multiome, 10x mtx folder, h5ad, zarr, loom, MuData and more) with
@@ -29,9 +29,6 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: source
       type: file
       description: Matrix to convert, staged under input/.
@@ -49,9 +46,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
       description: "The converted output: `<prefix>.<extension of to>` (.h5ad, .zarr, .h5mu, .h5, .loom), or the folder `<prefix>` for 10x-mtx."

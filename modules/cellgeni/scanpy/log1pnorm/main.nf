@@ -5,6 +5,7 @@ nextflow.enable.types = true
  * log-normalised, the cell names and the genes, and no counts. Cell totals are over every gene; with `selected` (a
  * feature mask, var['selected']) only those genes are written. CPU only. Options in scanpy_log1pnorm_args (per item)
  * or ext.args (users): --counts-key (default X), --target-sum (default: the median total).
+ * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process SCANPY_LOG1PNORM {
     tag id
@@ -17,7 +18,7 @@ process SCANPY_LOG1PNORM {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, selected: Path?, scanpy_log1pnorm_args: String?,
+    record(id: String, nnz: Long?, adata: Path, selected: Path?, scanpy_log1pnorm_args: String?,
            output_prefix: String?)
 
     stage:
@@ -25,7 +26,7 @@ process SCANPY_LOG1PNORM {
     stageAs selected, 'selected/*'
 
     output:
-    record(id: id, meta: meta, normalized: file("${task.ext.prefix}.log1pnorm.h5ad"),
+    record(id: id, normalized: file("${task.ext.prefix}.log1pnorm.h5ad"),
            summary: file("${task.ext.prefix}.log1pnorm.json"))
 
     topic:

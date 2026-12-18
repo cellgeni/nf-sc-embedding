@@ -7,6 +7,7 @@ nextflow.enable.types = true
  * select on the counts of `adata`. CPU only. Options in scanpy_hvg_args (per item) or ext.args (users): --counts-key
  * (default X), --flavor (seurat, cell_ranger, seurat_v3, seurat_v3_paper), --n-top-genes (default 5000),
  * --batch-key.
+ * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process SCANPY_HVG {
     tag id
@@ -19,14 +20,14 @@ process SCANPY_HVG {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, normalized: Path?, scanpy_hvg_args: String?, output_prefix: String?)
+    record(id: String, nnz: Long?, adata: Path, normalized: Path?, scanpy_hvg_args: String?, output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
     stageAs normalized, 'normalized/*'
 
     output:
-    record(id: id, meta: meta, selected: file("${task.ext.prefix}.hvg.h5ad"), summary: file("${task.ext.prefix}.hvg.json"))
+    record(id: id, selected: file("${task.ext.prefix}.hvg.h5ad"), summary: file("${task.ext.prefix}.hvg.json"))
 
     topic:
     record(process: task.process, tool: 'scanpy',

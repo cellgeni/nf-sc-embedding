@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/anndata/assemble
-version: 0.2.0
+version: 0.1.0
 kind: Process
 description: >
   Writes a dataset object with embeddings from other objects in obsm, matched by cell name: a copy of the dataset
@@ -30,9 +30,6 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
       description: "Dataset object (.h5ad, or a .zarr store)."
@@ -73,9 +70,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: assembled
       type: file
       description: "The assembled object, `<prefix>.h5ad`."

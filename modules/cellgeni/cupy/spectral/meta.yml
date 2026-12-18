@@ -1,0 +1,74 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/cupy/spectral
+version: 0.1.0
+kind: Process
+description: >
+  Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix (normally
+  atac/tfidf's output) into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']), on a GPU: a
+  CuPy port of snapATAC2's matrix-free algorithm with feature weights of one, for matrices of fewer than 2^31 stored
+  values. cellgeni/snapatac2/spectral is the CPU module, with the same options and outputs. Cells similar to no other
+  cell are embedded at the origin.
+keywords:
+  - atac
+  - spectral
+  - embedding
+  - cupy
+  - gpu
+  - rapids
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - cupy:
+      description: NumPy and SciPy compatible array library for the GPU.
+      homepage: https://cupy.dev/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
+    - name: adata
+      type: file
+      description: ATAC object holding the matrix to embed (normally atac/tfidf's output), without negative values.
+      pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name.
+      pattern: "*.h5ad"
+    - name: cupy_spectral_args
+      type: string
+      description: Optional per-item options (--matrix-key, --n-comps, --no-weighted-by-sd, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: The slim embedding.
+      pattern: "*.spectral.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.spectral.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `cupy`.
+    - name: version
+      type: string
+      description: versions topic, the cupy version.

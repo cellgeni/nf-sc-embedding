@@ -5,9 +5,9 @@ Reads obsm[--key] of a slim embedding (the first obsm entry without --key) and w
 object with the cell names, obsp['connectivities'] and obsp['distances'] (float32 CSR) and uns['neighbors'], as
 scanpy's neighbors writes them, and <prefix>.neighbors.json, a summary. Only the embedding is read.
 
-The search is exact on both engines, so they give the same graph: scikit-learn's on CPU (scanpy's own choice above
-4,096 cells is pynndescent, which is approximate and depends on its seed) and rapids-singlecell's brute force with
---gpu. Connectivities use UMAP's kernel.
+The search is scikit-learn's, which is exact (scanpy's own choice above 4,096 cells is pynndescent, which is
+approximate and depends on its seed), so the graph is the one cellgeni/rapidssinglecell/neighbors (the GPU
+counterpart, a brute-force search) gives, up to float32 ties at the k-th neighbour. Connectivities use UMAP's kernel.
 """
 
 import argparse
@@ -21,24 +21,9 @@ import time
 log = logging.getLogger("neighbors")
 
 
-def gpu_init():
-    import cupy
-    import rmm
-    from rmm.allocators.cupy import rmm_cupy_allocator
-
-    if cupy.cuda.runtime.getDeviceCount() < 1:
-        raise SystemExit("--gpu was given but no GPU is visible")
-    rmm.reinitialize(managed_memory=True, pool_allocator=False)
-    cupy.cuda.set_allocator(rmm_cupy_allocator)
-
-
-def to_cpu(x):
-    return x.get() if type(x).__module__.split(".")[0] in ("cupy", "cupyx") else x
-
-
 def without_diagonal(matrix):
-    """float32 CSR without each cell's entry for itself: rapids-singlecell keeps the cell as its own neighbour in the
-    distances, at 0, where scanpy leaves it out. Other zero distances (identical cells) stay."""
+    """float32 CSR without each cell's entry for itself, as the GPU module writes it (scanpy leaves the cell out
+    already). Other zero distances (identical cells) stay."""
     import numpy as np
     import scipy.sparse as sp
 
@@ -64,7 +49,6 @@ def main(argv=None):
     parser.add_argument("--prefix", required=True, help="output name prefix")
     parser.add_argument("--n-neighbors", type=int, default=15, help="neighbours per cell, the cell itself included")
     parser.add_argument("--metric", default="euclidean")
-    parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start = time.time()
@@ -84,22 +68,15 @@ def main(argv=None):
     n_neighbors = min(args.n_neighbors, adata.n_obs - 1)
     if n_neighbors < args.n_neighbors:
         log.warning("%d cells: %d neighbours instead of %d", adata.n_obs, n_neighbors, args.n_neighbors)
-    if args.gpu:
-        gpu_init()
-        import rapids_singlecell as rsc
+    import scanpy as sc
 
-        rsc.pp.neighbors(adata, use_rep="rep", n_neighbors=n_neighbors, metric=args.metric, algorithm="brute")
-        search = "brute (rapids-singlecell)"
-    else:
-        import scanpy as sc
-
-        sc.pp.neighbors(adata, use_rep="rep", n_neighbors=n_neighbors, metric=args.metric, transformer="sklearn")
-        search = "sklearn"
+    sc.pp.neighbors(adata, use_rep="rep", n_neighbors=n_neighbors, metric=args.metric, transformer="sklearn")
+    search = "sklearn"
 
     params = {"n_neighbors": n_neighbors, "method": "umap", "metric": args.metric, "use_rep": key}
     slim = ad.AnnData(
         obs=pd.DataFrame(index=adata.obs_names),
-        obsp={name: without_diagonal(to_cpu(adata.obsp[name])) for name in ("connectivities", "distances")},
+        obsp={name: without_diagonal(adata.obsp[name]) for name in ("connectivities", "distances")},
         uns={"neighbors": {"connectivities_key": "connectivities", "distances_key": "distances", "params": params}},
     )
     slim.write_h5ad(f"{args.prefix}.neighbors.h5ad")
@@ -108,8 +85,8 @@ def main(argv=None):
         "source_key": key,
         "n_obs": int(slim.n_obs),
         "params": {"n_neighbors": n_neighbors, "metric": args.metric, "method": "umap", "search": search},
-        "device": "gpu" if args.gpu else "cpu",
-        "versions": versions("anndata", "scanpy", "scikit-learn", "rapids-singlecell-cu12"),
+        "device": "cpu",
+        "versions": versions("anndata", "scanpy", "scikit-learn"),
         "runtime_s": round(time.time() - start, 1),
     }
     with open(f"{args.prefix}.neighbors.json", "w") as handle:

@@ -1,16 +1,15 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/umap
-version: 0.2.0
+version: 0.1.0
 kind: Process
 description: >
   UMAP of an embedding on its kNN graph (a slim object as SCANPY_NEIGHBORS writes it) into a slim object with
-  obsm['X_umap']; reads the embedding and the graph only. scanpy on CPU, rapids-singlecell when the task has an
-  accelerator.
+  obsm['X_umap']; reads the embedding and the graph only. scanpy, on CPU; cellgeni/rapidssinglecell/umap is the GPU
+  module, with the same options and outputs.
 keywords:
   - scanpy
   - umap
   - neighbors
-  - gpu
   - single-cell
 license: MIT
 authors:
@@ -25,18 +24,10 @@ tools:
       homepage: https://scanpy.readthedocs.io/
       license:
         - BSD-3-Clause
-  - rapids-singlecell:
-      description: GPU-accelerated single-cell analysis with RAPIDS.
-      homepage: https://rapids-singlecell.readthedocs.io/
-      license:
-        - MIT
 input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: embedding
       type: file
       description: Slim embedding object.
@@ -58,9 +49,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: umap
       type: file
       description: The slim UMAP object.
@@ -75,7 +63,7 @@ topics:
       description: versions topic, the process name.
     - name: tool
       type: string
-      description: versions topic, `scanpy` or `rapids-singlecell` (GPU).
+      description: versions topic, `scanpy`.
     - name: version
       type: string
-      description: versions topic, the tool version.
+      description: versions topic, the scanpy version.

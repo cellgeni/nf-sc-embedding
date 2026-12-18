@@ -11,7 +11,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   anndata_inspect_args: '--batch-key batch --label-key celltype', output_prefix: null)
                 """
             }
@@ -33,7 +33,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   anndata_inspect_args: '--batch-key sample', output_prefix: null)
                 """
             }
@@ -49,7 +49,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   anndata_inspect_args: null, output_prefix: null)
                 """
             }

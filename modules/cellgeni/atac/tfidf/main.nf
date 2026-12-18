@@ -5,6 +5,7 @@ nextflow.enable.types = true
  * and no counts. Cell totals are over every feature; with `selected` (a feature mask, var['selected'], e.g. from
  * snapatac2/selectfeatures) only those features are written. CPU only. Options in atac_tfidf_args (per item) or
  * ext.args (users): --counts-key (default X), --scale-factor (default 1e4).
+ * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process ATAC_TFIDF {
     tag id
@@ -17,14 +18,14 @@ process ATAC_TFIDF {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, selected: Path?, atac_tfidf_args: String?, output_prefix: String?)
+    record(id: String, nnz: Long?, adata: Path, selected: Path?, atac_tfidf_args: String?, output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
     stageAs selected, 'selected/*'
 
     output:
-    record(id: id, meta: meta, normalized: file("${task.ext.prefix}.tfidf.h5ad"),
+    record(id: id, normalized: file("${task.ext.prefix}.tfidf.h5ad"),
            summary: file("${task.ext.prefix}.tfidf.json"))
 
     topic:

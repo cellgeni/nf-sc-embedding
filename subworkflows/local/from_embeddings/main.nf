@@ -41,20 +41,20 @@ workflow FROM_EMBEDDINGS {
         }
 
     // STEP 2: ANNDATA_INSPECT, once per dataset
-    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 2, e.g. S2.gex. The counts are the text of a file
+    // inspected: record(id, summary, n_obs, n_batches, nnz), 2, e.g. S2.gex. The counts are the text of a file
     // each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
-        per_dataset.map { d -> record(id: d.id, meta: null, adata: d.adata, anndata_inspect_args: inspect_args,
+        per_dataset.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                       output_prefix: d.id) }
     )
 
     // STEP 3: ANNDATA_ASSEMBLE_IMPORTED, once per dataset
-    // slim: record(id, meta, assembled, listings, tables, arrays), 2, e.g. S2.gex (S2.gex.imported.h5ad: obs and
+    // slim: record(id, assembled, listings, tables, arrays), 2, e.g. S2.gex (S2.gex.imported.h5ad: obs and
     // obsm X_pca and X_scvi; S2.gex.imported.csv lists them). An embedding holding a cell the dataset lacks fails the
     // task; one lacking a cell of the dataset (NaN in the slim object, which UMAP and scib cannot use) stops the run
     // here. (The check is a map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
     slim = ANNDATA_ASSEMBLE_IMPORTED(
-        per_dataset.map { d -> record(id: d.id, meta: null, adata: d.adata, embeddings: d.files, names: d.names,
+        per_dataset.map { d -> record(id: d.id, adata: d.adata, embeddings: d.files, names: d.names,
                                       keys: d.keys, targets: null, fields: null, groups: null, summaries: null,
                                       summary_names: null, anndata_assemble_args: '--slim',
                                       output_prefix: "${d.id}.imported") }

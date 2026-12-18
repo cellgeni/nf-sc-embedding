@@ -1,30 +1,30 @@
 nextflow_process {
 
-    name "Test Process SCANPY_PCA on a GPU"
+    name "Test Process RAPIDSSINGLECELL_PCA"
     script "../main.nf"
-    process "SCANPY_PCA"
+    process "RAPIDSSINGLECELL_PCA"
 
     // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
     tag "gpu"
-    tag "scanpy/pca"
+    tag "rapidssinglecell/pca"
 
     test("30 components of 300 log-normalised seurat genes, on a GPU") {
         setup {
             run("SCANPY_LOG1PNORM") {
-                script "../../log1pnorm/main.nf"
+                script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
                     """
                 }
             }
             run("SCANPY_HVG") {
-                script "../../hvg/main.nf"
+                script "../../../scanpy/hvg/main.nf"
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -35,8 +35,8 @@ nextflow_process {
             process {
                 """
                 input[0] = SCANPY_HVG.out.map { h ->
-                    record(id: h.id, meta: record(engine: 'gpu'), adata: h.selected, selected: null,
-                           scanpy_pca_args: '--n-comps 30 --seed 0', output_prefix: null)
+                    record(id: h.id, adata: h.selected, selected: null,
+                           rapidssinglecell_pca_args: '--n-comps 30 --seed 0', output_prefix: null)
                 }
                 """
             }
@@ -44,7 +44,7 @@ nextflow_process {
         then {
             def out = process.out[0][0]
             def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
-            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/tests/main.nf.test.snap"))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/../../scanpy/pca/tests/main.nf.test.snap"))
             def expected = cpu["30 components of 300 log-normalised seurat genes"].content[0]
             def same = ['key', 'n_obs', 'n_dims', 'n_vars', 'params']
             assertAll(

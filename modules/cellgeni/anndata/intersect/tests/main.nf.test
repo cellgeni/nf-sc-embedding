@@ -11,8 +11,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.shared', meta: null,
-                                  first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.shared', first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   second: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                   first_name: 'S1.shared.gex', second_name: 'S1.shared.atac',
                                   anndata_intersect_args: null, output_prefix: null)
@@ -36,8 +35,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S2.shared', meta: null,
-                                  first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S2.shared', first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
                                   second: file("${projectDir}/tests/data/atac_s2.h5ad", checkIfExists: true),
                                   first_name: 'S2.shared.gex', second_name: 'S2.shared.atac',
                                   anndata_intersect_args: null, output_prefix: null)
@@ -59,8 +57,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S2_S1', meta: null,
-                                  first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S2_S1', first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
                                   second: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   first_name: 'S2', second_name: 'S1', anndata_intersect_args: null,
                                   output_prefix: null)
@@ -83,8 +80,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.shared', meta: null,
-                                  first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.shared', first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   second: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                   first_name: 'S1.shared.gex', second_name: 'S1.shared.atac',
                                   anndata_intersect_args: null, output_prefix: null)

@@ -7,6 +7,7 @@ nextflow.enable.types = true
  * are in the same order.
  * Options in scanpy_plotembedding_args (per item) or ext.args (users): --color (comma-separated), --counts-key
  * (gene colours), --dpi (default 150), --point-size, --ncols, --max-panels.
+ * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process SCANPY_PLOTEMBEDDING {
     tag id
@@ -19,7 +20,7 @@ process SCANPY_PLOTEMBEDDING {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, umaps: List<Path>, names: List<String>,
+    record(id: String, nnz: Long?, adata: Path, umaps: List<Path>, names: List<String>,
            scanpy_plotembedding_args: String?, output_prefix: String?)
 
     stage:
@@ -29,7 +30,7 @@ process SCANPY_PLOTEMBEDDING {
     stageAs umaps, 'umap*/*'
 
     output:
-    record(id: id, meta: meta, plots: files('plots/**.png'))
+    record(id: id, plots: files('plots/**.png'))
 
     topic:
     record(process: task.process, tool: 'scanpy',

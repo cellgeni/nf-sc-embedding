@@ -1,5 +1,6 @@
-"""Tests of the kNN graph script (exact search on both engines) and of UMAP on a given graph. Run inside the scanpy
-image, and the GPU ones (-k gpu) inside the rapids-singlecell image on a GPU node."""
+"""Tests of the kNN graph scripts (exact search on both engines: scanpy/neighbors and rapidssinglecell/neighbors) and
+of UMAP on a given graph. Run inside the scanpy image, and the GPU ones (-k gpu) inside the rapids-singlecell image on a
+GPU node."""
 
 import importlib.util
 from pathlib import Path
@@ -21,6 +22,8 @@ def load(module_path, name):
 
 
 neighbors = load("modules/cellgeni/scanpy/neighbors/resources/usr/bin/scanpy_neighbors.py", "scanpy_neighbors")
+gpu_neighbors = load("modules/cellgeni/rapidssinglecell/neighbors/resources/usr/bin/rapidssinglecell_neighbors.py",
+                     "rapidssinglecell_neighbors")
 
 
 def write_embedding(path, n=300, dims=10, seed=0):
@@ -92,7 +95,7 @@ def test_gpu_graph_equals_cpu_graph(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     write_embedding("embedding.h5ad", n=2000, dims=30)
     assert neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "cpu"]) == 0
-    assert neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "gpu", "--gpu"]) == 0
+    assert gpu_neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "gpu"]) == 0
     cpu, gpu = ad.read_h5ad("cpu.neighbors.h5ad"), ad.read_h5ad("gpu.neighbors.h5ad")
     cpu_rows, cpu_distances = graph_rows(cpu.obsp["distances"])
     gpu_rows, gpu_distances = graph_rows(gpu.obsp["distances"])

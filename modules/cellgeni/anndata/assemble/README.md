@@ -6,14 +6,14 @@ every step summary of each; with `--arrays` each entry is also written as a nump
 files.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 ## Usage
 
 ```groovy
 include { ANNDATA_ASSEMBLE } from './modules/cellgeni/anndata/assemble'
 
-ANNDATA_ASSEMBLE(channel.of(record(id: …, meta: …, adata: …, embeddings: …, names: …, keys: …, targets: …, fields: …, groups: …, summaries: …, summary_names: …, anndata_assemble_args: …, output_prefix: …)))
+ANNDATA_ASSEMBLE(channel.of(record(id: …, adata: …, embeddings: …, names: …, keys: …, targets: …, fields: …, groups: …, summaries: …, summary_names: …, anndata_assemble_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -21,7 +21,6 @@ ANNDATA_ASSEMBLE(channel.of(record(id: …, meta: …, adata: …, embeddings: �
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `adata` | file | Dataset object (.h5ad, or a .zarr store). |
 | `embeddings` | file | Objects holding the entries (slim or not: only the cell names and one obsm entry, or the obsp graph, are read). |
 | `names` | list | Entry names, in the order of embeddings: unique within a group, without '/'. An obsm entry is written as obsm['X_<name>'] by default (a name that starts with X_ is used as it is). |
@@ -39,7 +38,6 @@ ANNDATA_ASSEMBLE(channel.of(record(id: …, meta: …, adata: …, embeddings: �
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `assembled` | file | The assembled object, `<prefix>.h5ad`. |
 | `listings` | file | One JSON per group, `<prefix>.<group>.json` (without groups `<prefix>.json`): n_obs, slim, and the entries, each with its CSV row's values (fields included) plus source, source_key (the obsm key read, or obsp) and steps (its summaries, in order). |
 | `tables` | file | One CSV per group, `<prefix>.<group>.csv` (without groups `<prefix>.csv`), a row per entry: name, key, the fields, n_dims, n_missing, device, runtime_s (a graph has no key or n_dims; a cell is empty where a row has no value). |

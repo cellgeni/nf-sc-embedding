@@ -4,15 +4,16 @@ nextflow.enable.types = true
  * scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; with a
  * baseline (an unintegrated embedding of the same cells), pcr_comparison too, in a pass of its own. Only the cells
  * with a label are scored: all in one batch, they get the bio-conservation metrics only; when no cell has a label,
- * every cell gets the label-free ones (iLISI, kBET over all cells, pcr_comparison). jax runs on the GPU when the task
- * has an accelerator and fails rather than fall back to the CPU. Options in
- * scibmetrics_benchmark_args (per item) or ext.args (users): --batch-key, --label-key (both required), --fraction
- * (stratified subsample), --seed, --neighbors pynndescent|jax, --n-jobs.
+ * every cell gets the label-free ones (iLISI, kBET over all cells, pcr_comparison). One image serves both engines:
+ * `engine` gpu gives the task an accelerator and runs jax on the GPU, failing rather than falling back to the CPU;
+ * cpu or null runs on the CPU. Options in scibmetrics_benchmark_args (per item) or ext.args (users): --batch-key,
+ * --label-key (both required), --fraction (stratified subsample), --seed, --neighbors pynndescent|jax, --n-jobs.
  */
 process SCIBMETRICS_BENCHMARK {
     tag id
     label 'process_high'
     label 'process_gpu'
+    accelerator(engine == 'gpu' ? 1 : null)
     container 'community.wave.seqera.io/library/python_pip_scib-metrics_jaxcuda12_pruned:76f04a4c8c409e92'
 
     ext [
@@ -21,7 +22,7 @@ process SCIBMETRICS_BENCHMARK {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, embedding: Path, embedding_key: String?, baseline: Path?,
+    record(id: String, engine: String?, adata: Path, embedding: Path, embedding_key: String?, baseline: Path?,
            baseline_key: String?, name: String, scibmetrics_benchmark_args: String?, output_prefix: String?)
 
     stage:
@@ -30,7 +31,7 @@ process SCIBMETRICS_BENCHMARK {
     stageAs baseline, 'baseline/*'
 
     output:
-    record(id: id, meta: meta, scores: file("${task.ext.prefix}.scib.csv"), summary: file("${task.ext.prefix}.scib.json"))
+    record(id: id, scores: file("${task.ext.prefix}.scib.csv"), summary: file("${task.ext.prefix}.scib.json"))
 
     topic:
     record(process: task.process, tool: 'scib-metrics',
@@ -44,7 +45,7 @@ process SCIBMETRICS_BENCHMARK {
     scibmetrics_benchmark.py --adata ${adata} --embedding ${embedding} --name '${name}' --prefix ${task.ext.prefix} \\
         ${embedding_key ? "--key ${embedding_key}" : ''} \\
         ${baseline ? "--baseline ${baseline}" : ''} ${baseline_key ? "--baseline-key ${baseline_key}" : ''} \\
-        --n-jobs ${task.cpus} ${task.accelerator ? '--gpu' : ''} ${task.ext.args}
+        --n-jobs ${task.cpus} ${engine == 'gpu' ? '--gpu' : ''} ${task.ext.args}
     """
 
     stub:

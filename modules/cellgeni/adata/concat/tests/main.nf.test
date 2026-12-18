@@ -11,8 +11,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'all.rna', meta: null,
-                                  adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
+                input[0] = record(id: 'all.rna', adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
                                   keys: ['S1', 'S2'], label: 'sample', adata_concat_args: '--join outer --index-unique _',
                                   output_prefix: null)
                 """
@@ -33,8 +32,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'all.rna', meta: null,
-                                  adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
+                input[0] = record(id: 'all.rna', adatas: [file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true)],
                                   keys: ['S1', 'S2'], label: null, adata_concat_args: null, output_prefix: null)
                 """
             }

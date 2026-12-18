@@ -16,12 +16,11 @@ process ANNDATA_INSPECT {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, anndata_inspect_args: String?, output_prefix: String?)
+    record(id: String, adata: Path, anndata_inspect_args: String?, output_prefix: String?)
 
     output:
     record(
         id: id,
-        meta: meta,
         summary: file("${task.ext.prefix}.inspect.json"),
         n_obs: eval('cat n_obs.txt'),
         n_batches: eval('cat n_batches.txt'),

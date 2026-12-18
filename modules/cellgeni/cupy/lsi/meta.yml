@@ -1,0 +1,73 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/cupy/lsi
+version: 0.1.0
+kind: Process
+description: >
+  LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim embedding
+  (cell names, obsm['X_lsi'], uns['lsi']), with cupyx's svds on a GPU, for matrices of fewer than 2^31 stored values.
+  cellgeni/atac/lsi is the CPU module, with the same options and outputs.
+keywords:
+  - atac
+  - lsi
+  - svd
+  - embedding
+  - cupy
+  - gpu
+  - rapids
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - cupy:
+      description: NumPy and SciPy compatible array library for the GPU.
+      homepage: https://cupy.dev/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
+    - name: adata
+      type: file
+      description: ATAC object holding the matrix to decompose (normally atac/tfidf's output).
+      pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name; the SVD is of the selected features.
+      pattern: "*.h5ad"
+    - name: cupy_lsi_args
+      type: string
+      description: Optional per-item options (--matrix-key, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: The slim embedding.
+      pattern: "*.lsi.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.lsi.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `cupy`.
+    - name: version
+      type: string
+      description: versions topic, the cupy version.

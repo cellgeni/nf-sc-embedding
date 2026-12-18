@@ -17,7 +17,7 @@ process ADATA_CONCAT {
     ]
 
     input:
-    record(id: String, meta: Record?, adatas: List<Path>, keys: List<String>, label: String?,
+    record(id: String, adatas: List<Path>, keys: List<String>, label: String?,
            adata_concat_args: String?, output_prefix: String?)
 
     stage:
@@ -25,7 +25,7 @@ process ADATA_CONCAT {
     stageAs adatas, 'input*/*'
 
     output:
-    record(id: id, meta: meta, adata: file("${task.ext.prefix}.h5ad"))
+    record(id: id, adata: file("${task.ext.prefix}.h5ad"))
 
     topic:
     record(process: task.process, tool: 'adata-cli', version: eval('adata --version')) >> 'versions'

@@ -18,7 +18,7 @@ process SCIBMETRICS_COLLECT {
     ]
 
     input:
-    record(id: String, meta: Record?, scores: List<Path>, summaries: List<Path>, names: List<String>?,
+    record(id: String, scores: List<Path>, summaries: List<Path>, names: List<String>?,
            scibmetrics_collect_args: String?, output_prefix: String?)
 
     stage:
@@ -26,7 +26,7 @@ process SCIBMETRICS_COLLECT {
     stageAs summaries, 'summaries*/*'
 
     output:
-    record(id: id, meta: meta, table: file("${task.ext.prefix}.scib.csv"), figure: file("${task.ext.prefix}.scib.svg"))
+    record(id: id, table: file("${task.ext.prefix}.scib.csv"), figure: file("${task.ext.prefix}.scib.svg"))
 
     topic:
     record(process: task.process, tool: 'scib-metrics',

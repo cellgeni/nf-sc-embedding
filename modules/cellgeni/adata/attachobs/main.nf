@@ -18,14 +18,14 @@ process ADATA_ATTACHOBS {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, metadata: Path, sample_id: String?, adata_attachobs_args: String?,
+    record(id: String, adata: Path, metadata: Path, sample_id: String?, adata_attachobs_args: String?,
            output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
 
     output:
-    record(id: id, meta: meta, adata: file("${task.ext.prefix}.${task.ext.extension ?: 'h5ad'}"))
+    record(id: id, adata: file("${task.ext.prefix}.${task.ext.extension ?: 'h5ad'}"))
 
     topic:
     record(process: task.process, tool: 'adata-cli', version: eval('adata --version')) >> 'versions'

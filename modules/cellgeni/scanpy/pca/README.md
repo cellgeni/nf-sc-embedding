@@ -1,16 +1,16 @@
 # cellgeni/scanpy/pca
 
-PCA of an RNA matrix (normally the log-normalised highly variable genes) into a slim embedding (cell names, obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on CPU, rapids-singlecell when the task has an accelerator.
+PCA of an RNA matrix (normally the log-normalised highly variable genes) into a slim embedding (cell names, obsm['X_pca'], varm['PCs'], uns['pca']), with scanpy on CPU. cellgeni/rapidssinglecell/pca is the GPU module, with the same options and outputs.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 ## Usage
 
 ```groovy
 include { SCANPY_PCA } from './modules/cellgeni/scanpy/pca'
 
-SCANPY_PCA(channel.of(record(id: …, meta: …, adata: …, selected: …, scanpy_pca_args: …, output_prefix: …)))
+SCANPY_PCA(channel.of(record(id: …, nnz: …, adata: …, selected: …, scanpy_pca_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -18,7 +18,7 @@ SCANPY_PCA(channel.of(record(id: …, meta: …, adata: …, selected: …, scan
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `nnz` | integer | Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it. |
 | `adata` | file | RNA object holding the matrix (normally scanpy/hvg's output). |
 | `selected` | file | Optional feature mask (var['selected'], e.g. from scanpy/hvg), matched by name; PCA of those genes only. |
 | `scanpy_pca_args` | string | Optional per-item options (--matrix-key, --n-comps, --scale, --scale-max-value, --no-zero-center, --svd-solver, --seed); ext.args, set by users, replaces them. |
@@ -29,7 +29,6 @@ SCANPY_PCA(channel.of(record(id: …, meta: …, adata: …, selected: …, scan
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `embedding` | file | The slim embedding. |
 | `summary` | file | The step summary. |
 

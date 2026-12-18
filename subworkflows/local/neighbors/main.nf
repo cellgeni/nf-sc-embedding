@@ -1,6 +1,7 @@
 nextflow.enable.types = true
 
 include { SCANPY_NEIGHBORS } from '../../../modules/cellgeni/scanpy/neighbors'
+include { RAPIDSSINGLECELL_NEIGHBORS } from '../../../modules/cellgeni/rapidssinglecell/neighbors'
 include { Embedding; Neighbors } from '../../../workflows/types'
 include { neighborsArgs } from '../../../workflows/routes'
 
@@ -10,7 +11,8 @@ include { neighborsArgs } from '../../../workflows/routes'
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
- *   STEP 1   SCANPY_NEIGHBORS   once per embedding task: a slim object with obsp connectivities and distances
+ *   STEP 1   SCANPY_NEIGHBORS   once per embedding task: a slim object with obsp connectivities and distances;
+ *            RAPIDSSINGLECELL_NEIGHBORS instead when neighbors_engine is gpu
  *   STEP 2   back to runs       each run picks up its embedding task's graph
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
@@ -29,17 +31,25 @@ workflow NEIGHBORS {
     neighbors_params: Map<String, String>   // [neighbors_n_neighbors: '15', neighbors_engine: 'gpu']
 
     main:
-    // STEP 1: SCANPY_NEIGHBORS, once per embedding task
-    // graphs: record(id, meta, neighbors, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.neighbors
-    // (atlas.gex.pca-02.neighbors.neighbors.h5ad). Runs that share an embedding task give the same record: unique
-    // keeps one.
-    graphs = SCANPY_NEIGHBORS(
-        embeddings.map { e -> record(id: "${e.task}.neighbors", embedding: e.embedding, key: e.key) }
-            .unique()
-            .map { t -> record(id: t.id, meta: record(engine: neighbors_params['neighbors_engine']),
-                               embedding: t.embedding, embedding_key: t.key,
+    // STEP 1: SCANPY_NEIGHBORS or RAPIDSSINGLECELL_NEIGHBORS, once per embedding task, by neighbors_engine
+    // tasks: record(id, embedding, key), 4 on atlas.gex, e.g. atlas.gex.pca-02.neighbors. Runs that share an embedding
+    // task give the same record: unique keeps one.
+    tasks = embeddings.map { e -> record(id: "${e.task}.neighbors", embedding: e.embedding, key: e.key) }
+        .unique()
+    def engine = neighbors_params['neighbors_engine']
+    // graphs: record(id, neighbors, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.neighbors
+    // (atlas.gex.pca-02.neighbors.neighbors.h5ad), from the GPU module with --engine auto
+    graphs_cpu = SCANPY_NEIGHBORS(
+        tasks.filter { _t -> engine != 'gpu' }
+            .map { t -> record(id: t.id, embedding: t.embedding, embedding_key: t.key,
                                scanpy_neighbors_args: neighborsArgs(neighbors_params), output_prefix: t.id) }
     )
+    graphs_gpu = RAPIDSSINGLECELL_NEIGHBORS(
+        tasks.filter { _t -> engine == 'gpu' }
+            .map { t -> record(id: t.id, embedding: t.embedding, embedding_key: t.key,
+                               rapidssinglecell_neighbors_args: neighborsArgs(neighbors_params), output_prefix: t.id) }
+    )
+    graphs = graphs_cpu.mix(graphs_gpu)
 
     emit:
     // STEP 2: back to runs. Neighbors, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's graph,

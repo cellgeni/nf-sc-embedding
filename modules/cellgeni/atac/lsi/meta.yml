@@ -1,16 +1,16 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/atac/lsi
-version: 0.3.0
+version: 0.1.0
 kind: Process
 description: >
-  LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim
-  embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+  LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim embedding
+  (cell names, obsm['X_lsi'], uns['lsi']). ARPACK through SciPy, on CPU, its sparse products on every thread of the
+  task; cellgeni/cupy/lsi is the GPU module, with the same options and outputs.
 keywords:
   - atac
   - lsi
   - svd
   - embedding
-  - gpu
   - single-cell
 license: MIT
 authors:
@@ -25,11 +25,6 @@ tools:
       homepage: https://scipy.org/
       license:
         - BSD-3-Clause
-  - cupy:
-      description: NumPy and SciPy compatible array library for the GPU.
-      homepage: https://cupy.dev/
-      license:
-        - MIT
   - numba:
       description: JIT compiler for numerical Python, for ARPACK's multi-threaded sparse products on CPU.
       homepage: https://numba.pydata.org/
@@ -39,9 +34,9 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: adata
       type: file
       description: ATAC object holding the matrix to decompose (normally atac/tfidf's output).
@@ -60,9 +55,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: embedding
       type: file
       description: The slim embedding.

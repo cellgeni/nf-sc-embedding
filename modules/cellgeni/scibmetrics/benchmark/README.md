@@ -1,16 +1,16 @@
 # cellgeni/scibmetrics/benchmark
 
-scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; pcr_comparison against a baseline embedding in a pass of its own. Only the cells with a label are scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, pcr_comparison). jax runs on the GPU when the task has an accelerator and fails rather than fall back to the CPU.
+scib-metrics scores of one embedding against a dataset's batch and label columns, matched by cell name; pcr_comparison against a baseline embedding in a pass of its own. Only the cells with a label are scored; when no cell has one, every cell gets the label-free metrics (iLISI, kBET over all cells, pcr_comparison). One image serves both engines: `engine` gpu gives the task an accelerator and runs jax on the GPU, failing rather than falling back to the CPU.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 ## Usage
 
 ```groovy
 include { SCIBMETRICS_BENCHMARK } from './modules/cellgeni/scibmetrics/benchmark'
 
-SCIBMETRICS_BENCHMARK(channel.of(record(id: …, meta: …, adata: …, embedding: …, embedding_key: …, baseline: …, baseline_key: …, name: …, scibmetrics_benchmark_args: …, output_prefix: …)))
+SCIBMETRICS_BENCHMARK(channel.of(record(id: …, engine: …, adata: …, embedding: …, embedding_key: …, baseline: …, baseline_key: …, name: …, scibmetrics_benchmark_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -18,7 +18,7 @@ SCIBMETRICS_BENCHMARK(channel.of(record(id: …, meta: …, adata: …, embeddin
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `engine` | string | Optional engine, `cpu` or `gpu` (null: cpu). `gpu` gives the task an accelerator and runs jax on it. |
 | `adata` | file | Dataset object; only obs is read. |
 | `embedding` | file | The run's slim embedding. |
 | `embedding_key` | string | obsm key of the embedding (default: the first one). |
@@ -33,7 +33,6 @@ SCIBMETRICS_BENCHMARK(channel.of(record(id: …, meta: …, adata: …, embeddin
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `scores` | file | Long-format scores (run, metric, type, value). |
 | `summary` | file | Cells scored (with their digest), timings and the jax backend. |
 

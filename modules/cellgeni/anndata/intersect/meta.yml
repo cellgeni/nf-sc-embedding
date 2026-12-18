@@ -29,9 +29,9 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the larger store's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: first
       type: file
       description: The first AnnData store, whose cell order the outputs keep.
@@ -56,9 +56,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: first
       type: file
       description: The first store, cut to the shared cells.

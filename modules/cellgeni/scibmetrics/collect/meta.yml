@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scibmetrics/collect
-version: 0.2.1
+version: 0.1.0
 kind: Process
 description: >
   The scib-metrics table of one dataset from its runs' scores (every metric and the unscaled aggregates) and
@@ -28,9 +28,6 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: scores
       type: file
       description: Per-run scores from scibmetrics/benchmark.
@@ -54,9 +51,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: table
       type: file
       description: The table.

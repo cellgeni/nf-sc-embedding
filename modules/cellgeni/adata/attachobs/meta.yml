@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/adata/attachobs
-version: 0.3.0
+version: 0.1.0
 kind: Process
 description: >
   Attaches a cell-metadata CSV to an AnnData store's obs with adata-cli, matching its barcode column to the cell names
@@ -33,9 +33,6 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
       description: AnnData store.
@@ -57,9 +54,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: adata
       type: file
       description: The annotated store.

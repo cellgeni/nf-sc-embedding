@@ -47,10 +47,10 @@ workflow SHARED {
         }
 
     // STEP 2: ANNDATA_INTERSECT, once per pair
-    // cut: record(id, meta, first, second, obs_names, summary), 3, e.g. atlas.shared (atlas.shared.gex.h5ad,
+    // cut: record(id, first, second, obs_names, summary), 3, e.g. atlas.shared (atlas.shared.gex.h5ad,
     // atlas.shared.atac.h5ad, atlas.shared.obs_names.txt). A pair that shares no cell stops the run.
     cut = ANNDATA_INTERSECT(
-        pairs.map { p -> record(id: p.id, meta: record(nnz: p.nnz), first: p.gex, second: p.atac,
+        pairs.map { p -> record(id: p.id, nnz: p.nnz, first: p.gex, second: p.atac,
                                 first_name: "${p.id}.gex", second_name: "${p.id}.atac", anndata_intersect_args: null,
                                 output_prefix: p.id) }
     )
@@ -66,9 +66,9 @@ workflow SHARED {
     }
 
     // STEP 3: ANNDATA_INSPECT, once per shared dataset
-    // inspected: record(id, meta, summary, n_obs, n_batches, nnz), 6, e.g. atlas.shared.gex
+    // inspected: record(id, summary, n_obs, n_batches, nnz), 6, e.g. atlas.shared.gex
     inspected = ANNDATA_INSPECT(
-        candidates.map { d -> record(id: d.id, meta: null, adata: d.adata, anndata_inspect_args: inspect_args,
+        candidates.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                      output_prefix: d.id) }
     )
 

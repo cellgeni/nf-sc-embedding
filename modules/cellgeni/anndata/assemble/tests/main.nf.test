@@ -13,7 +13,7 @@ nextflow_process {
                 script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                     """
                 }
@@ -23,7 +23,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -34,7 +34,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_HVG.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
                                output_prefix: null)
                     }
                     """
@@ -45,7 +45,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCANPY_PCA.out.map { p ->
-                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding], names: ['pca'],
+                    record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad"), embeddings: [p.embedding], names: ['pca'],
                            anndata_assemble_args: null, output_prefix: null)
                 }
                 """
@@ -68,7 +68,7 @@ nextflow_process {
                 script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                     """
                 }
@@ -78,7 +78,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -89,7 +89,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_HVG.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
                                output_prefix: null)
                     }
                     """
@@ -103,7 +103,7 @@ nextflow_process {
                     .join(SCANPY_LOG1PNORM.out.map { n -> record(id: n.id, log1pnorm: n.summary) }, by: 'id')
                     .join(SCANPY_HVG.out.map { h -> record(id: h.id, hvg: h.summary) }, by: 'id')
                     .map { p ->
-                        record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"),
+                        record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad"),
                                embeddings: [p.embedding, p.embedding, p.embedding], names: ['pca', 'ext', 'pca'],
                                keys: ['X_pca', 'X_pca', 'X_pca'], targets: ['X_pca', 'X_ext', 'X_umap_pca'],
                                fields: ['route=gex:pca;task=S1.rna.pca;hvg_n_top_genes=300', '', "embedding=X_pca;note=it's quoted"],
@@ -144,7 +144,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   embeddings: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], anndata_assemble_args: null,
                                   output_prefix: null)
                 """
@@ -162,7 +162,7 @@ nextflow_process {
             process {
                 """
                 def rna = file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true)
-                input[0] = record(id: 'S1.rna', meta: null, adata: rna, embeddings: [rna, rna, rna], names: ['pca', 'pca', 'pca'],
+                input[0] = record(id: 'S1.rna', adata: rna, embeddings: [rna, rna, rna], names: ['pca', 'pca', 'pca'],
                                   keys: ['X_pca', 'obsp', 'X_umap'], targets: ['X_pca', 'X_pca', 'X_umap_pca'],
                                   groups: ['embeddings', 'neighbors', 'umap'], anndata_assemble_args: '--slim --arrays',
                                   output_prefix: 'S1.rna.embeddings')

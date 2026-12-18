@@ -403,7 +403,7 @@ def test_plot_genes_found_by_id_or_symbol():
 
 @pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="needs the rapids-singlecell image and a GPU")
 def test_gpu_spectral_embeds_isolated_cells_at_the_origin():
-    spectral = load("modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py", "spectral")
+    spectral = load("modules/cellgeni/cupy/spectral/resources/usr/bin/cupy_spectral.py", "cupy_spectral")
     dense = sp.random(150, 400, density=0.05, dtype=np.float32, random_state=np.random.default_rng(7)).toarray()
     dense[dense > 0] = 1
     isolated = [3, 50, 99, 120]
@@ -508,13 +508,15 @@ def test_hvg_aligns_the_normalised_object_by_name(tmp_path):
 
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")
 def test_gpu_pca_leaves_out_genes_without_values(tmp_path):
-    pca = load("modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py", "scanpy_pca")
+    pca = {"cpu": load("modules/cellgeni/scanpy/pca/resources/usr/bin/scanpy_pca.py", "scanpy_pca"),
+           "gpu": load("modules/cellgeni/rapidssinglecell/pca/resources/usr/bin/rapidssinglecell_pca.py",
+                       "rapidssinglecell_pca")}
     counts = np.random.default_rng(5).poisson(1.0, size=(200, 50)).astype(np.float32)
     counts[:, 7] = 0
     ad.AnnData(X=sp.csr_matrix(np.log1p(counts))).write_h5ad(tmp_path / "prepared.h5ad")
     for device in ("cpu", "gpu"):
         args = ["--adata", str(tmp_path / "prepared.h5ad"), "--prefix", str(tmp_path / device), "--n-comps", "10"]
-        assert pca.main(args + (["--gpu"] if device == "gpu" else [])) == 0
+        assert pca[device].main(args) == 0
     cpu, gpu = (ad.read_h5ad(tmp_path / f"{device}.pca.h5ad") for device in ("cpu", "gpu"))
     assert gpu.obsm["X_pca"].shape == (200, 10)
     assert not gpu.varm["PCs"][7].any()

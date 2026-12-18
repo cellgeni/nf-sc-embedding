@@ -1,0 +1,67 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/rapidssinglecell/neighbors
+version: 0.1.0
+kind: Process
+description: >
+  The k-nearest-neighbour graph of an embedding into a slim object with obsp['connectivities'], obsp['distances'] and
+  uns['neighbors'], on a GPU; reads the embedding only. rapids-singlecell's brute-force search, which is exact,
+  without each cell's entry for itself, so the graph is the one cellgeni/scanpy/neighbors (the CPU module) gives.
+keywords:
+  - rapids-singlecell
+  - neighbors
+  - knn
+  - gpu
+  - rapids
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - rapids-singlecell:
+      description: GPU-accelerated single-cell analysis with RAPIDS.
+      homepage: https://rapids-singlecell.readthedocs.io/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding object.
+      pattern: "*.h5ad"
+    - name: embedding_key
+      type: string
+      description: "obsm key of the embedding (default: the first one)."
+    - name: rapidssinglecell_neighbors_args
+      type: string
+      description: Optional per-item options (--n-neighbors, --metric); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: neighbors
+      type: file
+      description: The slim graph object (cell names, obsp connectivities and distances, uns['neighbors']).
+      pattern: "*.neighbors.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.neighbors.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `rapids-singlecell`.
+    - name: version
+      type: string
+      description: versions topic, the rapids-singlecell version.

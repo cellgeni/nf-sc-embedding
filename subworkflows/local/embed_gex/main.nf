@@ -4,6 +4,7 @@ include { SCANPY_HVG as SCANPY_HVG_BEFORE } from '../../../modules/cellgeni/scan
 include { SCANPY_LOG1PNORM } from '../../../modules/cellgeni/scanpy/log1pnorm'
 include { SCANPY_HVG as SCANPY_HVG_AFTER } from '../../../modules/cellgeni/scanpy/hvg'
 include { SCANPY_PCA } from '../../../modules/cellgeni/scanpy/pca'
+include { RAPIDSSINGLECELL_PCA } from '../../../modules/cellgeni/rapidssinglecell/pca'
 include { Run; Embedding } from '../../../workflows/types'
 include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows/routes'
 
@@ -21,7 +22,8 @@ include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows
  *                               normalised to a total count and log1p-transformed
  *   STEP 3   SCANPY_HVG_AFTER   once per HVG task on the normalised values: the selected genes of its normalisation
  *                               task's object
- *   STEP 4   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts
+ *   STEP 4   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts;
+ *            RAPIDSSINGLECELL_PCA for the tasks whose engine is gpu (pca_engine)
  *   STEP 5   back to runs       each run picks up its PCA task's files
  *
  * Runs share tasks. Two runs whose parameters agree on a step, and on every step before it in the same order, get
@@ -55,10 +57,10 @@ workflow EMBED_GEX {
     before_tasks = runs.filter { r -> r.steps[0] == 'hvg' }
         .map { r -> record(id: taskId(r, 'hvg'), adata: r.adata, nnz: r.nnz, args: hvgArgs(r.params)) }
         .unique()
-    // before: record(id, meta, selected, summary), one per task (atlas.gex.hvg-03.hvg.h5ad: every gene with
+    // before: record(id, selected, summary), one per task (atlas.gex.hvg-03.hvg.h5ad: every gene with
     // var['selected'], no cells)
     before = SCANPY_HVG_BEFORE(
-        before_tasks.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata, normalized: null,
+        before_tasks.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, normalized: null,
                                        scanpy_hvg_args: t.args, output_prefix: t.id) }
     )
     // masks: product record(upstream, matrix, selected, summaries), one per task: its gene mask, which the next step
@@ -79,10 +81,10 @@ workflow EMBED_GEX {
         .mix(norm_tasks.filter { t -> t.upstream != null }.join(masks, by: 'upstream')
             .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, selected: t.selected,
                                summaries: t.summaries) })
-    // normalized: record(id, meta, normalized, summary), 1 on atlas.gex: atlas.gex.log1pnorm
+    // normalized: record(id, normalized, summary), 1 on atlas.gex: atlas.gex.log1pnorm
     // (atlas.gex.log1pnorm.log1pnorm.h5ad: every gene, X log-normalised)
     normalized = SCANPY_LOG1PNORM(
-        norm_inputs.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata, selected: t.selected,
+        norm_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected,
                                       scanpy_log1pnorm_args: t.args, output_prefix: t.id) }
     )
     // matrices: product, 1 on atlas.gex: atlas.gex.log1pnorm's object, its output joined back on its input by id
@@ -99,17 +101,17 @@ workflow EMBED_GEX {
         .unique()
     // after_inputs: each task with its normalisation task's product, joined by that task's id (many to one)
     after_inputs = after_tasks.join(matrices, by: 'upstream')
-    // after: record(id, meta, selected, summary), 2 on atlas.gex, e.g. atlas.gex.hvg-02 (atlas.gex.hvg-02.hvg.h5ad:
+    // after: record(id, selected, summary), 2 on atlas.gex, e.g. atlas.gex.hvg-02 (atlas.gex.hvg-02.hvg.h5ad:
     // the 2,000 selected genes of atlas.gex.log1pnorm's object)
     after = SCANPY_HVG_AFTER(
-        after_inputs.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata, normalized: t.matrix,
+        after_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, normalized: t.matrix,
                                        scanpy_hvg_args: t.args, output_prefix: t.id) }
     )
     // subsets: product, 2 on atlas.gex, e.g. atlas.gex.hvg-02's genes, its output joined back on its input by id
     subsets = after_inputs.join(after.map { o -> record(id: o.id, subset: o.selected, summary: o.summary) }, by: 'id')
         .map { t -> record(upstream: t.id, matrix: t.subset, selected: null, summaries: t.summaries + [t.summary]) }
 
-    // STEP 4: SCANPY_PCA, once per PCA task
+    // STEP 4: SCANPY_PCA or RAPIDSSINGLECELL_PCA, once per PCA task, by its engine
     // pca_tasks: record(id, upstream, adata, nnz, args, engine), 4 on atlas.gex, e.g. atlas.gex.pca-02, whose
     // upstream is atlas.gex.hvg-02
     pca_tasks = runs.filter { r -> 'pca' in r.steps }
@@ -125,13 +127,20 @@ workflow EMBED_GEX {
         .mix(pca_tasks.filter { t -> t.upstream != null }.join(masks.mix(matrices).mix(subsets), by: 'upstream')
             .map { t -> record(id: t.id, upstream: t.upstream, adata: t.adata, nnz: t.nnz, args: t.args,
                                engine: t.engine, matrix: t.matrix, selected: t.selected, summaries: t.summaries) })
-    // pca: record(id, meta, embedding, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02 (atlas.gex.pca-02.pca.h5ad:
+    // pca: record(id, embedding, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02 (atlas.gex.pca-02.pca.h5ad:
     // cell names, obsm['X_pca'], the genes with varm['PCs']), on the product's matrix, else the counts object (with
-    // the mask, if any)
-    pca = SCANPY_PCA(
-        pca_inputs.map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.matrix ?: t.adata,
-                                     selected: t.selected, scanpy_pca_args: t.args, output_prefix: t.id) }
+    // the mask, if any): the CPU tasks' outputs and the GPU tasks' (none on atlas.gex, where pca_engine is cpu)
+    pca_cpu = SCANPY_PCA(
+        pca_inputs.filter { t -> t.engine != 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               scanpy_pca_args: t.args, output_prefix: t.id) }
     )
+    pca_gpu = RAPIDSSINGLECELL_PCA(
+        pca_inputs.filter { t -> t.engine == 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               rapidssinglecell_pca_args: t.args, output_prefix: t.id) }
+    )
+    pca = pca_cpu.mix(pca_gpu)
     // embedded: record(task, embedding, summaries, processed, processed_task), 4 on atlas.gex, e.g. atlas.gex.pca-02:
     // its output joined back on its input by id, with the matrix it read and the task that wrote it
     // (atlas.gex.hvg-02), none when it read the counts

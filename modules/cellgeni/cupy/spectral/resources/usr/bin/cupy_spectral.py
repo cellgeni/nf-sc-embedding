@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix on the GPU: a CuPy
+port of snapATAC2's tl.spectral, without its feature weighting.
+
+Writes <prefix>.spectral.h5ad, a slim embedding: the cell names, obsm['X_spectral'] and uns['spectral_eigenvalue'],
+and <prefix>.spectral.json, a summary. The matrix is --matrix-key of --adata (X, layers/<name> or raw/X): normally the
+TF-IDF from atac/tfidf, or the counts when a run skips normalisation; it must not hold negative values, and it must
+hold fewer than 2^31 stored values (cuSPARSE's int32 indices). Features: var['selected'] of --selected (a feature
+mask, matched to the input by name) or every feature.
+
+The graph links every pair of cells by the cosine similarity of their rows; its normalised Laplacian is never formed
+(each Lanczos iteration multiplies by X and X^T), so the cost grows with the stored values, not with the number of
+cells squared. snapATAC2 weights features by IDF inside the similarity; here every feature weighs 1, and any weighting
+belongs to the normalisation step before. The port follows snapATAC2's matrix-free algorithm (row L2 normalisation,
+degree normalisation, eigsh on X~ X~^T - D^-1); cellgeni/snapatac2/spectral is the CPU counterpart, which runs
+snapATAC2 itself with feature weights of one, with the same options and outputs. With weighted_by_sd (default) only
+positive eigenvalues are kept and the vectors are scaled by their square roots, so the embedding may have fewer than
+--n-comps columns; one with none left fails.
+
+Cells similar to no other cell (most have no values in the features) are embedded at the origin, and the summary
+counts them (n_isolated).
+"""
+
+import argparse
+import importlib.metadata
+import json
+import logging
+import os
+import platform
+import sys
+import time
+
+NNZ_LIMIT = 2**31 - 1
+log = logging.getLogger("spectral")
+
+ROW_SCALE = r"""
+extern "C" __global__ void row_scale(const int n_rows, const int* indptr, float* data, const float* scales) {
+    int row = blockIdx.x * blockDim.x + threadIdx.x;
+    if (row < n_rows) {
+        const float s = scales[row];
+        for (int j = indptr[row]; j < indptr[row + 1]; ++j) data[j] *= s;
+    }
+}
+"""
+
+
+def open_store(path):
+    if str(path).rstrip("/").endswith(".zarr") or os.path.isdir(path):
+        import zarr
+
+        return zarr.open(str(path), mode="r")
+    import h5py
+
+    return h5py.File(path, "r")
+
+
+def gpu_init():
+    import cupy
+    import rmm
+    from rmm.allocators.cupy import rmm_cupy_allocator
+
+    if cupy.cuda.runtime.getDeviceCount() < 1:
+        raise SystemExit("no GPU is visible: this module runs on a GPU only (cellgeni/snapatac2/spectral runs on CPU)")
+    rmm.reinitialize(managed_memory=True, pool_allocator=False)
+    cupy.cuda.set_allocator(rmm_cupy_allocator)
+
+
+def versions(*packages):
+    found = {"python": platform.python_version()}
+    for package in packages:
+        try:
+            found[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    return found
+
+
+def spectral_gpu(matrix, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
+    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral), with
+    feature weights of one.
+
+    A cell's degree is the sum of its similarities to the other cells, computed as sum_f x_if (colsum_f - x_if): that
+    is exactly 0 for a cell similar to no other cell (most have no values in the features), where snapATAC2's
+    x (x^T 1) - 1 leaves float32 rounding noise that can pass eps. Such a cell is an isolated node, whose row and D^-1
+    term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree to eps instead
+    gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The Lanczos vectors are
+    float64; the sparse products stay float32.
+    """
+    import cupy as cp
+    import cupyx.scipy.sparse as cpsp
+    from cupyx.scipy.sparse.linalg import LinearOperator, eigsh
+
+    kernel = cp.RawKernel(ROW_SCALE, "row_scale")
+
+    def scale_rows(m, scales):
+        kernel(((m.shape[0] + 255) // 256,), (256,),
+               (cp.int32(m.shape[0]), m.indptr.astype(cp.int32), m.data, cp.asarray(scales, dtype=cp.float32)))
+
+    x = cpsp.csr_matrix(matrix.astype("float32"))
+    x.sum_duplicates()
+    x.eliminate_zeros()
+    n_cells = x.shape[0]
+    row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
+    scale_rows(x, 1.0 / row_norm)
+    others = (x.T @ cp.ones(n_cells, dtype=cp.float32))[x.indices]
+    others -= x.data
+    others *= x.data
+    degree = cp.asarray(cpsp.csr_matrix((others, x.indices, x.indptr), shape=x.shape).sum(axis=1)).ravel()
+    del others
+    connected = degree > eps
+    if not bool(connected.all()):
+        log.warning("%d cells are similar to no other cell (most have no values in the features): they are "
+                    "embedded at the origin", int((~connected).sum()))
+    degree = cp.where(connected, degree, 1.0)
+    scale_rows(x, cp.where(connected, 1.0 / cp.sqrt(degree), 0.0))
+    inv_degree = cp.where(connected, 1.0 / degree, 0.0).astype(cp.float64)
+    xt = x.T.tocsr()
+
+    def matvec(v):
+        v = cp.asarray(v, dtype=cp.float64).ravel()
+        return (x @ (xt @ v.astype(cp.float32))).astype(cp.float64) - inv_degree * v
+
+    operator = LinearOperator((n_cells, n_cells), matvec=matvec, dtype=cp.float64)
+    v0 = cp.random.RandomState(random_state).standard_normal(n_cells)
+    evals, evecs = eigsh(operator, k=n_comps, which="LM", v0=v0 / cp.linalg.norm(v0))
+    order = cp.argsort(evals)[::-1]
+    evals, evecs = evals[order], evecs[:, order]
+    evecs[~connected] = 0  # exactly: Lanczos leaves rounding noise in directions of eigenvalue 0
+    if weighted_by_sd:
+        keep = evals > 0
+        evals = evals[keep]
+        evecs = evecs[:, keep] * cp.sqrt(evals)
+    return evals.get(), evecs.get()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
+    parser.add_argument("--prefix", required=True, help="output name prefix")
+    parser.add_argument("--selected", help="feature mask, var['selected'] (default: every feature)")
+    parser.add_argument("--matrix-key", default="X", help="element with the matrix: X, layers/<name> or raw/X")
+    parser.add_argument("--n-comps", type=int, default=50)
+    parser.add_argument("--no-weighted-by-sd", action="store_true", help="keep every eigenvector, unscaled")
+    parser.add_argument("--seed", type=int, default=4)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    start = time.time()
+
+    import anndata as ad
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+    from anndata.io import read_elem
+
+    store = open_store(args.adata)
+    try:
+        if args.matrix_key not in store:
+            raise SystemExit(f"no element {args.matrix_key} in the input")
+        obs_group, var_group = store["obs"], store["var"]
+        obs_names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
+        var_names = pd.Index(read_elem(var_group[var_group.attrs["_index"]]))
+        matrix = read_elem(store[args.matrix_key])
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    matrix = sp.csr_matrix(matrix) if not sp.issparse(matrix) or matrix.format != "csr" else matrix
+
+    if args.selected:
+        selection = ad.read_h5ad(args.selected).var["selected"]
+        if not selection.index.equals(var_names):
+            if set(selection.index) != set(var_names):
+                raise SystemExit("the feature mask was made for other features than this object's")
+            selection = selection.reindex(var_names)
+        mask = selection.to_numpy(dtype=bool)
+    else:
+        mask = np.ones(len(var_names), dtype=bool)
+    # As snapATAC2: at most n_vars - 1 and n_obs - 1 components
+    n_comps = min(args.n_comps, int(mask.sum()) - 1, len(obs_names) - 1)
+    if n_comps < 1:
+        raise SystemExit(f"cannot compute a spectral embedding of {len(obs_names)} cells x {int(mask.sum())} features")
+    weighted = not args.no_weighted_by_sd
+    matrix = matrix[:, np.flatnonzero(mask)]
+    # A row of stored zeros has no length to scale to
+    matrix.sum_duplicates()
+    matrix.eliminate_zeros()
+    if matrix.nnz and matrix.data.min() < 0:
+        raise SystemExit("the matrix holds negative values: cosine similarities would be negative, which the "
+                         "spectral embedding's graph cannot take")
+    if matrix.nnz > NNZ_LIMIT:
+        raise SystemExit(f"{matrix.nnz} non-zeros overflow cuSPARSE's int32 indices: run spectral on CPU")
+    gpu_init()
+    evals, evecs = spectral_gpu(matrix, n_comps, weighted, args.seed)
+    if evecs.shape[1] == 0:
+        raise SystemExit(f"no positive eigenvalue among the {n_comps} computed: the spectral embedding is empty")
+    if evecs.shape[1] < n_comps:
+        log.warning("%d of %d components kept (non-positive eigenvalues dropped)", evecs.shape[1], n_comps)
+
+    slim = ad.AnnData(
+        obs=pd.DataFrame(index=obs_names),
+        obsm={"X_spectral": np.asarray(evecs, dtype=np.float32)},
+        uns={"spectral_eigenvalue": np.asarray(evals, dtype=np.float64)},
+    )
+    slim.write_h5ad(f"{args.prefix}.spectral.h5ad")
+    params = {"matrix_key": args.matrix_key, "n_features": int(mask.sum()), "n_comps": n_comps,
+              "weighted_by_sd": weighted, "seed": args.seed}
+    summary = {
+        "step": "spectral",
+        "key": "X_spectral",
+        "n_obs": int(slim.n_obs),
+        "n_dims": int(evecs.shape[1]),
+        "n_isolated": int((~np.asarray(evecs).any(axis=1)).sum()),
+        "params": params,
+        "device": "gpu",
+        "versions": versions("anndata", "cupy-cuda12x"),
+        "runtime_s": round(time.time() - start, 1),
+    }
+    with open(f"{args.prefix}.spectral.json", "w") as handle:
+        json.dump(summary, handle, indent=2)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

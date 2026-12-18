@@ -1,6 +1,7 @@
 nextflow.enable.types = true
 
 include { SCANPY_UMAP } from '../../../modules/cellgeni/scanpy/umap'
+include { RAPIDSSINGLECELL_UMAP } from '../../../modules/cellgeni/rapidssinglecell/umap'
 include { SCANPY_PLOTEMBEDDING } from '../../../modules/cellgeni/scanpy/plotembedding'
 include { Neighbors; Umap; Plots } from '../../../workflows/types'
 include { umapArgs } from '../../../workflows/routes'
@@ -15,7 +16,8 @@ include { umapArgs } from '../../../workflows/routes'
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
- *   STEP 1   SCANPY_UMAP           once per embedding task, from its graph: a slim object with obsm['X_umap']
+ *   STEP 1   SCANPY_UMAP           once per embedding task, from its graph: a slim object with obsm['X_umap'];
+ *                                  RAPIDSSINGLECELL_UMAP instead when umap_engine is gpu
  *   STEP 2   back to runs          each run picks up its embedding task's UMAP
  *   STEP 3   gather per unit       a unit's UMAPs, as soon as all of its runs have one
  *   STEP 4   SCANPY_PLOTEMBEDDING  once per unit: the PNG figures
@@ -41,16 +43,25 @@ workflow VISUALISE {
     plot_args: String                  // "--dpi 150 --counts-key 'X'"
 
     main:
-    // STEP 1: SCANPY_UMAP, once per embedding task
-    // umaps: record(id, meta, umap, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap (atlas.gex.pca-02.umap.umap.h5ad).
-    // Runs that share an embedding task give the same record: unique keeps one.
-    umaps = SCANPY_UMAP(
-        graphs.map { g -> record(id: "${g.embedding_task}.umap", embedding: g.embedding, key: g.key, graph: g.graph) }
-            .unique()
-            .map { t -> record(id: t.id, meta: record(engine: umap_params['umap_engine']), embedding: t.embedding,
-                               embedding_key: t.key, neighbors: t.graph, scanpy_umap_args: umapArgs(umap_params),
-                               output_prefix: t.id) }
+    // STEP 1: SCANPY_UMAP or RAPIDSSINGLECELL_UMAP, once per embedding task, by umap_engine
+    // tasks: record(id, embedding, key, graph), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap. Runs that share an
+    // embedding task give the same record: unique keeps one.
+    tasks = graphs.map { g -> record(id: "${g.embedding_task}.umap", embedding: g.embedding, key: g.key, graph: g.graph) }
+        .unique()
+    def engine = umap_params['umap_engine']
+    // umaps: record(id, umap, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02.umap (atlas.gex.pca-02.umap.umap.h5ad),
+    // from the GPU module with --engine auto
+    umaps_cpu = SCANPY_UMAP(
+        tasks.filter { _t -> engine != 'gpu' }
+            .map { t -> record(id: t.id, embedding: t.embedding, embedding_key: t.key, neighbors: t.graph,
+                               scanpy_umap_args: umapArgs(umap_params), output_prefix: t.id) }
     )
+    umaps_gpu = RAPIDSSINGLECELL_UMAP(
+        tasks.filter { _t -> engine == 'gpu' }
+            .map { t -> record(id: t.id, embedding: t.embedding, embedding_key: t.key, neighbors: t.graph,
+                               rapidssinglecell_umap_args: umapArgs(umap_params), output_prefix: t.id) }
+    )
+    umaps = umaps_cpu.mix(umaps_gpu)
 
     // STEP 2: back to runs
     // run_umaps: Umap, 36, e.g. atlas.gex.pca_grid-01: each run with its embedding task's UMAP, joined by UMAP task
@@ -80,12 +91,12 @@ workflow VISUALISE {
         }
 
     // STEP 4: SCANPY_PLOTEMBEDDING, once per unit
-    // plotted: record(id, meta, plots), 12, e.g. atlas.shared ([sample.png, celltype.png, sample/pca.png,
+    // plotted: record(id, plots), 12, e.g. atlas.shared ([sample.png, celltype.png, sample/pca.png,
     // sample/lsi.png, celltype/pca.png, ...])
     plotted = SCANPY_PLOTEMBEDDING(
         per_unit.map { p ->
             def colours = plot_color_by ?: [p.n_batches > 1 ? batch_key : null, label_key].findAll { c -> c }.join(',')
-            record(id: p.unit, meta: record(nnz: p.nnz), adata: p.adata, umaps: p.umaps, names: p.names,
+            record(id: p.unit, nnz: p.nnz, adata: p.adata, umaps: p.umaps, names: p.names,
                    scanpy_plotembedding_args: (colours ? "--color '${colours}' " : '') + plot_args,
                    output_prefix: p.unit)
         }

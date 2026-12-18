@@ -1,0 +1,71 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/rapidssinglecell/umap
+version: 0.1.0
+kind: Process
+description: >
+  UMAP of an embedding on its kNN graph (a slim object as the neighbors modules write it) into a slim object with
+  obsm['X_umap'], with rapids-singlecell on a GPU; reads the embedding and the graph only. cellgeni/scanpy/umap is the
+  CPU module, with the same options and outputs. GPU layouts repeat only on the same GPU model.
+keywords:
+  - rapids-singlecell
+  - umap
+  - neighbors
+  - gpu
+  - rapids
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - rapids-singlecell:
+      description: GPU-accelerated single-cell analysis with RAPIDS.
+      homepage: https://rapids-singlecell.readthedocs.io/
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding object.
+      pattern: "*.h5ad"
+    - name: embedding_key
+      type: string
+      description: "obsm key of the embedding (default: the first one)."
+    - name: neighbors
+      type: file
+      description: "The embedding's kNN graph: a slim object with obsp connectivities and distances and uns['neighbors'], holding the embedding's cells."
+      pattern: "*.h5ad"
+    - name: rapidssinglecell_umap_args
+      type: string
+      description: Optional per-item options (--min-dist, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: umap
+      type: file
+      description: The slim UMAP object.
+      pattern: "*.umap.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.umap.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `rapids-singlecell`.
+    - name: version
+      type: string
+      description: versions topic, the rapids-singlecell version.

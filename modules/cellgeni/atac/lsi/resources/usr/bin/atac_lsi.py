@@ -2,7 +2,8 @@
 """Latent semantic indexing of an ATAC matrix: the truncated SVD that follows TF-IDF.
 
 Writes <prefix>.lsi.h5ad, a slim embedding: the cell names, obsm['X_lsi'] and uns['lsi'] (stdev = singular value /
-sqrt(n_cells - 1)). Also <prefix>.lsi.json, a summary. NumPy/SciPy on CPU, CuPy with --gpu.
+sqrt(n_cells - 1)). Also <prefix>.lsi.json, a summary. NumPy/SciPy, on CPU; cellgeni/cupy/lsi is the GPU counterpart,
+with the same options and outputs.
 
 The matrix is --matrix-key of --adata (X, layers/<name> or raw/X): normally the TF-IDF from atac/tfidf, or the counts
 when a run skips normalisation. Features: var['selected'] of --selected (a feature mask, matched to the input by name)
@@ -10,7 +11,7 @@ or every feature. Components are ordered by decreasing singular value and signed
 entry is positive (sklearn's svd_flip); cell embeddings are z-scored per component unless --no-scale-embeddings;
 --drop-first drops the first component, which mostly tracks sequencing depth (muon keeps it).
 
-The SVD is ARPACK's, through SciPy's svds as in muon (cupyx's svds on the GPU), from a start vector seeded by --seed.
+The SVD is ARPACK's, through SciPy's svds as in muon, from a start vector seeded by --seed.
 ARPACK spends nearly all its time in sparse matrix-vector products, which SciPy computes on one thread: here they use
 every CPU thread (numba), with each entry summed in SciPy's order, so the result is the same. 115,503 cells x 2.3M
 peaks (1.35e9 non-zeros) took 2 h with SciPy's products and 36 min on 8 threads (about 650 ARPACK iterations).
@@ -25,7 +26,6 @@ import platform
 import sys
 import time
 
-NNZ_LIMIT = 2**31 - 1
 log = logging.getLogger("lsi")
 
 
@@ -37,21 +37,6 @@ def open_store(path):
     import h5py
 
     return h5py.File(path, "r")
-
-
-def gpu_init():
-    import cupy
-    import rmm
-    from rmm.allocators.cupy import rmm_cupy_allocator
-
-    if cupy.cuda.runtime.getDeviceCount() < 1:
-        raise SystemExit("--gpu was given but no GPU is visible")
-    rmm.reinitialize(managed_memory=True, pool_allocator=False)
-    cupy.cuda.set_allocator(rmm_cupy_allocator)
-
-
-def to_cpu(x):
-    return x.get() if type(x).__module__.split(".")[0] in ("cupy", "cupyx") else x
 
 
 def versions(*packages):
@@ -104,7 +89,6 @@ def main(argv=None):
     parser.add_argument("--no-scale-embeddings", action="store_true", help="keep the raw left singular vectors")
     parser.add_argument("--drop-first", action="store_true", help="drop the first component")
     parser.add_argument("--seed", type=int, default=4, help="seed of ARPACK's start vector")
-    parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start = time.time()
@@ -149,32 +133,17 @@ def main(argv=None):
     if n_comps < args.n_comps + n_extra:
         log.warning("%d components requested, %d possible", args.n_comps, n_comps - n_extra)
 
-    if args.gpu:
-        if matrix.nnz > NNZ_LIMIT:
-            raise SystemExit(f"{matrix.nnz} non-zeros overflow cuSPARSE's int32 indices: run lsi on CPU")
-        gpu_init()
-        import cupy as xp
-        import cupyx.scipy.sparse as cpsp
-        from cupyx.scipy.sparse.linalg import svds
+    from scipy.sparse.linalg import svds
 
-        matrix = cpsp.csr_matrix(matrix)
-        svd_start = time.time()
-        xp.random.seed(args.seed)  # cupyx's svds draws its start vector from cupy.random
-        u, s, _ = svds(matrix, k=n_comps)
-    else:
-        import numpy as xp
-        from scipy.sparse.linalg import svds
-
-        svd_start = time.time()
-        u, s, _ = svds(parallel_operator(matrix), k=n_comps, random_state=args.seed)
+    svd_start = time.time()
+    u, s, _ = svds(parallel_operator(matrix), k=n_comps, random_state=args.seed)
     del matrix
     log.info("SVD of %d components: %.1f s", n_comps, time.time() - svd_start)
-    order = xp.argsort(s)[::-1]
+    order = np.argsort(s)[::-1]
     u, s = u[:, order], s[order]
-    signs = xp.sign(u[xp.argmax(xp.abs(u), axis=0), xp.arange(u.shape[1])])
+    signs = np.sign(u[np.argmax(np.abs(u), axis=0), np.arange(u.shape[1])])
     signs[signs == 0] = 1
     u = u * signs
-    u, s = to_cpu(u), to_cpu(s)
     if args.drop_first:
         u, s = u[:, 1:], s[1:]
     if not args.no_scale_embeddings:
@@ -194,8 +163,8 @@ def main(argv=None):
         "n_obs": int(slim.n_obs),
         "n_dims": int(u.shape[1]),
         "params": params,
-        "device": "gpu" if args.gpu else "cpu",
-        "versions": versions("anndata", "numpy", "scipy", "numba", "cupy-cuda12x"),
+        "device": "cpu",
+        "versions": versions("anndata", "numpy", "scipy", "numba"),
         "runtime_s": round(time.time() - start, 1),
     }
     with open(f"{args.prefix}.lsi.json", "w") as handle:

@@ -1,15 +1,15 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/pca
-version: 0.1.2
+version: 0.1.0
 kind: Process
 description: >
   PCA of an RNA matrix (normally the log-normalised highly variable genes) into a slim embedding (cell names,
-  obsm['X_pca'], varm['PCs'], uns['pca']). scanpy on CPU, rapids-singlecell when the task has an accelerator.
+  obsm['X_pca'], varm['PCs'], uns['pca']), with scanpy on CPU. cellgeni/rapidssinglecell/pca is the GPU module, with
+  the same options and outputs.
 keywords:
   - scanpy
   - pca
   - embedding
-  - gpu
   - single-cell
 license: MIT
 authors:
@@ -24,18 +24,13 @@ tools:
       homepage: https://scanpy.readthedocs.io/
       license:
         - BSD-3-Clause
-  - rapids-singlecell:
-      description: GPU-accelerated single-cell analysis with RAPIDS.
-      homepage: https://rapids-singlecell.readthedocs.io/
-      license:
-        - MIT
 input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: adata
       type: file
       description: RNA object holding the matrix (normally scanpy/hvg's output).
@@ -54,9 +49,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: embedding
       type: file
       description: The slim embedding.

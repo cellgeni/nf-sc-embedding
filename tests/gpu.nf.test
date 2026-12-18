@@ -1,7 +1,7 @@
 nextflow_pipeline {
 
-    // The GPU wiring end to end (--engine gpu > meta.engine > accelerator > the RAPIDS container and --nv), with scib
-    // on jax: in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    // The GPU wiring end to end (--engine gpu > the GPU modules, with accelerator, the RAPIDS container and --nv), with
+    // scib on jax: in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
     name "Test profiles on a GPU"
     script "../main.nf"
     tag "gpu"

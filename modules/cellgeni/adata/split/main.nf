@@ -16,14 +16,14 @@ process ADATA_SPLIT {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, split_by: String, adata_split_args: String?,
+    record(id: String, adata: Path, split_by: String, adata_split_args: String?,
            output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
 
     output:
-    record(id: id, meta: meta, parts: files("${task.ext.prefix}/*.h5ad"), manifest: file("${task.ext.prefix}/*.csv"))
+    record(id: id, parts: files("${task.ext.prefix}/*.h5ad"), manifest: file("${task.ext.prefix}/*.csv"))
 
     topic:
     record(process: task.process, tool: 'adata-cli', version: eval('adata --version')) >> 'versions'

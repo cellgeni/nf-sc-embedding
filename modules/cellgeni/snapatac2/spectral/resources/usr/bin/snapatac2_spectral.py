@@ -10,16 +10,16 @@ var['selected'] of --selected (a feature mask, matched to the input by name) or 
 The graph links every pair of cells by the cosine similarity of their rows; its normalised Laplacian is never formed
 (each Lanczos iteration multiplies by X and X^T), so the cost grows with the stored values, not with the number of
 cells squared. snapATAC2 weights features by IDF inside the similarity; here every feature weighs 1, and any weighting
-belongs to the normalisation step before (an IDF-weighted matrix gives snapATAC2's own embedding). CPU: snapATAC2
-spectral with feature weights of one. GPU (--gpu): a CuPy port of the same matrix-free algorithm (row L2
-normalisation, degree normalisation, eigsh on X~ X~^T - D^-1). With weighted_by_sd (default) only positive
-eigenvalues are kept and the vectors are scaled by their square roots, so the embedding may have fewer than --n-comps
-columns; one with none left fails.
+belongs to the normalisation step before (an IDF-weighted matrix gives snapATAC2's own embedding). This runs snapATAC2
+spectral, on CPU, with feature weights of one; cellgeni/cupy/spectral is the GPU counterpart, a CuPy port of the same
+matrix-free algorithm, with the same options and outputs. With weighted_by_sd (default) only positive eigenvalues are
+kept and the vectors are scaled by their square roots, so the embedding may have fewer than --n-comps columns; one
+with none left fails.
 
 Cells similar to no other cell (most have no values in the features) are embedded at the origin, and the summary
 counts them (n_isolated). snapATAC2 would give each such cell an eigenvalue-1 component of its own, far from every
 other cell, and fail (ARPACK error -9999) on a cell whose features no other cell has or that holds only stored zeros,
-so the CPU path runs it on the other cells.
+so it runs on the other cells.
 """
 
 import argparse
@@ -31,19 +31,7 @@ import platform
 import sys
 import time
 
-NNZ_LIMIT = 2**31 - 1
 log = logging.getLogger("spectral")
-
-ROW_SCALE = r"""
-extern "C" __global__ void row_scale(const int n_rows, const int* indptr, float* data, const float* scales) {
-    int row = blockIdx.x * blockDim.x + threadIdx.x;
-    if (row < n_rows) {
-        const float s = scales[row];
-        for (int j = indptr[row]; j < indptr[row + 1]; ++j) data[j] *= s;
-    }
-}
-"""
-
 
 def open_store(path):
     if str(path).rstrip("/").endswith(".zarr") or os.path.isdir(path):
@@ -53,17 +41,6 @@ def open_store(path):
     import h5py
 
     return h5py.File(path, "r")
-
-
-def gpu_init():
-    import cupy
-    import rmm
-    from rmm.allocators.cupy import rmm_cupy_allocator
-
-    if cupy.cuda.runtime.getDeviceCount() < 1:
-        raise SystemExit("--gpu was given but no GPU is visible")
-    rmm.reinitialize(managed_memory=True, pool_allocator=False)
-    cupy.cuda.set_allocator(rmm_cupy_allocator)
 
 
 def versions(*packages):
@@ -76,68 +53,10 @@ def versions(*packages):
     return found
 
 
-def spectral_gpu(matrix, n_comps, weighted_by_sd=True, random_state=0, eps=1e-8):
-    """CuPy port of snapATAC2's cosine spectral embedding (from cellgeni/nf-cluster snapatac2/cupyspectral), with
-    feature weights of one.
-
-    A cell's degree is the sum of its similarities to the other cells, computed as sum_f x_if (colsum_f - x_if): that
-    is exactly 0 for a cell similar to no other cell (most have no values in the features), where snapATAC2's
-    x (x^T 1) - 1 leaves float32 rounding noise that can pass eps. Such a cell is an isolated node, whose row and D^-1
-    term are zero, so it adds eigenvalue-0 directions and is embedded at the origin. (Clamping its degree to eps instead
-    gave eigenvalues near -1/eps: with 6 such cells in 115,503, float32 Lanczos returned NaN.) The Lanczos vectors are
-    float64; the sparse products stay float32.
-    """
-    import cupy as cp
-    import cupyx.scipy.sparse as cpsp
-    from cupyx.scipy.sparse.linalg import LinearOperator, eigsh
-
-    kernel = cp.RawKernel(ROW_SCALE, "row_scale")
-
-    def scale_rows(m, scales):
-        kernel(((m.shape[0] + 255) // 256,), (256,),
-               (cp.int32(m.shape[0]), m.indptr.astype(cp.int32), m.data, cp.asarray(scales, dtype=cp.float32)))
-
-    x = cpsp.csr_matrix(matrix.astype("float32"))
-    x.sum_duplicates()
-    x.eliminate_zeros()
-    n_cells = x.shape[0]
-    row_norm = cp.sqrt(cp.maximum(cp.asarray(x.multiply(x).sum(axis=1)).ravel(), 1e-12))
-    scale_rows(x, 1.0 / row_norm)
-    others = (x.T @ cp.ones(n_cells, dtype=cp.float32))[x.indices]
-    others -= x.data
-    others *= x.data
-    degree = cp.asarray(cpsp.csr_matrix((others, x.indices, x.indptr), shape=x.shape).sum(axis=1)).ravel()
-    del others
-    connected = degree > eps
-    if not bool(connected.all()):
-        log.warning("%d cells are similar to no other cell (most have no values in the features): they are "
-                    "embedded at the origin", int((~connected).sum()))
-    degree = cp.where(connected, degree, 1.0)
-    scale_rows(x, cp.where(connected, 1.0 / cp.sqrt(degree), 0.0))
-    inv_degree = cp.where(connected, 1.0 / degree, 0.0).astype(cp.float64)
-    xt = x.T.tocsr()
-
-    def matvec(v):
-        v = cp.asarray(v, dtype=cp.float64).ravel()
-        return (x @ (xt @ v.astype(cp.float32))).astype(cp.float64) - inv_degree * v
-
-    operator = LinearOperator((n_cells, n_cells), matvec=matvec, dtype=cp.float64)
-    v0 = cp.random.RandomState(random_state).standard_normal(n_cells)
-    evals, evecs = eigsh(operator, k=n_comps, which="LM", v0=v0 / cp.linalg.norm(v0))
-    order = cp.argsort(evals)[::-1]
-    evals, evecs = evals[order], evecs[:, order]
-    evecs[~connected] = 0  # exactly: Lanczos leaves rounding noise in directions of eigenvalue 0
-    if weighted_by_sd:
-        keep = evals > 0
-        evals = evals[keep]
-        evecs = evecs[:, keep] * cp.sqrt(evals)
-    return evals.get(), evecs.get()
-
-
 def degrees(matrix, block_nnz=1 << 26):
-    """Each cell's degree in the cosine graph, as spectral_gpu computes it but in float64: the sum of its similarities
-    to the other cells, sum_f x_if (colsum_f - x_if), x being the matrix with rows scaled to unit length. Two passes
-    over blocks of rows holding about block_nnz values, so that memory stays small."""
+    """Each cell's degree in the cosine graph, as cellgeni/cupy/spectral computes it but in float64: the sum of its
+    similarities to the other cells, sum_f x_if (colsum_f - x_if), x being the matrix with rows scaled to unit length.
+    Two passes over blocks of rows holding about block_nnz values, so that memory stays small."""
     import numpy as np
 
     n_cells = matrix.shape[0]
@@ -162,7 +81,7 @@ def degrees(matrix, block_nnz=1 << 26):
 
 def spectral_cpu(matrix, n_comps, weighted_by_sd=True, random_state=0, threads=1, eps=1e-8):
     """snapATAC2's spectral embedding (matrix: CSR without explicit zeros) with feature weights of one, and the cells
-    similar to no other cell (degree <= eps, as spectral_gpu decides) at the origin.
+    similar to no other cell (degree <= eps, as cellgeni/cupy/spectral decides) at the origin.
 
     snapATAC2 is run on the other cells: the embedding is the one it gives them in the whole matrix, without the
     components of the cells left out (which share eigenvalue 1 with the trivial component, so they come out mixed with
@@ -199,7 +118,6 @@ def main(argv=None):
     parser.add_argument("--no-weighted-by-sd", action="store_true", help="keep every eigenvector, unscaled")
     parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--threads", type=int, default=1)
-    parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start = time.time()
@@ -244,13 +162,7 @@ def main(argv=None):
     if matrix.nnz and matrix.data.min() < 0:
         raise SystemExit("the matrix holds negative values: cosine similarities would be negative, which the "
                          "spectral embedding's graph cannot take")
-    if args.gpu:
-        if matrix.nnz > NNZ_LIMIT:
-            raise SystemExit(f"{matrix.nnz} non-zeros overflow cuSPARSE's int32 indices: run spectral on CPU")
-        gpu_init()
-        evals, evecs = spectral_gpu(matrix, n_comps, weighted, args.seed)
-    else:
-        evals, evecs = spectral_cpu(matrix, n_comps, weighted, args.seed, args.threads)
+    evals, evecs = spectral_cpu(matrix, n_comps, weighted, args.seed, args.threads)
     if evecs.shape[1] == 0:
         raise SystemExit(f"no positive eigenvalue among the {n_comps} computed: the spectral embedding is empty")
     if evecs.shape[1] < n_comps:
@@ -271,8 +183,8 @@ def main(argv=None):
         "n_dims": int(evecs.shape[1]),
         "n_isolated": int((~np.asarray(evecs).any(axis=1)).sum()),
         "params": params,
-        "device": "gpu" if args.gpu else "cpu",
-        "versions": versions("anndata", "snapatac2", "cupy-cuda12x"),
+        "device": "cpu",
+        "versions": versions("anndata", "snapatac2"),
         "runtime_s": round(time.time() - start, 1),
     }
     with open(f"{args.prefix}.spectral.json", "w") as handle:

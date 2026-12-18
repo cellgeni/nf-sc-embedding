@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/scanpy/plotembedding
-version: 0.2.0
+version: 0.1.0
 kind: Process
 description: >
   UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison
@@ -28,9 +28,9 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: adata
       type: file
       description: Dataset object, for obs columns and genes.
@@ -52,9 +52,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: plots
       type: file
       description: "The figures: plots/<colour>[.<page>].png, every run side by side, and plots/<colour>/<run>.png."

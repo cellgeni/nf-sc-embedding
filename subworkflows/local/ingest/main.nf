@@ -45,18 +45,18 @@ workflow INGEST {
     // convert: the assays to rewrite, 3: S2.gex, S2.atac, S3.gex. A 10x input always; an AnnData one only to rename
     // its cells, so every assay with --barcode_delimiter.
     convert = assays.filter { a -> !isAnnData(a.source) || name_args }
-    // converted: record(id, meta, adata), 3: S2.gex (S2.gex.h5ad), S2.atac, S3.gex. Each alias has its fixed
+    // converted: record(id, adata), 3: S2.gex (S2.gex.h5ad), S2.atac, S3.gex. Each alias has its fixed
     // arguments; with --barcode_delimiter, they are followed by the cell naming, keyed by the assay's sample.
     converted = ADATA_CONVERT_GEX(
         convert.filter { a -> a.modality == 'gex' && !isAnnData(a.source) }
-            .map { a -> record(id: a.id, meta: null, source: a.source, to: 'h5ad',
+            .map { a -> record(id: a.id, source: a.source, to: 'h5ad',
                                adata_convert_args: "--feature-type 'Gene Expression' --var-names gene_ids" +
                                    (name_args ? " --key '${a.sample}' ${name_args}" : ''),
                                output_prefix: a.id) }
     ).mix(
         ADATA_CONVERT_ATAC(
             convert.filter { a -> a.modality == 'atac' && !isAnnData(a.source) }
-                .map { a -> record(id: a.id, meta: null, source: a.source, to: 'h5ad',
+                .map { a -> record(id: a.id, source: a.source, to: 'h5ad',
                                    adata_convert_args: '--feature-type Peaks' +
                                        (name_args ? " --key '${a.sample}' ${name_args}" : ''),
                                    output_prefix: a.id) }
@@ -64,7 +64,7 @@ workflow INGEST {
     ).mix(
         ADATA_CONVERT_RENAME(
             convert.filter { a -> isAnnData(a.source) }
-                .map { a -> record(id: a.id, meta: null, source: a.source, to: 'h5ad',
+                .map { a -> record(id: a.id, source: a.source, to: 'h5ad',
                                    adata_convert_args: "--key '${a.sample}' ${name_args}", output_prefix: a.id) }
         )
     )
@@ -80,10 +80,10 @@ workflow INGEST {
     // STEP 3: the metadata CSVs into obs
     // attach: the assays with a metadata file, 2: S1.gex, S1.atac (/data/S1/cells.csv)
     attach = stored.filter { st -> st.metadata }
-    // attached: record(id, meta, adata), 2: S1.gex (S1.gex.h5ad), S1.atac. A CSV with a sample_id column gives
+    // attached: record(id, adata), 2: S1.gex (S1.gex.h5ad), S1.atac. A CSV with a sample_id column gives
     // only this sample's rows.
     attached = ADATA_ATTACHOBS(
-        attach.map { st -> record(id: st.id, meta: null, adata: st.adata, metadata: st.metadata,
+        attach.map { st -> record(id: st.id, adata: st.adata, metadata: st.metadata,
                                   sample_id: st.sample, adata_attachobs_args: attach_args, output_prefix: st.id) }
     )
 

@@ -17,13 +17,13 @@ process ADATA_CONVERT {
     ]
 
     input:
-    record(id: String, meta: Record?, source: Path, to: String?, adata_convert_args: String?, output_prefix: String?)
+    record(id: String, source: Path, to: String?, adata_convert_args: String?, output_prefix: String?)
 
     stage:
     stageAs source, 'input/*'
 
     output:
-    record(id: id, meta: meta, adata: file(convertedName(task.ext.prefix, to)))
+    record(id: id, adata: file(convertedName(task.ext.prefix, to)))
 
     topic:
     record(process: task.process, tool: 'adata-cli', version: eval('adata --version')) >> 'versions'

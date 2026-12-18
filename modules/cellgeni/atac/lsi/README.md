@@ -1,16 +1,16 @@
 # cellgeni/atac/lsi
 
-LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim embedding (cell names, obsm['X_lsi'], uns['lsi']). NumPy/SciPy on CPU, CuPy when the task has an accelerator.
+LSI of an ATAC matrix (the truncated SVD that follows TF-IDF, normally of atac/tfidf's output) into a slim embedding (cell names, obsm['X_lsi'], uns['lsi']). ARPACK through SciPy, on CPU, its sparse products on every thread of the task; cellgeni/cupy/lsi is the GPU module, with the same options and outputs.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 ## Usage
 
 ```groovy
 include { ATAC_LSI } from './modules/cellgeni/atac/lsi'
 
-ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, selected: …, atac_lsi_args: …, output_prefix: …)))
+ATAC_LSI(channel.of(record(id: …, nnz: …, adata: …, selected: …, atac_lsi_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -18,7 +18,7 @@ ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, selected: …, atac_l
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `nnz` | integer | Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it. |
 | `adata` | file | ATAC object holding the matrix to decompose (normally atac/tfidf's output). |
 | `selected` | file | Optional feature mask (var['selected'], e.g. from snapatac2/selectfeatures), matched by name; the SVD is of the selected features. |
 | `atac_lsi_args` | string | Optional per-item options (--matrix-key, --n-comps, --no-scale-embeddings, --drop-first, --seed); ext.args, set by users, replaces them. |
@@ -29,7 +29,6 @@ ATAC_LSI(channel.of(record(id: …, meta: …, adata: …, selected: …, atac_l
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `embedding` | file | The slim embedding. |
 | `summary` | file | The step summary. |
 

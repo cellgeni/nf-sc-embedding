@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/selectfeatures
-version: 0.1.2
+version: 0.1.0
 kind: Process
 description: >
   Selects informative ATAC features with snapATAC2 into a feature mask: every feature of the input with
@@ -27,9 +27,9 @@ input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: adata
       type: file
       description: ATAC object (counts, or a normalised matrix with --subset).
@@ -44,9 +44,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: selected
       type: file
       description: The feature mask, or with --subset the selected features of the input.

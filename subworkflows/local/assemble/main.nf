@@ -93,13 +93,13 @@ workflow ASSEMBLE {
         }
 
     // STEP 2: ANNDATA_ASSEMBLE_EMBEDDINGS, once per unit
-    // slim: record(id, meta, assembled, listings, tables, arrays), 12, e.g. atlas.gex (atlas.gex.embeddings.h5ad: obs
+    // slim: record(id, assembled, listings, tables, arrays), 12, e.g. atlas.gex (atlas.gex.embeddings.h5ad: obs
     // and 10 obsm entries; atlas.gex.embeddings.embeddings.csv, .neighbors.csv and .umap.csv, with their JSON;
     // atlas.gex.embeddings.arrays/: obs_names.txt, embeddings/pca_grid-01.npy, ...,
     // neighbors/pca_grid-01.connectivities.npz, neighbors/pca_grid-01.distances.npz, ..., umap/pca_grid-01.npy, ...)
     slim = ANNDATA_ASSEMBLE_EMBEDDINGS(
         per_unit.map { d ->
-            record(id: d.unit, meta: null, adata: d.adata, embeddings: d.parts.collect { p -> p.file }.toList(),
+            record(id: d.unit, adata: d.adata, embeddings: d.parts.collect { p -> p.file }.toList(),
                    names: d.parts.collect { p -> p.name }.toList(), keys: d.parts.collect { p -> p.key }.toList(),
                    targets: d.parts.collect { p -> p.target }.toList(),
                    fields: d.parts.collect { p -> p.fields }.toList(),
@@ -112,13 +112,13 @@ workflow ASSEMBLE {
     )
 
     // STEP 3: ANNDATA_ASSEMBLE, once per unit of one dataset, with --assemble
-    // full: record(id, meta, assembled, listings, tables, arrays), 9 with --assemble, else none, e.g. atlas.gex
+    // full: record(id, assembled, listings, tables, arrays), 9 with --assemble, else none, e.g. atlas.gex
     // (atlas.gex.assembled.h5ad: the counts object with 10 more obsm entries; graphs are left out)
     full = ANNDATA_ASSEMBLE(
         per_unit.filter { d -> assemble && d.own }
             .map { d ->
                 def entries = d.parts.findAll { p -> p.key != 'obsp' }
-                record(id: d.unit, meta: null, adata: d.adata, embeddings: entries.collect { p -> p.file }.toList(),
+                record(id: d.unit, adata: d.adata, embeddings: entries.collect { p -> p.file }.toList(),
                        names: entries.collect { p -> p.name }.toList(), keys: entries.collect { p -> p.key }.toList(),
                        targets: entries.collect { p -> p.target }.toList(), fields: null,
                        groups: entries.collect { p -> p.group }.toList(), summaries: null, summary_names: null,
@@ -135,11 +135,11 @@ workflow ASSEMBLE {
             }.toList()
         }
     // ANNDATA_ASSEMBLE_SHARED, once per dataset of a shared folder
-    // objects: record(id, meta, assembled, listings, tables, arrays), 6, e.g. atlas.shared.gex
+    // objects: record(id, assembled, listings, tables, arrays), 6, e.g. atlas.shared.gex
     // (atlas.shared.gex.h5ad: its counts with the obsm entries of its 5 runs; atlas.shared.atac.h5ad has its 2)
     objects = ANNDATA_ASSEMBLE_SHARED(
         shared_sets.map { d ->
-            record(id: d.id, meta: null, adata: d.adata, embeddings: d.parts.collect { p -> p.file }.toList(),
+            record(id: d.id, adata: d.adata, embeddings: d.parts.collect { p -> p.file }.toList(),
                    names: d.parts.collect { p -> p.name }.toList(), keys: d.parts.collect { p -> p.key }.toList(),
                    targets: d.parts.collect { p -> p.target }.toList(), fields: null,
                    groups: d.parts.collect { p -> p.group }.toList(), summaries: null, summary_names: null,

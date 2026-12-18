@@ -2,11 +2,10 @@
 """Principal components of an RNA matrix: normally the log-normalised highly variable genes (scanpy/hvg's output).
 
 Writes <prefix>.pca.h5ad, a slim embedding: the cell names, obsm['X_pca'], the genes with varm['PCs'] and
-uns['pca'] (variance, variance ratio). Also <prefix>.pca.json, a summary. scanpy on CPU, rapids-singlecell with
---gpu. The matrix is --matrix-key of --adata (X, layers/<name> or raw/X), limited to var['selected'] of --selected (a
-feature mask, matched by name) when given. --scale scales each gene to unit variance in memory first (as
-sc.pp.scale, clipped at --scale-max-value). On the GPU, genes with no stored value are left out (rapids-singlecell
-refuses them) and get zero loadings.
+uns['pca'] (variance, variance ratio). Also <prefix>.pca.json, a summary. scanpy, on CPU. The matrix is
+--matrix-key of --adata (X, layers/<name> or raw/X), limited to var['selected'] of --selected (a feature mask, matched
+by name) when given. --scale scales each gene to unit variance in memory first (as sc.pp.scale, clipped at
+--scale-max-value). cellgeni/rapidssinglecell/pca is the GPU counterpart, with the same options and outputs.
 """
 
 import argparse
@@ -19,17 +18,6 @@ import sys
 import time
 
 log = logging.getLogger("pca")
-
-
-def gpu_init():
-    import cupy
-    import rmm
-    from rmm.allocators.cupy import rmm_cupy_allocator
-
-    if cupy.cuda.runtime.getDeviceCount() < 1:
-        raise SystemExit("--gpu was given but no GPU is visible")
-    rmm.reinitialize(managed_memory=True, pool_allocator=False)
-    cupy.cuda.set_allocator(rmm_cupy_allocator)
 
 
 def open_store(path):
@@ -73,10 +61,6 @@ def read_matrix(path, key, selected=None):
     return obs_names, var_names, matrix
 
 
-def to_cpu(x):
-    return x.get() if type(x).__module__.split(".")[0] in ("cupy", "cupyx") else x
-
-
 def versions(*packages):
     found = {"python": platform.python_version()}
     for package in packages:
@@ -95,11 +79,10 @@ def main(argv=None):
     parser.add_argument("--selected", help="feature mask, var['selected'] (default: every gene)")
     parser.add_argument("--n-comps", type=int, default=50)
     parser.add_argument("--no-zero-center", action="store_true", help="truncated SVD of the uncentred matrix")
-    parser.add_argument("--svd-solver", help="solver name as scanpy/rapids-singlecell know it (default: theirs)")
+    parser.add_argument("--svd-solver", help="solver name as scanpy knows it (default: its own)")
     parser.add_argument("--scale", action="store_true", help="scale each gene to unit variance first")
     parser.add_argument("--scale-max-value", type=float, help="clip scaled values (with --scale)")
     parser.add_argument("--seed", type=int, default=4)
-    parser.add_argument("--gpu", action="store_true", help="compute on the GPU")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start = time.time()
@@ -118,37 +101,20 @@ def main(argv=None):
     adata = ad.AnnData(X=matrix)
     del matrix
     options = {"n_comps": n_comps, "zero_center": not args.no_zero_center, "svd_solver": args.svd_solver}
-    if args.gpu:
-        gpu_init()
-        import rapids_singlecell as rsc
-        import scipy.sparse as sp
+    import scanpy as sc
 
-        # rapids-singlecell's sparse PCA refuses genes with no stored value. They add nothing to the components:
-        # leave them out, and rapids-singlecell gives them zero loadings.
-        expressed = np.ones(adata.n_vars, dtype=bool)
-        if sp.issparse(adata.X):
-            expressed = np.bincount(adata.X.tocsr().indices, minlength=adata.n_vars) > 0
-        if not expressed.all():
-            log.info("%d genes without a stored value left out of the GPU PCA", int((~expressed).sum()))
-        rsc.get.anndata_to_GPU(adata)
-        if args.scale:
-            rsc.pp.scale(adata, zero_center=True, max_value=args.scale_max_value)
-        rsc.pp.pca(adata, mask_var=None if expressed.all() else expressed, rng=args.seed, **options)
-    else:
-        import scanpy as sc
-
-        if args.scale:
-            sc.pp.scale(adata, zero_center=True, max_value=args.scale_max_value)
-        sc.pp.pca(adata, mask_var=None, random_state=args.seed, **options)
+    if args.scale:
+        sc.pp.scale(adata, zero_center=True, max_value=args.scale_max_value)
+    sc.pp.pca(adata, mask_var=None, random_state=args.seed, **options)
 
     info = adata.uns["pca"]
     slim = ad.AnnData(
         obs=pd.DataFrame(index=obs_names),
         var=pd.DataFrame(index=var_names),
-        obsm={"X_pca": np.asarray(to_cpu(adata.obsm["X_pca"]), dtype=np.float32)},
-        varm={"PCs": np.asarray(to_cpu(adata.varm["PCs"]), dtype=np.float32)},
-        uns={"pca": {"variance": np.asarray(to_cpu(info["variance"])),
-                     "variance_ratio": np.asarray(to_cpu(info["variance_ratio"]))}},
+        obsm={"X_pca": np.asarray(adata.obsm["X_pca"], dtype=np.float32)},
+        varm={"PCs": np.asarray(adata.varm["PCs"], dtype=np.float32)},
+        uns={"pca": {"variance": np.asarray(info["variance"]),
+                     "variance_ratio": np.asarray(info["variance_ratio"])}},
     )
     slim.write_h5ad(f"{args.prefix}.pca.h5ad")
 
@@ -161,8 +127,8 @@ def main(argv=None):
         "n_vars": int(len(var_names)),
         "variance_ratio_sum": float(np.sum(slim.uns["pca"]["variance_ratio"])),
         "params": params,
-        "device": "gpu" if args.gpu else "cpu",
-        "versions": versions("anndata", "scanpy", "rapids-singlecell-cu12"),
+        "device": "cpu",
+        "versions": versions("anndata", "scanpy"),
         "runtime_s": round(time.time() - start, 1),
     }
     with open(f"{args.prefix}.pca.json", "w") as handle:

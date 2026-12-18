@@ -1,13 +1,13 @@
 nextflow_process {
 
-    name "Test Process SNAPATAC2_SPECTRAL on a GPU"
+    name "Test Process CUPY_SPECTRAL"
     script "../main.nf"
-    process "SNAPATAC2_SPECTRAL"
+    process "CUPY_SPECTRAL"
 
     // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests. The
     // port's numbers against snapATAC2's are tests/python's test_gpu_spectral, in the same job.
     tag "gpu"
-    tag "snapatac2/spectral"
+    tag "cupy/spectral"
 
     test("spectral embedding of TF-IDF, on a GPU") {
         setup {
@@ -15,7 +15,7 @@ nextflow_process {
                 script "../../../atac/tfidf/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.atac', adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                       selected: null, atac_tfidf_args: null, output_prefix: null)
                     """
                 }
@@ -25,8 +25,8 @@ nextflow_process {
             process {
                 """
                 input[0] = ATAC_TFIDF.out.map { n ->
-                    record(id: n.id, meta: record(engine: 'gpu'), adata: n.normalized, selected: null,
-                           snapatac2_spectral_args: '--n-comps 10 --seed 0', output_prefix: null)
+                    record(id: n.id, adata: n.normalized, selected: null,
+                           cupy_spectral_args: '--n-comps 10 --seed 0', output_prefix: null)
                 }
                 """
             }

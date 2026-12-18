@@ -3,14 +3,14 @@
 Normalises each cell's total counts, then log1p-transforms them (scanpy's normalize_total and log1p), into a normalised object (X log-normalised, the cell names and the genes, no counts). Cell totals are over every gene; with a feature mask, only the selected genes are written. CPU only.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 ## Usage
 
 ```groovy
 include { SCANPY_LOG1PNORM } from './modules/cellgeni/scanpy/log1pnorm'
 
-SCANPY_LOG1PNORM(channel.of(record(id: …, meta: …, adata: …, selected: …, scanpy_log1pnorm_args: …, output_prefix: …)))
+SCANPY_LOG1PNORM(channel.of(record(id: …, nnz: …, adata: …, selected: …, scanpy_log1pnorm_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -18,7 +18,7 @@ SCANPY_LOG1PNORM(channel.of(record(id: …, meta: …, adata: …, selected: …
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. |
+| `nnz` | integer | Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it. |
 | `adata` | file | RNA object with whole-number counts. |
 | `selected` | file | Optional feature mask (var['selected'], e.g. from scanpy/hvg), matched by name. Only the selected genes are written; cell totals stay over every gene. |
 | `scanpy_log1pnorm_args` | string | Optional per-item options (--counts-key, --target-sum); ext.args, set by users, replaces them. |
@@ -29,7 +29,6 @@ SCANPY_LOG1PNORM(channel.of(record(id: …, meta: …, adata: …, selected: …
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. |
 | `normalized` | file | The normalised object. |
 | `summary` | file | The step summary. |
 

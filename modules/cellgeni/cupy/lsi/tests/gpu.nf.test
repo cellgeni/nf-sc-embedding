@@ -1,20 +1,20 @@
 nextflow_process {
 
-    name "Test Process ATAC_LSI on a GPU"
+    name "Test Process CUPY_LSI"
     script "../main.nf"
-    process "ATAC_LSI"
+    process "CUPY_LSI"
 
     // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
     tag "gpu"
-    tag "atac/lsi"
+    tag "cupy/lsi"
 
     test("30 LSI components of TF-IDF, first dropped, on a GPU") {
         setup {
             run("ATAC_TFIDF") {
-                script "../../tfidf/main.nf"
+                script "../../../atac/tfidf/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.atac', adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                       selected: null, atac_tfidf_args: null, output_prefix: null)
                     """
                 }
@@ -24,8 +24,8 @@ nextflow_process {
             process {
                 """
                 input[0] = ATAC_TFIDF.out.map { n ->
-                    record(id: n.id, meta: record(engine: 'gpu'), adata: n.normalized, selected: null,
-                           atac_lsi_args: '--n-comps 30 --drop-first', output_prefix: null)
+                    record(id: n.id, adata: n.normalized, selected: null,
+                           cupy_lsi_args: '--n-comps 30 --drop-first', output_prefix: null)
                 }
                 """
             }
@@ -33,7 +33,7 @@ nextflow_process {
         then {
             def out = process.out[0][0]
             def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
-            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/tests/main.nf.test.snap"))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/../../atac/lsi/tests/main.nf.test.snap"))
             def expected = cpu["30 LSI components of TF-IDF, first dropped"].content[0]
             def same = ['key', 'n_obs', 'n_dims', 'params']
             assertAll(

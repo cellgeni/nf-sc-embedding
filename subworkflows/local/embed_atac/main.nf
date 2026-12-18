@@ -4,7 +4,9 @@ include { SNAPATAC2_SELECTFEATURES as SNAPATAC2_SELECTFEATURES_BEFORE } from '..
 include { ATAC_TFIDF } from '../../../modules/cellgeni/atac/tfidf'
 include { SNAPATAC2_SELECTFEATURES as SNAPATAC2_SELECTFEATURES_AFTER } from '../../../modules/cellgeni/snapatac2/selectfeatures'
 include { ATAC_LSI } from '../../../modules/cellgeni/atac/lsi'
+include { CUPY_LSI } from '../../../modules/cellgeni/cupy/lsi'
 include { SNAPATAC2_SPECTRAL } from '../../../modules/cellgeni/snapatac2/spectral'
+include { CUPY_SPECTRAL } from '../../../modules/cellgeni/cupy/spectral'
 include { Run; Embedding } from '../../../workflows/types'
 include { accessibleArgs; lsiArgs; spectralArgs; stepBefore; tfidfArgs } from '../../../workflows/routes'
 
@@ -24,8 +26,9 @@ include { accessibleArgs; lsiArgs; spectralArgs; stepBefore; tfidfArgs } from '.
  *   STEP 3   SNAPATAC2_SELECTFEATURES_AFTER   once per selection task on TF-IDF (select_on normalized): the selected
  *                                             peaks of its TF-IDF task's object (--subset)
  *   STEP 4   ATAC_LSI                         once per LSI task, on what the step before it wrote, or on the counts:
- *                                             a slim object with X_lsi
- *   STEP 5   SNAPATAC2_SPECTRAL               once per spectral task, likewise: a slim object with X_spectral
+ *                                             a slim object with X_lsi; CUPY_LSI for the tasks whose engine is gpu
+ *   STEP 5   SNAPATAC2_SPECTRAL               once per spectral task, likewise: a slim object with X_spectral;
+ *                                             CUPY_SPECTRAL for the tasks whose engine is gpu
  *   STEP 6   back to runs                     each run picks up the files of its embedding task
  *
  * Runs share tasks, as in EMBED_GEX: each step turns the runs into tasks and drops the duplicates, and a task joins
@@ -59,10 +62,10 @@ workflow EMBED_ATAC {
     before_tasks = runs.filter { r -> r.steps[0] == 'accessible' }
         .map { r -> record(id: taskId(r, 'accessible'), adata: r.adata, nnz: r.nnz, args: accessibleArgs(r.params)) }
         .unique()
-    // before: record(id, meta, selected, summary), 1 on atlas.atac: atlas.atac.accessible
+    // before: record(id, selected, summary), 1 on atlas.atac: atlas.atac.accessible
     // (atlas.atac.accessible.selectfeatures.h5ad: every peak with var['selected'], no cells)
     before = SNAPATAC2_SELECTFEATURES_BEFORE(
-        before_tasks.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata,
+        before_tasks.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata,
                                        snapatac2_selectfeatures_args: t.args, output_prefix: t.id) }
     )
     // masks: product record(upstream, matrix, selected, summaries), 1 on atlas.atac: atlas.atac.accessible's mask,
@@ -83,10 +86,10 @@ workflow EMBED_ATAC {
         .mix(tfidf_tasks.filter { t -> t.upstream != null }.join(masks, by: 'upstream')
             .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, selected: t.selected,
                                summaries: t.summaries) })
-    // normalized: record(id, meta, normalized, summary), 1 on atlas.atac: atlas.atac.tfidf
+    // normalized: record(id, normalized, summary), 1 on atlas.atac: atlas.atac.tfidf
     // (atlas.atac.tfidf.tfidf.h5ad: TF-IDF of the selected peaks)
     normalized = ATAC_TFIDF(
-        tfidf_inputs.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.adata, selected: t.selected,
+        tfidf_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected,
                                        atac_tfidf_args: t.args, output_prefix: t.id) }
     )
     // matrices: product, 1 on atlas.atac: atlas.atac.tfidf's object, its output joined back on its input by id
@@ -103,10 +106,10 @@ workflow EMBED_ATAC {
         .unique()
     // after_inputs: each task with its TF-IDF task's product, joined by that task's id (many to one)
     after_inputs = after_tasks.join(matrices, by: 'upstream')
-    // after: record(id, meta, selected, summary), one per task (atlas.atac.accessible-02.selectfeatures.h5ad: the
+    // after: record(id, selected, summary), one per task (atlas.atac.accessible-02.selectfeatures.h5ad: the
     // selected peaks of the TF-IDF object)
     after = SNAPATAC2_SELECTFEATURES_AFTER(
-        after_inputs.map { t -> record(id: t.id, meta: record(nnz: t.nnz), adata: t.matrix,
+        after_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix,
                                        snapatac2_selectfeatures_args: t.args, output_prefix: t.id) }
     )
     // subsets: product, one per task, its output joined back on its input by id
@@ -115,7 +118,7 @@ workflow EMBED_ATAC {
     // products: every product an embedding can read, 1 on atlas.atac (masks, matrices and subsets)
     products = masks.mix(matrices).mix(subsets)
 
-    // STEP 4: ATAC_LSI, once per LSI task
+    // STEP 4: ATAC_LSI or CUPY_LSI, once per LSI task, by its engine
     // lsi_tasks: record(id, upstream, adata, nnz, args, engine), 1 on atlas.atac: atlas.atac.lsi, whose upstream is
     // atlas.atac.tfidf
     lsi_tasks = runs.filter { r -> 'lsi' in r.steps }
@@ -130,14 +133,22 @@ workflow EMBED_ATAC {
         .mix(lsi_tasks.filter { t -> t.upstream != null }.join(products, by: 'upstream')
             .map { t -> record(id: t.id, upstream: t.upstream, adata: t.adata, nnz: t.nnz, args: t.args,
                                engine: t.engine, matrix: t.matrix, selected: t.selected, summaries: t.summaries) })
-    // lsi: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.lsi (atlas.atac.lsi.lsi.h5ad), on the
-    // product's matrix, else the counts object (with the mask, if any)
-    lsi = ATAC_LSI(
-        lsi_inputs.map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz), adata: t.matrix ?: t.adata,
-                                     selected: t.selected, atac_lsi_args: t.args, output_prefix: t.id) }
+    // lsi: record(id, embedding, summary), 1 on atlas.atac: atlas.atac.lsi (atlas.atac.lsi.lsi.h5ad), on the
+    // product's matrix, else the counts object (with the mask, if any): the CPU tasks' outputs and the GPU tasks'
+    // (atlas.atac.lsi, whose engine is gpu)
+    lsi_cpu = ATAC_LSI(
+        lsi_inputs.filter { t -> t.engine != 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               atac_lsi_args: t.args, output_prefix: t.id) }
     )
+    lsi_gpu = CUPY_LSI(
+        lsi_inputs.filter { t -> t.engine == 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               cupy_lsi_args: t.args, output_prefix: t.id) }
+    )
+    lsi = lsi_cpu.mix(lsi_gpu)
 
-    // STEP 5: SNAPATAC2_SPECTRAL, once per spectral task
+    // STEP 5: SNAPATAC2_SPECTRAL or CUPY_SPECTRAL, once per spectral task, by its engine
     // spectral_tasks: record(id, upstream, adata, nnz, args, engine), 1 on atlas.atac: atlas.atac.spectral, whose
     // upstream is atlas.atac.tfidf
     spectral_tasks = runs.filter { r -> 'spectral' in r.steps }
@@ -151,12 +162,18 @@ workflow EMBED_ATAC {
         .mix(spectral_tasks.filter { t -> t.upstream != null }.join(products, by: 'upstream')
             .map { t -> record(id: t.id, upstream: t.upstream, adata: t.adata, nnz: t.nnz, args: t.args,
                                engine: t.engine, matrix: t.matrix, selected: t.selected, summaries: t.summaries) })
-    // spectral: record(id, meta, embedding, summary), 1 on atlas.atac: atlas.atac.spectral
-    spectral = SNAPATAC2_SPECTRAL(
-        spectral_inputs.map { t -> record(id: t.id, meta: record(engine: t.engine, nnz: t.nnz),
-                                          adata: t.matrix ?: t.adata, selected: t.selected,
-                                          snapatac2_spectral_args: t.args, output_prefix: t.id) }
+    // spectral: record(id, embedding, summary), 1 on atlas.atac: atlas.atac.spectral (GPU), as lsi
+    spectral_cpu = SNAPATAC2_SPECTRAL(
+        spectral_inputs.filter { t -> t.engine != 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               snapatac2_spectral_args: t.args, output_prefix: t.id) }
     )
+    spectral_gpu = CUPY_SPECTRAL(
+        spectral_inputs.filter { t -> t.engine == 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.matrix ?: t.adata, selected: t.selected,
+                               cupy_spectral_args: t.args, output_prefix: t.id) }
+    )
+    spectral = spectral_cpu.mix(spectral_gpu)
 
     // embedded: record(task, key, embedding, summaries, processed, processed_task), one per embedding task, 2 on
     // atlas.atac: atlas.atac.lsi (X_lsi) and atlas.atac.spectral (X_spectral), each output joined back on its input

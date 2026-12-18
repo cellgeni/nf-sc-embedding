@@ -11,7 +11,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
                 """
             }
@@ -33,7 +33,7 @@ nextflow_process {
                 script "../../hvg/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
                                       normalized: null, scanpy_hvg_args: '--counts-key layers/counts --flavor seurat_v3 --n-top-genes 300',
                                       output_prefix: null)
                     """
@@ -44,7 +44,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCANPY_HVG.out.map { s ->
-                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad"), selected: s.selected,
+                    record(id: s.id, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad"), selected: s.selected,
                            scanpy_log1pnorm_args: '--counts-key layers/counts', output_prefix: null)
                 }
                 """
@@ -62,7 +62,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
                                   selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                 """
             }
@@ -78,7 +78,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   selected: null, scanpy_log1pnorm_args: null, output_prefix: 'S1')
                 """
             }

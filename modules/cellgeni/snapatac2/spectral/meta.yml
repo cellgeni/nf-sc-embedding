@@ -1,18 +1,17 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/snapatac2/spectral
-version: 0.3.0
+version: 0.1.0
 kind: Process
 description: >
   Spectral embedding (Laplacian eigenmaps) of the full cosine-similarity graph of an ATAC matrix (normally
-  atac/tfidf's output) into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']).
-  snapATAC2's matrix-free algorithm with feature weights of one: snapATAC2 on CPU, a CuPy port when the task has an
-  accelerator. Cells similar to no other cell are embedded at the origin.
+  atac/tfidf's output) into a slim embedding (cell names, obsm['X_spectral'], uns['spectral_eigenvalue']). snapATAC2's
+  matrix-free algorithm with feature weights of one, on CPU; cellgeni/cupy/spectral, a CuPy port, is the GPU module,
+  with the same options and outputs. Cells similar to no other cell are embedded at the origin.
 keywords:
   - atac
   - spectral
   - embedding
   - snapatac2
-  - gpu
   - single-cell
 license: MIT
 authors:
@@ -27,18 +26,13 @@ tools:
       homepage: https://scverse.org/SnapATAC2/
       license:
         - MIT
-  - cupy:
-      description: NumPy and SciPy compatible array library for the GPU.
-      homepage: https://cupy.dev/
-      license:
-        - MIT
 input:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
     - name: adata
       type: file
       description: ATAC object holding the matrix to embed (normally atac/tfidf's output), without negative values.
@@ -57,9 +51,6 @@ output:
   - - name: id
       type: string
       description: Item id; default output name.
-    - name: meta
-      type: record
-      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
     - name: embedding
       type: file
       description: The slim embedding.

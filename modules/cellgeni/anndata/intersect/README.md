@@ -3,7 +3,7 @@
 Cuts two AnnData stores to the cell names they share, both in the first store's cell order, so the outputs list the same cells in the same order (the paired modalities of a multiome dataset). A store that already holds exactly those cells in that order is linked, not copied.
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
-one record (nf-core typed-records convention); `meta` passes through unchanged.
+one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
 
 A `.h5ad` store is read backed, so only the shared cells' rows are loaded; a `.zarr` store is read whole. The task
 stops when the stores share no cell. adata-cli's `subset` would stream the cut, but it keeps each store's own order;
@@ -14,7 +14,7 @@ this module uses anndata until adata-cli can follow the order of a names file.
 ```groovy
 include { ANNDATA_INTERSECT } from './modules/cellgeni/anndata/intersect'
 
-ANNDATA_INTERSECT(channel.of(record(id: …, meta: …, first: …, second: …, first_name: …, second_name: …, anndata_intersect_args: …, output_prefix: …)))
+ANNDATA_INTERSECT(channel.of(record(id: …, nnz: …, first: …, second: …, first_name: …, second_name: …, anndata_intersect_args: …, output_prefix: …)))
 ```
 
 ## Input
@@ -22,7 +22,7 @@ ANNDATA_INTERSECT(channel.of(record(id: …, meta: …, first: …, second: …,
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
+| `nnz` | integer | Optional number of stored values of the larger store's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it. |
 | `first` | file | The first AnnData store, whose cell order the outputs keep. |
 | `second` | file | The second AnnData store, in any cell order. |
 | `first_name` | string | The name of the first output, `<first_name>.h5ad`. |
@@ -35,7 +35,6 @@ ANNDATA_INTERSECT(channel.of(record(id: …, meta: …, first: …, second: …,
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `meta` | record | Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu). |
 | `first` | file | The first store, cut to the shared cells. |
 | `second` | file | The second store, cut to the same cells, in the same order. |
 | `obs_names` | file | The shared cell names, one per line, in the outputs' order. |

@@ -13,7 +13,7 @@ nextflow_process {
                 script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                     """
                 }
@@ -23,7 +23,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -34,7 +34,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_HVG.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
                                output_prefix: null)
                     }
                     """
@@ -46,7 +46,7 @@ nextflow_process {
                     """
                     input[0] = SCANPY_PCA.out.flatMap { p ->
                         ['run_a', 'run_b'].collect { name ->
-                            record(id: "\${p.id}.\${name}", meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding,
+                            record(id: "\${p.id}.\${name}", adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding,
                                    embedding_key: 'X_pca', baseline: p.embedding, baseline_key: 'X_pca', name: name,
                                    scibmetrics_benchmark_args: '--batch-key batch --label-key celltype', output_prefix: null)
                         }
@@ -59,7 +59,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCIBMETRICS_BENCHMARK.out.collect().map { all ->
-                    record(id: 'S1.rna', meta: null, scores: all.collect { s -> s.scores }, summaries: all.collect { s -> s.summary },
+                    record(id: 'S1.rna', scores: all.collect { s -> s.scores }, summaries: all.collect { s -> s.summary },
                            names: null, scibmetrics_collect_args: null, output_prefix: null)
                 }
                 """
@@ -84,7 +84,7 @@ nextflow_process {
                 script "../../../scanpy/log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                     """
                 }
@@ -94,7 +94,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -105,7 +105,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_HVG.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
                                output_prefix: null)
                     }
                     """
@@ -116,7 +116,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_PCA.out.map { p ->
-                        record(id: "\${p.id}.pca-01", meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding,
+                        record(id: "\${p.id}.pca-01", adata: file("${projectDir}/tests/data/rna.h5ad"), embedding: p.embedding,
                                embedding_key: 'X_pca', baseline: p.embedding, baseline_key: 'X_pca', name: 'pca-01',
                                scibmetrics_benchmark_args: '--batch-key batch --label-key celltype', output_prefix: null)
                     }
@@ -128,7 +128,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCIBMETRICS_BENCHMARK.out.map { s ->
-                    record(id: 'S1.rna', meta: null, scores: [s.scores, s.scores], summaries: [s.summary, s.summary],
+                    record(id: 'S1.rna', scores: [s.scores, s.scores], summaries: [s.summary, s.summary],
                            names: ['run_a', 'run_b'], scibmetrics_collect_args: null, output_prefix: null)
                 }
                 """
@@ -150,7 +150,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, scores: [file("${projectDir}/tests/data/metadata.csv")], summaries: [],
+                input[0] = record(id: 'S1.rna', scores: [file("${projectDir}/tests/data/metadata.csv")], summaries: [],
                                   names: null, scibmetrics_collect_args: null, output_prefix: null)
                 """
             }

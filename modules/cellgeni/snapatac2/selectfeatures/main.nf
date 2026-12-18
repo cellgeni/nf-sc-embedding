@@ -6,6 +6,7 @@ nextflow.enable.types = true
  * CPU only. Options in snapatac2_selectfeatures_args (per item) or ext.args (users): --counts-key (default X),
  * --n-features (default 100000), --filter-lower-quantile, --filter-upper-quantile (default 0.005 each), --whitelist,
  * --blacklist (BED), --subset.
+ * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process SNAPATAC2_SELECTFEATURES {
     tag id
@@ -18,13 +19,13 @@ process SNAPATAC2_SELECTFEATURES {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, snapatac2_selectfeatures_args: String?, output_prefix: String?)
+    record(id: String, nnz: Long?, adata: Path, snapatac2_selectfeatures_args: String?, output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
 
     output:
-    record(id: id, meta: meta, selected: file("${task.ext.prefix}.selectfeatures.h5ad"),
+    record(id: id, selected: file("${task.ext.prefix}.selectfeatures.h5ad"),
            summary: file("${task.ext.prefix}.selectfeatures.json"))
 
     topic:

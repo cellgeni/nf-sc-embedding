@@ -13,7 +13,7 @@ nextflow_process {
                 script "../../log1pnorm/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                       selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
                     """
                 }
@@ -23,7 +23,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_LOG1PNORM.out.map { n ->
-                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
                                scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
                     }
                     """
@@ -34,7 +34,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_HVG.out.map { p ->
-                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
                                output_prefix: null)
                     }
                     """
@@ -45,7 +45,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = SCANPY_PCA.out.map { p ->
-                        record(id: p.id, meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                        record(id: p.id, embedding: p.embedding, embedding_key: 'X_pca',
                                scanpy_neighbors_args: '--n-neighbors 10', output_prefix: null)
                     }
                     """
@@ -57,7 +57,7 @@ nextflow_process {
                     """
                     input[0] = SCANPY_PCA.out.join(SCANPY_NEIGHBORS.out.map { n -> record(id: n.id, neighbors: n.neighbors) }, by: 'id')
                         .map { p ->
-                            record(id: "\${p.id}.umap", meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                            record(id: "\${p.id}.umap", embedding: p.embedding, embedding_key: 'X_pca',
                                    neighbors: p.neighbors, scanpy_umap_args: null, output_prefix: null)
                         }
                     """
@@ -68,7 +68,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCANPY_UMAP.out.map { u ->
-                    record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                    record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                            umaps: [u.umap, u.umap], names: ['run_a', 'run_b'],
                            scanpy_plotembedding_args: "--color 'celltype,GENE0001,missing_column'", output_prefix: null)
                 }
@@ -91,7 +91,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
                                   umaps: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], scanpy_plotembedding_args: null,
                                   output_prefix: null)
                 """

@@ -13,7 +13,7 @@ nextflow_process {
                 script "../../../snapatac2/selectfeatures/main.nf"
                 process {
                     """
-                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                    input[0] = record(id: 'S1.atac', adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                       snapatac2_selectfeatures_args: '--n-features 1000', output_prefix: null)
                     """
                 }
@@ -23,7 +23,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SNAPATAC2_SELECTFEATURES.out.map { s ->
-                    record(id: s.id, meta: null, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
+                    record(id: s.id, adata: file("${projectDir}/tests/data/atac.h5ad"), selected: s.selected,
                            atac_tfidf_args: null, output_prefix: null)
                 }
                 """
@@ -44,7 +44,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.atac', adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                   selected: null, atac_tfidf_args: '--scale-factor 1000', output_prefix: null)
                 """
             }
@@ -61,7 +61,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                input[0] = record(id: 'S1.atac', adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
                                   selected: null, atac_tfidf_args: null, output_prefix: 'S1')
                 """
             }

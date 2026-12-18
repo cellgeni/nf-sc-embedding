@@ -27,7 +27,7 @@ process ANNDATA_ASSEMBLE {
     ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, embeddings: List<Path>, names: List<String>, keys: List<String>?,
+    record(id: String, adata: Path, embeddings: List<Path>, names: List<String>, keys: List<String>?,
            targets: List<String>?, fields: List<String>?, groups: List<String>?, summaries: List<Path>?,
            summary_names: List<String>?, anndata_assemble_args: String?, output_prefix: String?)
 
@@ -37,7 +37,7 @@ process ANNDATA_ASSEMBLE {
     stageAs summaries, 'summary*/*'
 
     output:
-    record(id: id, meta: meta, assembled: file("${task.ext.prefix}.h5ad"), listings: files("${task.ext.prefix}*.json"),
+    record(id: id, assembled: file("${task.ext.prefix}.h5ad"), listings: files("${task.ext.prefix}*.json"),
            tables: files("${task.ext.prefix}*.csv"), arrays: file("${task.ext.prefix}.arrays", optional: true))
 
     topic:
