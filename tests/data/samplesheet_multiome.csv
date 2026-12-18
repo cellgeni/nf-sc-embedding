@@ -1,0 +1,7 @@
+id,dataset,gex,atac
+S1,,tests/data/rna.h5ad,tests/data/atac.h5ad
+S3,,tests/data/rna_s2.h5ad,
+S1,both,tests/data/rna.h5ad,tests/data/atac.h5ad
+S2,both,tests/data/rna_s2.h5ad,tests/data/atac_s2.h5ad
+S1,mixed,tests/data/rna.h5ad,tests/data/atac.h5ad
+S3,mixed,tests/data/rna_s2.h5ad,

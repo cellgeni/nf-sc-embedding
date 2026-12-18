@@ -15,6 +15,8 @@ Outputs (all small enough to commit):
     rna.h5ad              S1 RNA counts in X (int32), obs: celltype, leiden (digit labels), batch
     atac.h5ad             S1 ATAC peak counts, same barcodes as rna.h5ad (paired), 20 all-zero peaks
     rna_s2.h5ad           S2 RNA counts; shares 50 barcodes with S1 (tests barcode suffixing)
+    atac_s2.h5ad          S2 ATAC peak counts, the barcodes of rna_s2.h5ad in another order (paired, as separately
+                          made files can be: shared-cell runs reorder one modality)
     rna_layercounts.h5ad  S1 RNA with log-normalised X and counts in layers['counts']
     multiome/filtered_feature_bc_matrix.h5   S1 as a 10x multiome .h5 (Gene Expression + Peaks)
     rna_mtx/              S2 RNA as a 10x mtx folder (matrix.mtx.gz, barcodes.tsv.gz, features.tsv.gz)
@@ -185,6 +187,14 @@ def main(out: Path) -> None:
     obs2 = ad.read_h5ad(out / "rna_s2.h5ad").obs
     embeddings_of(rna2, t2, obs2, erng).write_zarr(out / "embeddings_s2.zarr")
 
+    # S2's ATAC, its cells shuffled (its own generator, so the files below stay as they were)
+    arng = np.random.default_rng(3)
+    atac2 = atac_counts(arng, t2)
+    order2 = arng.permutation(bc2.size)
+    ad.AnnData(atac2[order2], obs=obs2[["celltype", "leiden"]].iloc[order2].copy(), var=var_atac).write_h5ad(
+        out / "atac_s2.h5ad", compression="gzip"
+    )
+
     # Cell metadata: drop ~10% of S1 cells, add 3 unknown barcodes, keep all S2 cells
     keep1 = np.sort(rng.choice(n1, size=int(n1 * 0.9), replace=False))
     meta = pd.concat(
@@ -203,7 +213,18 @@ def main(out: Path) -> None:
         # Each sample on its own, and both pooled into one dataset `all`
         "samplesheet_gex.csv": "id,dataset,gex\nS1,,{d}/rna.h5ad\nS2,,{d}/rna_s2.h5ad\nS1,all,{d}/rna.h5ad\nS2,all,{d}/rna_s2.h5ad\n",
         "samplesheet_atac.csv": "id,atac\nS1,{d}/atac.h5ad\n",
-        "samplesheet_paired.csv": "id,gex,atac\nS1,{d}/rna.h5ad,{d}/atac.h5ad\n",
+        "samplesheet_paired.csv": "id,gex,atac,metadata\nS1,{d}/rna.h5ad,{d}/atac.h5ad,{d}/metadata.csv\n",
+        # Multiome: samples S1 (paired) and S3 (gex only, S2's RNA), dataset `both` pooling the paired S1 and S2, and
+        # dataset `mixed` pooling S1 with S3, which has no ATAC
+        "samplesheet_multiome.csv": (
+            "id,dataset,gex,atac\n"
+            "S1,,{d}/rna.h5ad,{d}/atac.h5ad\n"
+            "S3,,{d}/rna_s2.h5ad,\n"
+            "S1,both,{d}/rna.h5ad,{d}/atac.h5ad\n"
+            "S2,both,{d}/rna_s2.h5ad,{d}/atac_s2.h5ad\n"
+            "S1,mixed,{d}/rna.h5ad,{d}/atac.h5ad\n"
+            "S3,mixed,{d}/rna_s2.h5ad,\n"
+        ),
         "samplesheet_10x.csv": "id,gex,atac\nS1,{d}/multiome/filtered_feature_bc_matrix.h5,{d}/multiome/filtered_feature_bc_matrix.h5\nS2,{d}/rna_mtx,\n",
         "samplesheet_metadata.csv": "id,gex,metadata\nS1,{d}/rna.h5ad,\nS2,{d}/rna_s2.h5ad,{d}/metadata_S2.csv\n",
         # One object cut into one dataset per value of its `batch` column
