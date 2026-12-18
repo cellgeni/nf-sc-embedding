@@ -10,6 +10,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
 | [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
 | [req85978_samplesheet.csv](req85978_samplesheet.csv), [req85978_runs.yml](req85978_runs.yml), [req85978.config](req85978.config) | `-c req85978.config` | A real run on the Sanger farm (below) |
+| [run_pipeline.bsub](run_pipeline.bsub) | `bsub < run_pipeline.bsub` | The pipeline as an LSF job on the Sanger farm, with the sheets above |
 
 ```bash
 nextflow run cellgeni/nf-sc-embedding -profile sanger \

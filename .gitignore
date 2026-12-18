@@ -26,6 +26,7 @@ results*/
 *.log
 *.log.[0-9]*
 *.bsub
+!examples/*.bsub
 !tests/scripts/*.bsub
 
 # Python

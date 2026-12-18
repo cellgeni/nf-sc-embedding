@@ -71,13 +71,24 @@ parameters; [Runs and grids](guides/runs.md) shows how runs share their steps.
 
 ## 3. Run
 
-Nextflow runs as a head job that submits every task to LSF and waits for them, so start it as an LSF job itself:
+Nextflow runs as a head job that submits every task to LSF and waits for them, so start it as an LSF job itself.
+[`examples/run_pipeline.bsub`](https://github.com/cellgeni/nf-sc-embedding/blob/main/examples/run_pipeline.bsub) is
+such a job: copy it next to your sheets, set their names in it, and submit it:
 
 ```bash
-bsub -q long -n 2 -M 8000 -R "select[mem>8000] rusage[mem=8000]" -o nextflow.%J.out \
+bsub < run_pipeline.bsub
+```
+
+The same as one command:
+
+```bash
+bsub -q oversubscribed -n 1 -M 8G -R "select[mem>8G] rusage[mem=8G]" -o nextflow.%J.out \
     nextflow run cellgeni/nf-sc-embedding -r main -profile sanger \
         --input samplesheet.csv --runs runs.yml --outdir results
 ```
+
+The head job needs little memory but stays alive until the last task ends: the `oversubscribed` queue runs a job for
+up to 30 days.
 
 Before any task starts, the log lists every run and the tasks it needs. Runs that agree on a step share its task:
 
