@@ -5,6 +5,7 @@
 #
 #   tests/scripts/upload_test_data.sh v2
 #
+# It runs from any account's checkout (git is told the checkout is safe, and the manifest is left readable to all).
 # A version is uploaded once and never changed. Regenerated data goes to the next version, and the new manifest, the
 # --irods_root default in tests/fetch_data.nf and the snapshots that change with the data are committed together.
 set -euo pipefail
@@ -17,11 +18,13 @@ if ils "$root" > /dev/null 2>&1; then
 fi
 
 cd tests/data
-mapfile -t files < <(git ls-files --others --ignored --exclude-standard . | sort)
+# the uploading account does not own the checkout, which git refuses ("dubious ownership") without safe.directory
+mapfile -t files < <(git -c safe.directory='*' ls-files --others --ignored --exclude-standard . | sort)
 [[ ${#files[@]} -gt 0 ]] || { echo "no data files in tests/data: run make_test_data.py first" >&2; exit 1; }
 
 imkdir -p "$root"
-manifest=$(mktemp)
+manifest=$(mktemp irods.csv.XXXXXX)
+trap 'rm -f "$manifest"' EXIT
 echo "path,md5" > "$manifest"
 for f in "${files[@]}"; do
     [[ "$(dirname "$f")" == . ]] || imkdir -p "$root/$(dirname "$f")"
@@ -34,5 +37,6 @@ for f in "${files[@]}"; do
     fi
     echo "$f,$local_md5" >> "$manifest"
 done
+chmod 644 "$manifest"
 mv "$manifest" irods.csv
 echo "uploaded ${#files[@]} files to $root and wrote tests/data/irods.csv"
