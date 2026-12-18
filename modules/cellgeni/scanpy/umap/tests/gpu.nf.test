@@ -1,0 +1,80 @@
+nextflow_process {
+
+    name "Test Process SCANPY_UMAP on a GPU"
+    script "../main.nf"
+    process "SCANPY_UMAP"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "scanpy/umap"
+
+    test("UMAP of a PCA embedding, on a GPU") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_NEIGHBORS") {
+                script "../../neighbors/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.map { p ->
+                        record(id: p.id, meta: null, embedding: p.embedding, embedding_key: 'X_pca',
+                               scanpy_neighbors_args: '--n-neighbors 10', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.join(SCANPY_NEIGHBORS.out.map { n -> record(id: n.id, neighbors: n.neighbors) }, by: 'id')
+                    .map { p ->
+                        record(id: "\${p.id}.umap", meta: record(engine: 'gpu'), embedding: p.embedding, embedding_key: 'X_pca',
+                               neighbors: p.neighbors, scanpy_umap_args: '--min-dist 0.3', output_prefix: null)
+                    }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/tests/main.nf.test.snap"))
+            def expected = cpu["UMAP of a PCA embedding"].content[0]
+            def same = ['key', 'source_key', 'n_obs', 'params']
+            assertAll(
+                { assert process.success },
+                { assert summary.device == 'gpu' },
+                { assert summary.subMap(same) == expected.subMap(same) }
+            )
+        }
+    }
+}

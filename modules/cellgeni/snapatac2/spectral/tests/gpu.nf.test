@@ -1,0 +1,46 @@
+nextflow_process {
+
+    name "Test Process SNAPATAC2_SPECTRAL on a GPU"
+    script "../main.nf"
+    process "SNAPATAC2_SPECTRAL"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests. The
+    // port's numbers against snapATAC2's are tests/python's test_gpu_spectral, in the same job.
+    tag "gpu"
+    tag "snapatac2/spectral"
+
+    test("spectral embedding of TF-IDF, on a GPU") {
+        setup {
+            run("ATAC_TFIDF") {
+                script "../../../atac/tfidf/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.atac', meta: null, adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                      selected: null, atac_tfidf_args: null, output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = ATAC_TFIDF.out.map { n ->
+                    record(id: n.id, meta: record(engine: 'gpu'), adata: n.normalized, selected: null,
+                           snapatac2_spectral_args: '--n-comps 10 --seed 0', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.atac.spectral.h5ad' },
+                { assert summary.device == 'gpu' },
+                { assert summary.params.matrix_key == 'X' },
+                { assert summary.n_dims > 0 && summary.n_dims <= 10 }
+            )
+        }
+    }
+}

@@ -1,0 +1,26 @@
+{
+    "test_multiome on a GPU: PCA, LSI, kNN, UMAP and scib on the GPU": {
+        "content": [
+            [
+                "S1.atac samples/S1/atac 400",
+                "S1.gex samples/S1/gex 400",
+                "S1.shared.atac samples/S1 400",
+                "S1.shared.gex samples/S1 400",
+                "S3.gex samples/S3 250",
+                "both.atac both/atac 650",
+                "both.gex both/gex 650",
+                "both.shared.atac both 650",
+                "both.shared.gex both 650",
+                "mixed.atac mixed/atac 400",
+                "mixed.gex mixed/gex 650",
+                "mixed.shared.atac mixed 400",
+                "mixed.shared.gex mixed 400"
+            ]
+        ],
+        "timestamp": "2026-12-18T18:10:20.065582284",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

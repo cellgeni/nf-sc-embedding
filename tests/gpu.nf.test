@@ -1,0 +1,34 @@
+nextflow_pipeline {
+
+    // The GPU wiring end to end (--engine gpu > meta.engine > accelerator > the RAPIDS container and --nv), with scib
+    // on jax: in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    name "Test profiles on a GPU"
+    script "../main.nf"
+    tag "gpu"
+
+    test("test_multiome on a GPU: PCA, LSI, kNN, UMAP and scib on the GPU") {
+        config "../conf/test_multiome.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                engine = 'gpu'
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def listings = []
+            new File(outputDir).eachFileRecurse { f -> if (f.path.endsWith('/embeddings/embeddings.csv')) listings << f.path }
+            def devices = listings.collectMany { path -> Outputs.rows(path).collect { r -> r.device } }.unique()
+            def scib = Outputs.rows("${outputDir}/index/scib.csv")
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert listings && devices == ['gpu'] },
+                { assert scib },
+                // the same folders and cells as on the CPU (tests/main.nf.test)
+                { assert snapshot(Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+}

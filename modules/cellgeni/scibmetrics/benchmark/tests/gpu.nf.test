@@ -1,0 +1,72 @@
+nextflow_process {
+
+    name "Test Process SCIBMETRICS_BENCHMARK on a GPU"
+    script "../main.nf"
+    process "SCIBMETRICS_BENCHMARK"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "scibmetrics/benchmark"
+
+    test("scores of a PCA against itself as the baseline, on a GPU") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', meta: null, adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, meta: null, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, meta: null, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: p.id, meta: record(engine: 'gpu'), adata: file("${projectDir}/tests/data/rna.h5ad"),
+                           embedding: p.embedding, embedding_key: 'X_pca', baseline: p.embedding, baseline_key: 'X_pca',
+                           name: 'pca', scibmetrics_benchmark_args: '--batch-key batch --label-key celltype --fraction 0.5',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def metrics = file(out.scores).readLines().drop(1).collect { line -> line.split(',')[1] }
+            assertAll(
+                { assert process.success },
+                // jax fails rather than fall back to the CPU, and says where it ran
+                { assert summary.jax_backend == 'gpu' },
+                { assert Math.abs(summary.n_cells - 200) <= 5 },
+                { assert summary.metrics == 'all' && summary.n_labelled == 400 },
+                { assert 'PCR comparison' in metrics },
+                { assert metrics.size() >= 8 }
+            )
+        }
+    }
+}
