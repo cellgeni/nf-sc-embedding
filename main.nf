@@ -910,7 +910,9 @@ def helpBefore() -> String {
 
     Rows with the same `dataset` are pooled into one dataset; without one, a sample is a dataset of its own. gex and
     atac take an .h5ad or .zarr store, a 10x .h5 file or a 10x mtx folder. split_by cuts a one-row dataset into one
-    dataset per value of an obs column.
+    dataset per value of an obs column. A dataset given both gex and atac (S1 above) embeds them on the cells they
+    share, side by side in its folder: --multiome_mode independent embeds each on its own cells instead, all does
+    both.
 
     == runs sheet (YAML or JSON) ==
     - route: gex:pca
