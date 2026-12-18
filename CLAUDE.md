@@ -2,8 +2,9 @@
 
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
 and multiome AnnData, per sample or pooled, with hyperparameter grids, UMAP figures and scib-metrics scores. It took
-over the representation layer of cellgeni/nf-metacells. Design, contracts and roadmap:
-[docs/developers/architecture.md](docs/developers/architecture.md).
+over the representation layer of cellgeni/nf-metacells. Design and contracts:
+[docs/developers/architecture.md](docs/developers/architecture.md); the plan after 0.1.0:
+[docs/developers/roadmap.md](docs/developers/roadmap.md).
 
 ## Environment (Sanger farm)
 
@@ -378,7 +379,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Versions:** pipeline releases and modules use semver at 0.x (the user's rule): a breaking change bumps the minor
   version (0.1.2 to 0.2.0), anything else the patch, and none goes to 1.0.0 until the user says so.
   - A pipeline release sets `manifest.version`, heads its `CHANGELOG.md` section with the version and date,
-    fast-forwards `main` and tags it. The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
+    fast-forwards `main`, tags it, and publishes a GitHub release whose notes summarise that section (`gh release
+    create <version> --notes-file ...`). The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
     `26-342`) were never released.
   - Modules are published from `modules/cellgeni/` to the `cellgeni` registry namespace (none is yet). Published
     versions are never changed: bump them.
