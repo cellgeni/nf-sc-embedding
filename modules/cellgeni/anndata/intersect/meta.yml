@@ -1,0 +1,87 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/anndata/intersect
+version: 0.1.0
+kind: Process
+description: >
+  Cuts two AnnData stores to the cell names they share, both in the first store's cell order, so the outputs list the
+  same cells in the same order (the paired modalities of a multiome dataset). A store that already holds exactly
+  those cells in that order is linked, not copied.
+keywords:
+  - anndata
+  - multiome
+  - barcodes
+  - subset
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk.
+      homepage: https://anndata.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: first
+      type: file
+      description: The first AnnData store, whose cell order the outputs keep.
+      pattern: "*.{h5ad,zarr}"
+    - name: second
+      type: file
+      description: The second AnnData store, in any cell order.
+      pattern: "*.{h5ad,zarr}"
+    - name: first_name
+      type: string
+      description: The name of the first output, <first_name>.h5ad.
+    - name: second_name
+      type: string
+      description: The name of the second output, <second_name>.h5ad.
+    - name: anndata_intersect_args
+      type: string
+      description: "Optional per-item options (none yet); ext.args, set by users, replaces them."
+    - name: output_prefix
+      type: string
+      description: Optional prefix of the names list and the summary (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: meta
+      type: record
+      description: "Optional metadata, passed through unchanged. Pipelines may set `meta.engine` (cpu|gpu)."
+    - name: first
+      type: file
+      description: The first store, cut to the shared cells.
+      pattern: "*.h5ad"
+    - name: second
+      type: file
+      description: The second store, cut to the same cells, in the same order.
+      pattern: "*.h5ad"
+    - name: obs_names
+      type: file
+      description: The shared cell names, one per line, in the outputs' order.
+      pattern: "*.obs_names.txt"
+    - name: summary
+      type: file
+      description: "Cell counts (n_first, n_second, n_shared) and whether the second store was reordered (second_reordered)."
+      pattern: "*.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `anndata`.
+    - name: version
+      type: string
+      description: versions topic, the anndata version.

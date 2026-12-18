@@ -1,0 +1,99 @@
+nextflow_process {
+
+    name "Test Process ANNDATA_INTERSECT"
+    script "../main.nf"
+    process "ANNDATA_INTERSECT"
+
+    tag "modules"
+    tag "anndata/intersect"
+
+    test("paired RNA and ATAC of one sample, in one order: linked") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared', meta: null,
+                                  first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  second: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  first_name: 'S1.shared.gex', second_name: 'S1.shared.atac',
+                                  anndata_intersect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(new File("${out.summary}"))
+            assertAll(
+                { assert process.success },
+                { assert file(out.first).name == 'S1.shared.gex.h5ad' },
+                { assert file(out.second).name == 'S1.shared.atac.h5ad' },
+                { assert summary == [n_first: 400, n_second: 400, n_shared: 400, second_reordered: false] },
+                { assert file(out.obs_names).readLines().size() == 400 }
+            )
+        }
+    }
+
+    test("paired RNA and ATAC in another cell order: reordered") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S2.shared', meta: null,
+                                  first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
+                                  second: file("${projectDir}/tests/data/atac_s2.h5ad", checkIfExists: true),
+                                  first_name: 'S2.shared.gex', second_name: 'S2.shared.atac',
+                                  anndata_intersect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(new File("${out.summary}"))
+            assertAll(
+                { assert process.success },
+                { assert summary == [n_first: 250, n_second: 250, n_shared: 250, second_reordered: true] },
+                { assert file(out.obs_names).readLines() == file(out.obs_names).readLines().toSorted() }
+            )
+        }
+    }
+
+    test("two samples sharing some barcodes: cut to those") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S2_S1', meta: null,
+                                  first: file("${projectDir}/tests/data/rna_s2.h5ad", checkIfExists: true),
+                                  second: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  first_name: 'S2', second_name: 'S1', anndata_intersect_args: null,
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(new File("${out.summary}"))
+            assertAll(
+                { assert process.success },
+                { assert summary == [n_first: 250, n_second: 400, n_shared: 50, second_reordered: false] },
+                { assert file(out.obs_names).readLines().size() == 50 }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared', meta: null,
+                                  first: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  second: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  first_name: 'S1.shared.gex', second_name: 'S1.shared.atac',
+                                  anndata_intersect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].second).name == 'S1.shared.atac.h5ad'
+        }
+    }
+}
