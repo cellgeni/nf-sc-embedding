@@ -23,6 +23,10 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
     (pending reason "Affinity resource requirement cannot be met"; tic-4101 found it idle too).
   - `tiger22-inference` runs on NVIDIA L40S (46 GB, sm_89) nodes `farm-gpu04xx`; on the night of 2026-12-09 it
     started jobs within a minute. Every GPU check on real data so far ran there.
+  - On 2026-12-18 `tiger22-inference` held our tasks for 3 h behind another account's 241 pending jobs, with 12
+    running, while `gpu` ran 41 and had 58 pending. The `gpu` queue's esub refuses an `sXXXX` group ("not an AI
+    acceleration queue"), so it runs without a cost code: `examples/req85978.config` sets one, and only a config
+    file can set it back to `null` (`.dev/req85978/gpu_queue.config`).
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it. Claude's sandbox cannot run commands in a git worktree under `.dev/` (bwrap: "Can't mkdir parents …
