@@ -19,6 +19,12 @@ level predict, and keep how far each count is from that prediction, in units of 
 removed by the model, the variance is stabilised by the denominator, and genes are selected by the variance of their
 residuals: one model does normalisation, variance stabilisation and gene selection.
 
+{: .warning }
+**The output is dense, so not recommended for large datasets.** The residual of a zero count is not zero, so the
+matrix takes cells × genes × 4 bytes in float32: 100,000 cells × 36,601 genes is about 14.6 GB. Selecting genes
+first limits it: 5,000 genes of the same cells take 2 GB, which is why the residuals are usually computed for the
+selected genes only.
+
 1. TOC
 {:toc}
 
