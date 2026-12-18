@@ -96,6 +96,7 @@ jobs:
           - { profile: test_scib }
           - { profile: test_embeddings }
           - { profile: test_steps }
+          - { profile: test_multiome }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -133,4 +134,25 @@ jobs:
           if "${{ matrix.profile }}" == "test_steps":
               assert len(rows) == 5, f"test_steps makes 5 processed matrices, not {len(rows)}"
           print(f"{len(rows)} processed matrices")
+          PY
+      - name: Multiome datasets are in their folders
+        if: matrix.profile == 'test_multiome'
+        run: |
+          python3 - <<'PY'
+          import csv, glob, os
+          rows = {r["id"]: r for r in csv.DictReader(open("results/index/datasets.csv"))}
+          expected = {"both.shared.gex": "both", "both.shared.atac": "both", "both.gex": "both/gex",
+                      "both.atac": "both/atac", "mixed.shared.gex": "mixed", "mixed.shared.atac": "mixed",
+                      "mixed.gex": "mixed/gex", "mixed.atac": "mixed/atac", "S1.shared.gex": "samples/S1",
+                      "S1.shared.atac": "samples/S1", "S1.gex": "samples/S1/gex", "S1.atac": "samples/S1/atac",
+                      "S3.gex": "samples/S3"}
+          wrong = {k: (rows[k]["dir"] if k in rows else None, v) for k, v in expected.items()
+                   if k not in rows or rows[k]["dir"] != v}
+          assert not wrong and len(rows) == len(expected), f"datasets and folders: {wrong}, {sorted(rows)}"
+          # S3 has no atac: mixed's shared cells are S1's
+          assert rows["mixed.shared.gex"]["n_obs"] == rows["S1.gex"]["n_obs"], "mixed's shared cells are not S1's"
+          assert os.path.exists("results/both/scib/both.shared.scib.csv"), "no scib table for both's shared cells"
+          slim = glob.glob("results/both/*.embeddings.h5ad") + glob.glob("results/samples/S1/*.embeddings.h5ad")
+          assert not slim, f"a shared folder has a slim object: {slim}"
+          print(f"{len(rows)} datasets in their folders")
           PY
