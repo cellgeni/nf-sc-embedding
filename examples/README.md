@@ -13,8 +13,12 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 
 ```bash
 nextflow run cellgeni/nf-sc-embedding -profile sanger \
-    --input samplesheet.csv --runs runs.yml --outdir results
+    --input samplesheet.csv --runs runs.yml --multiome_mode all --outdir results
 ```
+
+`--multiome_mode all` because `atlas` is multiome but S3 gives it RNA only: under the default, `shared`, that stops
+the launch. With `all`, S3 is left out of `atlas`'s shared cells (with a warning) and each modality also runs on its
+own cells.
 
 ## Samplesheet
 
@@ -40,7 +44,9 @@ dataset.
 | `S1`, `S2`, `S3` with `dataset` `atlas` | The same samples again, pooled | `atlas.gex` (S1, S2, S3), `atlas.atac` (S1, S2) |
 | `pbmc` | One object with every donor's cells | One dataset per value of obs `donor`: `pbmc.D1.gex`, `pbmc.D2.gex`, … |
 
-S3 has no ATAC file, so `atlas.atac` pools only S1 and S2. `donor` is a column of the `pbmc` object's obs, not a
+S3 has no ATAC file, so `atlas.atac` pools only S1 and S2. S1, S2 and `atlas` are multiome, so with
+`--multiome_mode all` each also gets two datasets of the cells its RNA and ATAC share: `S1.shared.gex` and
+`S1.shared.atac`, and the same for S2 and `atlas` (S1 and S2 only). `donor` is a column of the `pbmc` object's obs, not a
 file: the pipeline cuts the object by its values, and embeds each part rather than the whole object.
 
 | Column | Required | Value |
@@ -153,9 +159,14 @@ sequencing batch. They are checked at the end of every development phase, on top
 | Datasets | From | Shows |
 |---|---|---|
 | `HCA_SkO15716945.gex`, `.atac`, and the 3 other samples | each sample's cellranger-arc raw `.h5` file, cut to the cells of `20251030_macs_broad.csv`, with their cell types | a 10x multiome input, shared metadata picked by `sample_id` |
+| `HCA_SkO15716945.shared.gex`, `.shared.atac`, and the same for the 3 other samples | each sample's two datasets, cut to the cells both have (all of them: one `.h5` file gives both) | `--multiome_mode all`: the shared cells |
 | `sko.gex` | the same 4 files, pooled | pooling with `--barcode_delimiter`, batch column `sample_id` |
 | `sko.atac` | the 4 samples' cells of nfatac_screen's combined object | an AnnData input used as it is (one peak set for every sample) |
 | `sko_split.<sample_id>.atac` | the same object, split by `sample_id` | `split_by` |
+
+`sko` is multiome too, but its RNA and ATAC come from different rows (`sko4` gives its ATAC), so no sample is paired
+in it: `--multiome_mode all` leaves it out of the shared runs, with a warning, and the default `shared` would stop the
+launch.
 
 The ATAC object is made once, with adata-cli (about 2 minutes; 17,888 cells x 2,337,084 peaks, 6.7 GB):
 
