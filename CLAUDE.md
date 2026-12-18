@@ -134,11 +134,14 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   the output block only reads `dir`. Each folder holds the counts object, the slim object of every embedding and
   UMAP (none in a shared folder: ANNDATA_ASSEMBLE_SHARED gives each of its datasets its counts object with its runs'
   obsm entries, published as `DatasetRow.copy`), each run's embedding and UMAP as numpy files and its kNN graph as
-  two npz files (`embeddings/<run>.npy`, `umap/<run>.npy`, `neighbors/<run>.connectivities.npz` and
-  `.distances.npz`, rows in `obs_names.txt`'s order), and a listing per folder (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
+  two npz files (`embeddings/runs/<run>.npy`, `umap/runs/<run>.npy`, `neighbors/connectivities/<run>.npz` and
+  `neighbors/distances/<run>.npz`, rows in the order of the folder's `obs_names.txt`), and a listing per folder
+  (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
   task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`), and `processed/`: the matrix each embedding read
-  (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/<task>.h5ad` with a
-  `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object). `index/`
+  (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/tasks/<task>.h5ad`
+  with a `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object).
+  Only the listings sit at the top of `embeddings/`, `neighbors/`, `umap/` and `processed/`, as only figures do
+  in `plots/`: the files go in subfolders named by what they hold (the user's choice, phase 14). `index/`
   holds the index files (the output block's `index` directive). `software_versions.yml` and `runs.csv` (what each
   run name stands for, shared by every dataset: `runRows`, or `importedRunRows` from embeddings) are at the top. No
   run reports.
