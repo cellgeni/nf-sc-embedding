@@ -66,7 +66,7 @@ and a normalisation, in either order, then the embedding. Each route has default
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](methods/normalisation/log1p.md), [Highly variable genes](methods/selection/hvg.md), [PCA](methods/embedding/pca.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](methods/selection/accessible.md), [TF-IDF](methods/normalisation/tfidf.md), [LSI](methods/embedding/lsi.md) |
-| `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral (atac)](methods/embedding/spectral.md) |
+| `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral](methods/embedding/spectral.md) |
 
 A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
 `select_on` (`counts` puts the selection before the normalisation, `normalized` after it)

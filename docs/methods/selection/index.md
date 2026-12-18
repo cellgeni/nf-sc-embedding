@@ -12,12 +12,14 @@ redirect_from:
 
 Most features of a count matrix vary only by sampling noise: genes expressed at a constant level, peaks open in a
 handful of cells. Keeping the informative ones sharpens an embedding and makes it cheaper. A run's selection is a
-step of its own, which the runs sheet's `select` names (`none` keeps every feature).
+step of its own, which the runs sheet's `select` names (`none` keeps every feature). It reads the counts or the
+normalised matrix, as `select_on` says ([below](#before-or-after-the-normalisation)); RNA counts must be whole
+numbers ([The counts](../normalisation/index.md#the-counts)).
 
-| Modality | Method | `select:` | Status |
+| Method | `select:` | Routes | Status |
 |---|---|---|---|
-| gex | [Highly variable genes](hvg.md): the genes that vary most for their mean | `hvg` | default of `gex:pca` |
-| atac | [Accessible features](accessible.md): the most accessible peaks, after quantile filters | `accessible` | default of `atac:lsi` and `atac:spectral` |
+| [Highly variable genes](hvg.md): the genes that vary most for their mean | `hvg` | `gex:pca` (default) | in the pipeline |
+| [Accessible features](accessible.md): the most accessible peaks, after quantile filters | `accessible` | `atac:lsi` (default), `atac:spectral` (default) | in the pipeline |
 
 1. TOC
 {:toc}

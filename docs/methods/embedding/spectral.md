@@ -8,14 +8,15 @@ redirect_from:
   - /embedding/gex/factorization/spectral/
 ---
 
-# Spectral embedding of ATAC
+# Spectral embedding
 {: .no_toc }
 
 The spectral embedding connects every pair of cells by the cosine similarity of their rows, and embeds the cells by
 the leading eigenvectors of that graph, normalised by each cell's degree (Laplacian eigenmaps). It is snapATAC2's
 algorithm. It never builds the cells × cells graph: the products with it go through the sparse matrix, so it scales
-to hundreds of thousands of cells. By default it embeds the [TF-IDF](../normalisation/tfidf.md) of the
-[most accessible peaks](../selection/accessible.md), the matrix LSI factors.
+to hundreds of thousands of cells. The pipeline runs it on ATAC (`atac:spectral`), where by default it embeds the
+[TF-IDF](../normalisation/tfidf.md) of the [most accessible peaks](../selection/accessible.md), the matrix LSI
+factors. On RNA it is planned ([below](#on-rna)).
 
 1. TOC
 {:toc}
@@ -103,6 +104,28 @@ The first eigenvector, the trivial one proportional to $$\sqrt{d_i}$$, correlate
 at 0.88 (no other above 0.25): a cell with more counts is similar to more cells. snapATAC2 keeps it, as the
 pipeline does; it is one of 44 components here.
 
+## On RNA
+
+{: .planned }
+Not in the pipeline yet. This section describes the method; it gains a route, its parameters and its PBMC10K figure
+when it is implemented.
+
+On RNA, a spectral embedding keeps the neighbourhood structure of the cells rather than the directions of largest
+variance, and follows curved trajectories that a linear projection such as [PCA](pca.md) flattens.
+
+| Route | none yet |
+|---|---|
+| Input | log-normalised expression of the highly variable genes, or a PCA of it |
+| Tools | snapATAC2's `tl.spectral` takes any feature matrix; scanpy's `tl.diffmap` is the diffusion-map variant on the kNN graph |
+| Output | cells × $$k$$ eigenvectors |
+
+- **The graph:** the cosine similarities of the cells' expression vectors, as for ATAC, or a kNN graph with Gaussian
+  weights. Its normalisation and eigenvectors are those [above](#how-it-works).
+- **Diffusion maps** use the same eigenvectors of the random-walk matrix $$D^{-1} A$$, scaled by powers of their
+  eigenvalues.
+- **PCA first:** on RNA the graph is usually built on the principal components, and the spectral embedding then adds
+  the graph's non-linear view, as scanpy's diffusion maps do for trajectories.
+
 ## References
 
 - Zhang et al. 2024, SnapATAC2: a fast, scalable and versatile tool for analysis of single-cell omics data,
@@ -111,4 +134,6 @@ pipeline does; it is one of 44 components here.
   Computation* 15:1373, [doi:10.1162/089976603321780317](https://doi.org/10.1162/089976603321780317).
 - Ng, Jordan & Weiss 2001, On spectral clustering: analysis and an algorithm, *Advances in Neural Information
   Processing Systems* 14.
+- Haghverdi, Buettner & Theis 2015, Diffusion maps for high-dimensional single-cell analysis of differentiation
+  data, *Bioinformatics* 31:2989, [doi:10.1093/bioinformatics/btv325](https://doi.org/10.1093/bioinformatics/btv325).
 - Source: [`snapatac2_spectral.py`](https://github.com/cellgeni/nf-sc-embedding/blob/main/modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py).

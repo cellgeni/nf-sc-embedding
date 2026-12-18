@@ -62,7 +62,7 @@ Each sample gets a folder in `results/` with its embeddings, UMAPs and figures; 
 | [Scoring with scib](guides/scib.md) | Your dataset has batches and you want to compare integrations |
 | [Starting from embeddings](guides/from-embeddings.md) | You have embeddings already and want their UMAPs and scores |
 | [Using the outputs](guides/using-outputs.md) | You want to load an embedding in Python, or pass the results to nf-metacells |
-| [Embedding](methods/embedding/index.md), [Normalisation](methods/normalisation/index.md), [Feature selection](methods/selection/index.md), [Batch correction](methods/batch-correction/index.md) | You want to know how a method works and what it gives on PBMC10K |
+| [Methods](methods/index.md): feature selection, normalisation, embedding, batch correction | You want to know how a method works and what it gives on PBMC10K |
 | [Parameters](reference/parameters.md) | You need every parameter and what it accepts |
 | [Outputs](reference/outputs.md) | You want to know what each output file is |
 | [Troubleshooting](troubleshooting.md) | A run stopped with an error |

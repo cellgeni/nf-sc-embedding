@@ -88,7 +88,7 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embedding, UMAP and scib's subsample. |
 
 [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md),
-[LSI](../methods/embedding/lsi.md) and [Spectral (atac)](../methods/embedding/spectral.md)
+[LSI](../methods/embedding/lsi.md) and [Spectral](../methods/embedding/spectral.md)
 explain them.
 
 ## kNN graph
