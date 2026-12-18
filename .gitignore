@@ -9,7 +9,9 @@ pipeline_info/
 .nf-test/
 .nf-test.log
 .nf-test-shards/
-tests/logs/
+# the folder is kept (.gitkeep) so a .bsub's -o works in a fresh clone: LSF does not create it
+tests/logs/*
+!tests/logs/.gitkeep
 
 # Test data: in iRODS (tests/data/irods.csv, nextflow run tests/fetch_data.nf) or written by make_test_data.py
 tests/data/*.h5ad
