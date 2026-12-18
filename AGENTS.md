@@ -3,8 +3,13 @@
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
 and multiome AnnData, per sample or pooled, with hyperparameter grids, UMAP figures and scib-metrics scores. It took
 over the representation layer of cellgeni/nf-metacells. Design and contracts:
-[docs/developers/architecture.md](docs/developers/architecture.md); the plan after 0.1.0:
+[docs/developers/architecture.md](docs/developers/architecture.md); the plan, release by release:
 [docs/developers/roadmap.md](docs/developers/roadmap.md).
+
+These notes are for everyone who works on the pipeline, people and coding agents alike (Claude Code reads this file
+when the repository has no CLAUDE.md). Step-by-step procedures are Claude Code skills in the main checkout's
+`.claude/skills/`, local and not in git (sessions in `.dev/` worktrees load them too): `req85978-check` (the
+real-data run that ends each phase), `release`, `new-module`, `add-route`, `method-page` and `upstream-issue`.
 
 ## Environment (Sanger farm)
 
@@ -17,29 +22,22 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **GPU jobs:** LSF queue `gpu` (A100-80GB, H100-80GB, V100); driver 550 = CUDA 12.4. RAPIDS (rapids-singlecell
   ≥ 0.15) has no sm_70 kernels, so GPU requests ask for `gmem` ≥ 40000 MB, which only A100/H100 satisfy.
   - GPU work goes to `gpu`, `tiger22-inference` or `cub22-inference` only (the user's rule; never
-    `gpu-basement`). The two forwarding queues send tasks to the tiger22/cub22 GPU clusters and need cost code
-    `s4690`: `--gpu_queue tiger22-inference --costcode s4690`.
-  - Check `bqueues gpu tiger22-inference cub22-inference` first. On 2026-12-08 `gpu` had about 3,600 jobs pending,
-    `tiger22-inference` ran 272 slots, and `cub22-inference` ran one job and started none of ours in 1.5 h
-    (pending reason "Affinity resource requirement cannot be met"; tic-4101 found it idle too).
-  - `tiger22-inference` runs on NVIDIA L40S (46 GB, sm_89) nodes `farm-gpu04xx`; on the night of 2026-12-09 it
-    started jobs within a minute. Every GPU check on real data so far ran there.
-  - On 2026-12-18 `tiger22-inference` held our tasks for 3 h behind another account's 241 pending jobs, with 12
-    running, while `gpu` ran 41 and had 58 pending. The `gpu` queue's esub refuses an `sXXXX` group ("not an AI
-    acceleration queue"), so it runs without a cost code: `examples/req85978.config` sets one, and only a config
-    file can set it back to `null` (`.dev/req85978/gpu_queue.config`).
-  - Later on 2026-12-18, with 580 jobs pending on `gpu` (none of ours started in 30 min: "not enough processor
-    units") and 1,656 on `tiger22-inference`, `cub22-inference` ran nothing and started a probe job (`nvidia-smi`,
-    with the pipeline's `-gpu` request and `-G s4690`) within seconds on an NVIDIA L40S, `farm-gpu0401`. The
-    from-embeddings check's remaining 163 tasks then finished in 14 min with `--gpu_queue cub22-inference`. A
-    forwarding queue's state only shows once a job is forwarded, so a probe job is the quickest test.
-  - On 2026-12-18 `gpu`-queue host `farm-gpu0203` (A100, driver 550.163.01) failed SNAPATAC2_SPECTRAL in 3 of 5
-    runs of one input (twice CUDA_ERROR_ILLEGAL_ADDRESS, once no positive eigenvalue). Nine runs on other A100s, an
-    H100 and tiger22's L40S never failed, and its successful runs matched them, but LSF shows no ECC errors.
-    `.dev/req85978/gpu_queue.config` keeps GPU tasks off it with `-R "select[hname!='farm-gpu0203']"`, which LSF
-    merges with the executor's memory `-R`. A race in the port is not ruled out: the farm's newest
-    compute-sanitizer (module `cuda-12.1.1`) cannot attach to the image's CUDA 12.9 runtime (`.dev/p13/spectral_fail`).
-- **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
+    `gpu-basement`). The two forwarding queues send tasks to the tiger22/cub22 GPU clusters (NVIDIA L40S, 46 GB,
+    sm_89) and need cost code `s4690`: `--gpu_queue cub22-inference --costcode s4690`.
+  - The `gpu` queue's esub refuses an `sXXXX` group ("not an AI acceleration queue"), so it runs without a cost
+    code: `examples/req85978.config` sets one, and only a config file can set it back to `null`
+    (`.dev/req85978/gpu_queue.config`).
+  - Which queue starts jobs changes by the hour: check `bqueues gpu tiger22-inference cub22-inference` first, and
+    send a probe job (`nvidia-smi` with the pipeline's `-gpu` request) to a forwarding queue, whose state only shows
+    once a job is forwarded. The `req85978-check` skill keeps what each queue did from 2026-12-08 to 2026-12-18.
+  - `gpu`-queue host `farm-gpu0203` (A100, driver 550.163.01) failed SNAPATAC2_SPECTRAL in 3 of 5 runs of one input
+    (twice CUDA_ERROR_ILLEGAL_ADDRESS, once no positive eigenvalue), where nine runs on other A100s, an H100 and the
+    L40S never failed and its successful runs matched them; LSF shows no ECC errors. `.dev/req85978/gpu_queue.config`
+    keeps GPU tasks off it with `-R "select[hname!='farm-gpu0203']"`, which LSF merges with the executor's memory
+    `-R`. A race in the port is not ruled out: the farm's newest compute-sanitizer (module `cuda-12.1.1`) cannot
+    attach to the image's CUDA 12.9 runtime (`.dev/p13/spectral_fail`).
+- **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH); run it outside Claude's
+  sandbox. Inside it, `curl` reaches docs.seqera.io, pypi.org and the scanpy docs, but not code.claude.com.
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it. Claude's sandbox cannot run commands in a git worktree under `.dev/` (bwrap: "Can't mkdir parents …
   Read-only file system"), so commands there run outside it.
@@ -64,7 +62,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   the samplesheet and the embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed
   listings), the right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
-  (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
+  (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
   `tests/scripts/` that also runs alone: the data fetch, the CPU nf-tests (every module's `main.nf.test`, tag
   `modules`, and `tests/main.nf.test`, tag `pipeline`, one test per test profile) in 6 shards, the GPU job
@@ -72,7 +70,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   s4690) and the Python tests in the scanpy, snapatac2 and scib-metrics images. `UPDATE=1` updates snapshots and merges
   the entries each job wrote back (`merge_snapshots.py`). Logs, JUnit reports and `summary.txt` go to `tests/logs/<date-time>/`. One module:
   `bsub -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`.
-  GitHub runs only lint and the Python tests in the scanpy and snapatac2 images.
+  GitHub runs only lint and the Python tests in the scanpy and snapatac2 images. A job that fails at checkout
+  ("Failed to connect to github.com port 443") hit a GitHub network error: `gh run rerun <id> --failed`.
 - **Output checks:** `python3 tests/scripts/check_outputs.py <outdir>` (standard library only) checks the output
   contract; the pipeline tests run it on every profile, and it checks REQ-85978's and PBMC10K's results.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
@@ -86,7 +85,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   never changed: `tests/scripts/upload_test_data.sh v2` uploads a new one, as `cellgeni-su`, the only account that
   may write under `/archive/cellgeni` (ab76's iRODS home has no quota either).
 - **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
-  `/docs`; parents in the nav are matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
+  `/docs` (a branch build, set up at 0.1.0), so the site shows a change only after a release. Parents in the nav are
+  matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
   github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site> docs` checks pages,
   links, anchors and formulas. The method pages' PBMC10K figures and numbers come from `docs/_scripts/pbmc10k/run.sh`
   (`_data/pbmc10k.json`, `assets/pbmc10k/`).
@@ -107,6 +107,15 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   `output` block the output, and every output has a named record type. Help, `validateParameters()` and the params
   summary run only at launch (`moduleDir == projectDir`).
 - **One alias per case, with fixed arguments.** No helper inspects an input to build a tool's arguments.
+- **A process declares only what it uses** (agreed 2026-12-18, after Ben Sherman's answer on nextflow#8190; the
+  modules follow it from 0.1.1). No `meta`: what config reads (`nnz` for memory, `engine` for a module that runs on
+  both engines) is a declared input, and everything else goes around the process and is joined back by `id`.
+- **One module per engine** (from 0.1.1). GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
+  `cupy/lsi`), so the registry shows plainly which tool and image a module needs. A module whose tool runs on both
+  engines in one image takes an explicit `engine` input (`scibmetrics/benchmark`).
+- **Helpers are Nextflow functions, not `lib/` classes.** Only the launched project's `lib/` is on the classpath, so
+  a pipeline that includes `main.nf` would not find ours; Nextflow's strict-syntax guide keeps helper functions in
+  scripts and leaves `lib/` to custom types and Groovy waiting to be ported (checked 2026-12-18).
 - **Existing tools first:** adata-cli or the method's own library before a custom script. When a tool lacks a
   feature, keep the script, ask upstream, and switch once the feature ships.
 - **No silent mismatches.** The samplesheet and the runs sheet must agree; the pipeline fails early and says why.
@@ -127,7 +136,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules follow the nf-core typed-records proposal:**
+- **Modules follow the nf-core typed-records proposal** (until 0.1.1, which drops `meta`; see the design rules):
   - one record in, one record out;
   - `meta: Record?` passed through;
   - `<tool>_args: String?` and `output_prefix: String?` fields, resolved in an `ext [prefix:, args:]` block placed
@@ -185,7 +194,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   task. The embed workflows run one stage per step kind, each through its own alias when a module serves two
   places (SCANPY_HVG_BEFORE/AFTER, SNAPATAC2_SELECTFEATURES_BEFORE/AFTER); a task reads the product of the step
   before it (joined by that task's id), or the counts object when it is its run's first step. Adding a route
-  touches:
+  touches (the `add-route` skill has the whole checklist, with tests and docs):
   - `routeEmbedding`, `routeDefaults`, `stepParams`, and the `defaults` map in `main.nf`;
   - an `*Args` builder;
   - a branch in `embed_<modality>`;
@@ -194,7 +203,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
-- **GPU:** modules branch on `task.accelerator` (container and `--gpu`) and never set it. The workflow resolves each
+- **GPU** (until 0.1.1, which gives GPU code modules of its own): modules branch on `task.accelerator` (container
+  and `--gpu`) and never set it. The workflow resolves each
   task's engine into `meta.engine`, `conf/base.config` turns that into `accelerator`, and `conf/sanger.config` adds
   the LSF `-gpu` request and the `gpu` queue.
 - **Containers:**
@@ -279,6 +289,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **When `main.nf` is included, `projectDir` is the including pipeline's folder** and `params` are its params.
   Pipeline files are found from `moduleDir`, and helpers in `workflows/` never read `params`: `main.nf` passes the
   values in (the step `defaults`). `.dev/p4checks/compose/` includes `main.nf` from another script.
+- **Never edit a script while something runs it:** bash reads a script as it goes, so an edit, a commit or a branch
+  switch in its checkout while a job or a person runs it ends in a syntax error at a random line (the iRODS upload in
+  phase 15). Wait until it has finished.
 - **Module scripts are part of the task hash:** editing a `resources/usr/bin` script reruns its module's tasks, and
   everything downstream, on `-resume`.
 - **nf-test 0.9.5** (the farm runner's notes, phase 15):
@@ -307,7 +320,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   the root `nextflow.config` (the launch folder's), hence its "no process matching config selector" warnings.
 - **The rapids-singlecell image has no pip,** and every test image runs Python 3.12: `tests/scripts/pytest_in.sh`
   installs pytest once with the scanpy image's pip, for all of them.
-- **iRODS:** only `cellgeni-su` may write under `/archive/cellgeni` (`cellgeni#archive` reads); getfile 0.0.1 passes
+- **iRODS:** only `cellgeni-su` may write under `/archive/cellgeni` (`cellgeni#archive` reads). Run as that account
+  in ab76's checkout, git refuses the repository ("dubious ownership": `git -c safe.directory='*'`), `mktemp` makes
+  0600 files (chmod them before others read them), and `mv` asks before replacing a file the account cannot write
+  (`mv -f`); getfile 0.0.1 passes
   strict lint, but its `meta.yml` fails `nextflow module validate` (inputs without `type`/`description`, `output` an
   object), so CI validates only modules without a `.module-info`.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
@@ -372,15 +388,30 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
   gave 0.462 and 0.489. The other metrics agree to within 1e-4 between runs and between CPU and GPU.
 
+## Working with the maintainer
+
+- **Visible choices** (defaults, figure style, output and module names) are proposed and agreed first, as the design
+  rules say. List them before writing the code that settles them.
+- **Before redesigning a page, doc or diagram** that the maintainer finds unclear or incomplete, ask what they were
+  trying to find out and who it is for, then show several concrete examples (small mock-ups on the real example) to
+  choose from; build only what they pick.
+- **Upstream issues and replies** are drafted in `.dev/<topic>/` in the maintainer's own voice and posted only after
+  they approve the exact text (the `upstream-issue` skill).
+
 ## Git and releases
 
 - **Branches:** one branch per phase or feature, merged into `dev`; `main` only moves at releases (fast-forward).
+  Push `dev` and the phase or feature branch after each phase (the user's rule since 2026-12-17); push `main` only
+  in a release. Opening pull requests or releases needs the user's word.
+- **Real data:** every phase ends with a run on REQ-85978's skin organoid data (sheets in `examples/`), resumed from
+  `.dev/wt-p5` and checked with `tests/scripts/check_outputs.py`, before it merges into `dev`: the
+  `req85978-check` skill.
 - **Commits:** atomic (one concern each), with short one-line messages.
 - **Versions:** pipeline releases and modules use semver at 0.x (the user's rule): a breaking change bumps the minor
   version (0.1.2 to 0.2.0), anything else the patch, and none goes to 1.0.0 until the user says so.
   - A pipeline release sets `manifest.version`, heads its `CHANGELOG.md` section with the version and date,
     fast-forwards `main`, tags it, and publishes a GitHub release whose notes summarise that section (`gh release
-    create <version> --notes-file ...`). The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
+    create <version> --notes-file ...`; the `release` skill has the steps). The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
     `26-342`) were never released.
   - Modules are published from `modules/cellgeni/` to the `cellgeni` registry namespace (none is yet). Published
     versions are never changed: bump them.
