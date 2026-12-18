@@ -42,6 +42,10 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   with "Disk quota exceeded". Run such tools under `sg cellgeni`, or on the node's `$TMPDIR`.
 - **The login node is CPU-throttled:** run anything heavier than a unit test on a compute node or through LSF
   (`-profile sanger`).
+- **node-13 hosts (AMD EPYC7713, 22 of them) ran PBMC10K's `seurat_v3` PCA at one CPU** in 40–129 s, on either
+  input, where an Intel host took 10–12 s (2026-12-18, `.dev/p13/pca_timing`). Step runtimes from them are not
+  comparable: the docs run's slow tasks were rerun with `-R "select[model!=EPYC7713]"`
+  (`.dev/pbmc10k/avoid_node13.config`).
 - **Images too large for the login node's `/tmp`** (the scib-metrics image) fail to pull there with "no space left
   on device". Pull them on a compute node with `SINGULARITY_TMPDIR=$TMPDIR` and copy them into
   `/nfs/cellgeni/singularity/images/` under `sg cellgeni` (`.dev/pull_scib.sh` did this).
@@ -312,6 +316,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   bit-identical when phase 11 recomputed it there, but 14 of the 15 computed on a `gpu`-queue A100 differed (15-NN
   overlap in the UMAP 0.40–0.86): float32 differences between GPUs, which UMAP's layout amplifies. Compare GPU
   outputs on the same model, by structure rather than coordinates.
+- **CPU embeddings can differ between hosts too:** PBMC10K's `seurat_v3` PCA, on the same input, differed by up to
+  4.7e-3 (of values up to 23) between a node-11 host and the node that ran phase 12's, and its UMAP placed the DC2
+  and non-classical monocytes differently (`docs/selection/gex/hvg.md` says so). Docs text describes structure that
+  survives that, or says it may not.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **anndata 0.13 lists X among the layers,** under the key `None` (`layers: None (.X)`), though the file's `layers`
   group is empty: a check for "no layers" leaves that key out.
