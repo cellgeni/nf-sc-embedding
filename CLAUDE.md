@@ -52,10 +52,10 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
   no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
-  `test_grid`, `test_scib`, `test_embeddings`, `test_steps`; add `-stub-run` for a wiring check, still with
-  `sanger`: the modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test samplesheets
-  use paths relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs several in a
-  row.
+  `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_multiome`; add `-stub-run` for a wiring check,
+  still with `sanger`: the modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test
+  samplesheets use paths relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs
+  several in a row.
 - **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
   real data.
 - **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
@@ -111,13 +111,17 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
     `-resume` when it changes ([docs/developers/architecture.md](docs/developers/architecture.md), "Records").
 - **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
   `conf/modules.config` holds only resources.
-- **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): `gex/` or `atac/` when the samplesheet
-  has both, then the dataset's name (`/<value>` for a split part), with the samples under `samples/` when any row
-  names a dataset. `membersOf` works it out and every record after it carries it, so the output block only reads
-  `dir`. Each folder holds the counts object, the slim object of every embedding and UMAP, each run's embedding and
-  UMAP as numpy files and its kNN graph as two npz files (`embeddings/<run>.npy`, `umap/<run>.npy`,
-  `neighbors/<run>.connectivities.npz` and `.distances.npz`, rows in `obs_names.txt`'s order), and a listing per
-  folder (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
+- **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): the dataset's name (`/<value>` for a split
+  part), with the samples under `samples/` when any row names a dataset, then `/gex` or `/atac` for a multiome
+  dataset's runs on each modality's own cells (`--multiome_mode independent` or `all`). A multiome dataset's shared
+  cells (`shared`, the default, or `all`) are two datasets, `<name>.shared.gex` and `<name>.shared.atac`, cut by
+  SHARED (ANNDATA_INTERSECT) to the cell names both objects have, in the gex object's order, and published in the
+  dataset's folder (`shared`). `membersOf` works out `dir` and `shared` and every record after it carries them, so
+  the output block only reads `dir`. Each folder holds the counts object, the slim object of every embedding and
+  UMAP (none in a shared folder: ANNDATA_ASSEMBLE_SHARED gives each of its datasets its counts object with its runs'
+  obsm entries, published as `DatasetRow.copy`), each run's embedding and UMAP as numpy files and its kNN graph as
+  two npz files (`embeddings/<run>.npy`, `umap/<run>.npy`, `neighbors/<run>.connectivities.npz` and
+  `.distances.npz`, rows in `obs_names.txt`'s order), and a listing per folder (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
   task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`), and `processed/`: the matrix each embedding read
   (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/<task>.h5ad` with a
   `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object). `index/`
@@ -127,11 +131,15 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
   embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
   (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines
-  (`baselineSpecs`), and the counts objects are not copied (`DatasetRow.copy` is null). A run's parameters travel
+  (`baselineSpecs`), and the counts objects are not copied (`DatasetRow.copy` is null), except a shared folder's,
+  which ANNDATA_ASSEMBLE_SHARED writes again with the sheet's embeddings. A run's parameters travel
   as `index/embeddings.csv`'s `params` column (`paramsText`: `key=value` pairs joined by `;`), which the sheet reads
   back (`paramsOf`) into `Embedding.params`, so a launch from embeddings lists them as a full run does.
 - **Records:** pipeline record types live in `workflows/types.nf` and stay few and readable. Every channel item has
-  a unique `id`: dataset `<name>.<modality>`, run `<dataset>.<run>`, task `<dataset>.<step>[-NN]`.
+  a unique `id`: dataset `<name>.<modality>` (shared cells `<name>.shared.<modality>`), run `<dataset>.<run>`, task
+  `<dataset>.<step>[-NN]`. A folder is a *unit* (`unit`: the dataset's id, or `<name>.shared` for the two datasets of
+  shared cells); ASSEMBLE, VISUALISE and EVALUATE gather by it, and `n_runs` counts the unit's runs. Run names are
+  unique across modalities, so a shared folder's files never collide.
 - **Data between steps is standard AnnData:**
   - a prepared `.h5ad`;
   - slim objects: cell names plus one obsm entry, and no count matrix;
@@ -198,7 +206,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   of them.
 - **Gathering per dataset:** with static types, `groupTuple` is discouraged and `collect()` waits for the whole run.
   Map items to `tuple(dataset, n, item)` and call `groupBy()`, which emits `[dataset, Bag]` as soon as n items
-  arrive. `Run`, `Embedding` and `Umap` records carry n as `n_runs` (set where `main.nf` makes the runs).
+  arrive. `Run`, `Embedding`, `Neighbors` and `Umap` records carry n as `n_runs` (set where `main.nf` makes the
+  runs), and gather by `unit`.
   - `groupBy()` ignores `groupKey(dataset, n)`: given `tuple(key, item)` it has no size and emits every group only
     when the channel ends. That made REQ-85978's figures and scib tables wait 2 h for one slow task in another
     dataset. `.dev/slow_stub.sh` (one task sleeps) shows the difference in a stub run.
@@ -226,6 +235,12 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   one, with the new branch checked out there.
 - **`-with-trace` skips an existing file:** the run keeps the old trace, writes none, and only warns in
   `.nextflow.log` (unless `trace.overwrite`). Give each launch its own trace name.
+- **A shared folder's two objects must have the same cells in the same order:** the folder has one
+  `obs_names.txt` for the numpy files of both modalities, and SCIBMETRICS_COLLECT checks that every row of a table
+  scored the same cells (a hash of the ordered names of the labelled cells). adata-cli 0.18.1's `subset --obs` keeps
+  the source order, not the names file's, so ANNDATA_INTERSECT cuts with anndata (a backed read indexed by the shared
+  names; a draft upstream request is in `.dev/p13/adata-subset-order/`). Each object keeps its own obs, so labels
+  that differ between a sample's gex and atac objects fail COLLECT: the samplesheet's `metadata` column serves both.
 - **`error()` inside a `flatMap` closure** is reported only as "Unexpected error [UndeclaredThrowableException]";
   inside `map` its message shows. Checks that stop the run go in a `map`.
 - **A function parameter typed as a record casts its argument:** a samplesheet row read from a file without some

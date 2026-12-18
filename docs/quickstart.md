@@ -37,7 +37,8 @@ results/
 ```
 
 Other profiles show other inputs: `test_atac` (LSI and spectral), `test_paired` (RNA and ATAC of one sample, with
-cell metadata), `test_10x` (10x `.h5` and mtx inputs), `test_split` (one object split by an obs column),
+cell metadata, on the cells they share), `test_multiome` (pooled and single multiome samples, a sample with RNA only,
+and `--multiome_mode all`), `test_10x` (10x `.h5` and mtx inputs), `test_split` (one object split by an obs column),
 `test_grid` (a grid and a dataset filter), `test_scib` (scib scores of the pooled dataset), `test_embeddings`
 (starting from existing embeddings) and `test_steps` (normalisation and feature selection in every order).
 
@@ -81,22 +82,20 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger \
     --input samplesheet.csv --runs runs.yml --engine cpu --plot_color_by celltype --outdir results
 ```
 
-The samplesheet has both modalities, so the results have a `gex/` and an `atac/` folder, each with one folder for
-the sample:
+The sample has both modalities, so by default both are embedded on the cells they share (here every cell: one `.h5`
+file gives both), and their runs sit side by side in the sample's folder:
 
 ```
 results/
-  gex/pbmc10k/
-    pbmc10k.gex.h5ad               the counts object
-    pbmc10k.gex.embeddings.h5ad    every embedding and UMAP of the sample, without counts
-    embeddings/pca.npy, pca_seurat_v3.npy, obs_names.txt, embeddings.csv
-    processed/hvg-01.h5ad, hvg-02.h5ad, processed.csv   the log-normalised genes each PCA read
+  pbmc10k/
+    pbmc10k.shared.gex.h5ad        the RNA counts, with every RNA run's embedding and UMAP
+    pbmc10k.shared.atac.h5ad       the ATAC counts of the same cells, with every ATAC run's
+    embeddings/pca.npy, pca_seurat_v3.npy, lsi.npy, spectral.npy, obs_names.txt, embeddings.csv
+    processed/hvg-01.h5ad, hvg-02.h5ad, tfidf.h5ad, processed.csv   the matrix each embedding read
     neighbors/pca.connectivities.npz, pca.distances.npz, ...   the kNN graphs
-    umap/pca.npy, pca_seurat_v3.npy
+    umap/pca.npy, pca_seurat_v3.npy, lsi.npy, spectral.npy
     plots/celltype.png              every run side by side, coloured by cell type
-    plots/celltype/pca.png, pca_seurat_v3.png, ...   one figure per run
-  atac/pbmc10k/
-    ...                            the same for lsi and spectral
+    plots/celltype/pca.png, lsi.png, ...   one figure per run
   index/embeddings.csv             one row per embedding, with the paths of its files
 ```
 
@@ -108,5 +107,7 @@ The `pca` run: {{ pca.n_obs }} cells, {{ pca.n_dims }} principal components in {
 {{ pca.device | upcase }}.
 {% endif %}
 
-`docs/_scripts/pbmc10k/` in the repository holds the exact samplesheet, runs sheet and config of the figures' run.
+`docs/_scripts/pbmc10k/` in the repository holds the exact samplesheet, runs sheet and config of the figures' run,
+which embeds each modality on its own cells (`--multiome_mode independent`): the method pages compare the runs of one
+modality.
 Next: [Getting started](getting-started.md) for your own data.

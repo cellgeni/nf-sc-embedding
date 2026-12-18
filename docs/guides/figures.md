@@ -23,6 +23,8 @@ computed either way (`neighbors/`).
 - **With two or more runs, one comparison per colour:** `plots/<colour>.png`, a panel per run, 3 panels per row and
   12 per page (`<colour>.<page>.png` beyond that).
 - **Per dataset, one PNG per run and colour,** in a folder per colour: `plots/<colour>/<run>.png`.
+- **A multiome dataset's shared cells** have one set of figures for the runs of both modalities, coloured from the
+  RNA object: its obs columns, and its genes on the ATAC runs' panels too.
 
 ![A run's figure: the PCA of PBMC10K coloured by cell type]({{ '/assets/pbmc10k/gex.pca.png' | relative_url }})
 

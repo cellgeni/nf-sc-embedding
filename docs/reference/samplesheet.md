@@ -25,8 +25,8 @@ nav_order: 2
 | `metadata` | no | A CSV of cell annotations to add to obs ([below](#cell-metadata)) |
 | `split_by` | no | An obs column: the object is cut into one dataset per value of that column |
 
-A dataset is named `<dataset>.<modality>` (`atlas.gex`), and a part of a split one `<dataset>.<value>.<modality>`
-(`pbmc.D1.gex`).
+A dataset is named `<dataset>.<modality>` (`atlas.gex`), a part of a split one `<dataset>.<value>.<modality>`
+(`pbmc.D1.gex`), and the shared cells of a multiome one `<dataset>.shared.<modality>` (`atlas.shared.gex`).
 
 A row can leave a modality out, which keeps that modality of the sample out of the row's dataset.
 
@@ -39,7 +39,10 @@ At launch, before any task runs, the pipeline lists every problem it finds and s
 - an `id` twice in one dataset;
 - a sample whose rows name different files: each sample is read once, however many datasets it is in;
 - `split_by` on a dataset of more than one row;
-- a sample or dataset named `samples` or `index`, which are output folders;
+- a sample or dataset named `samples` or `index`, which are output folders, or `shared`, which names a multiome
+  dataset's shared cells;
+- under `--multiome_mode shared` (the default), a multiome dataset with a sample that does not give both modalities
+  in it ([Datasets](../guides/datasets.md#multiome-datasets));
 - a runs sheet that does not agree: a modality without a route, a route without data, or a `datasets` pattern that
   matches nothing ([Runs sheet](runs-sheet.md#checks)).
 
@@ -47,7 +50,8 @@ Some things show only once the data is read:
 
 - **Pooled samples need distinct cell names:** pooling objects that share cell names fails. If samples share
   barcodes, give `--barcode_delimiter _` to rename the cells `<barcode>_<id>`.
-- **`split_by` values become part of dataset names,** so they should not contain a `.`.
+- **`split_by` values become part of dataset names,** so they should not contain a `.`, and `shared`, `gex` and
+  `atac` stop the run.
 - **RNA counts must be whole numbers:** normalised values given as counts are refused.
 
 ## Input formats
@@ -107,7 +111,12 @@ pbmc,,/data/pbmc/all_donors.h5ad,,,donor
 | `S2` | a multiome sample as one Cell Ranger ARC `.h5` file, named in both columns | `S2.gex`, `S2.atac` |
 | `S3` | an RNA sample as a 10x mtx folder | `S3.gex` |
 | `S1`, `S2`, `S3` with `dataset` `atlas` | the same samples again, pooled | `atlas.gex` (S1, S2, S3), `atlas.atac` (S1, S2) |
+| `S1`, `S2`, and `atlas`'s S1 and S2, with `--multiome_mode all` | the cells both modalities share | `S1.shared.gex`, `S1.shared.atac`, the same for `S2`, and `atlas.shared.gex`, `atlas.shared.atac` (S1, S2) |
 | `pbmc` | one object with every donor's cells | one dataset per value of obs `donor`: `pbmc.D1.gex`, `pbmc.D2.gex`, … |
+
+Under the default `--multiome_mode shared`, this samplesheet stops at launch: `atlas` is multiome, but S3 gives it
+RNA only. `--multiome_mode all` leaves S3 out of `atlas`'s shared cells, with a warning
+([Datasets](../guides/datasets.md#multiome-datasets)).
 
 The repository's [`examples/`](https://github.com/cellgeni/nf-sc-embedding/tree/main/examples) folder has this
 samplesheet and the metadata files it names.

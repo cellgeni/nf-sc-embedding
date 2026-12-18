@@ -25,6 +25,9 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger --input samplesheet.csv --
   already. A dataset with one batch value gets no scores: its samples on their own are not scored, the pooled
   dataset is.
 - **Labels:** `--label_key` (default `celltype`), from the objects or from the samplesheet's `metadata` files.
+- **A multiome dataset's shared cells** get one table with the runs of both modalities, each scored against its own
+  modality's baseline. The table compares runs on the same labelled cells, so both modalities' objects must label
+  the same cells ([Datasets](datasets.md#multiome-datasets)).
 
 ## The metrics
 
@@ -50,7 +53,7 @@ cells. The pipeline computes that baseline from the dataset's counts with its ow
 `atac:lsi` for ATAC.
 
 - It is a hidden reference, not a run: no figures and no row in the tables. It is computed only on the datasets scib
-  scores.
+  scores, the shared cells' two datasets each getting their own.
 - A run with the same parameters shares its tasks, so it costs nothing more.
 - Its names, `pca_baseline` and `lsi_baseline`, are reserved.
 
@@ -70,7 +73,8 @@ compare scores across those versions.
 
 ## Outputs
 
-- `<dataset folder>/scib/<dataset>.scib.csv`: one row per run, with the raw metrics and aggregates;
+- `<dataset folder>/scib/<dataset>.scib.csv`: one row per run, with the raw metrics and aggregates (in a shared
+  folder, `<name>.shared.scib.csv`, with the runs of both modalities);
 - `<dataset folder>/scib/<dataset>.scib.svg`: the results table;
 - `<dataset folder>/scib/runs/<run>.csv`: each run's metrics on their own, as they finished;
 - `index/scib.csv`: every dataset's table and figure.

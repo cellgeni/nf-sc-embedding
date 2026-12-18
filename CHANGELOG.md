@@ -11,6 +11,14 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **Datasets:** samplesheet with `id, dataset, gex, atac, metadata, split_by`.
   - Rows that share `dataset` are pooled (adata-cli concat), and a sample may be in several datasets.
   - `split_by` cuts one object into one dataset per value of an obs column.
+  - Multiome datasets (rows that give both modalities): `--multiome_mode shared` (the default) embeds gex and atac
+    on the cells both have, as two datasets with the same cells in the same order (`<name>.shared.gex` and
+    `<name>.shared.atac`, cut by ANNDATA_INTERSECT), whose runs share one folder: one listing, one figure set and
+    one scib table, each run scored against its own modality's baseline. `independent` embeds each modality on its
+    own cells, in `<folder>/gex` and `<folder>/atac`; `all` does both. Under `shared`, a multiome dataset with a
+    sample that gives one modality stops the launch; under `all`, such samples are left out of the shared cells,
+    with a warning. A dataset with one modality runs on its own cells, whatever the mode. Test profile
+    `test_multiome`.
   - `examples/` holds an example of every input file (samplesheet, runs sheet, cell metadata), explained in its
     README.
 - **Ingest:** once per sample, with adata-cli 0.18. 10x `.h5`/mtx inputs are converted, cell metadata (the
@@ -77,8 +85,12 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   reserved. Each embedding is scored once, for every run that shares it. Outputs are a table with a row per run and
   scib-metrics' results figure, both unscaled.
 - **Outputs** (docs/reference/outputs.md):
-  - a folder per dataset: `gex/` and `atac/` first when the samplesheet has both, then each named dataset (a split
-    one has a folder per part), then the samples, under `samples/` when named datasets exist;
+  - a folder per dataset: each named dataset (a split one has a folder per part), then the samples, under
+    `samples/` when named datasets exist; a multiome dataset has its shared cells there and its runs on each
+    modality's own cells in `gex/` and `atac/` inside it;
+  - a shared folder holds each modality's counts object with its runs' embeddings and UMAPs
+    (`<name>.shared.gex.h5ad`, `<name>.shared.atac.h5ad`) in place of a slim object, and the runs of both modalities
+    in its listings, numpy files, figures and scib table;
   - in each: the dataset's counts object (an input used as it is too) and one slim object,
     `<dataset>.embeddings.h5ad`, with the cell names, obs and every run's embedding (`X_<run>`) and UMAP
     (`X_umap_<run>`), and no count matrix;
@@ -114,7 +126,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   reference of every parameter, sheet column, route and output file, troubleshooting, and developer pages. The
   method pages show each route's UMAP on PBMC10K (10x's 10k PBMC multiome), from the run in `docs/_scripts/pbmc10k/`.
   It replaces `docs/usage.md` and `docs/output.md`; the README is now a short introduction.
-- **Modules:** 18 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
+- **Modules:** 19 typed modules under `modules/cellgeni/` following the nf-core typed-records proposal, with nf-tests.
   Their versions stay at 0.x until they are stable: a breaking change bumps the minor version (0.1.2 to 0.2.0),
   anything else the patch; none is published yet. ANNDATA_ASSEMBLE 0.1.2 adds a slim mode (`--slim`: obs and obsm only), writes a table and a JSON list of its
   entries with their step summaries, takes the obsm key to read from each object (`keys`), reads only that entry and
@@ -125,7 +137,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   SCANPY_LOG1PNORM 0.1.0, SCANPY_HVG 0.1.0 and ATAC_TFIDF 0.1.0 are new; ATAC_LSI 0.3.0 is the SVD of its input
   (`--matrix-key`), SNAPATAC2_SPECTRAL 0.3.0 the spectral embedding of its input with feature weights of one,
   SNAPATAC2_SELECTFEATURES 0.1.2 writes the selected features with `--subset`, and SCANPY_PCA 0.1.2 takes a matrix
-  key and an optional feature mask. SCANPY_PREPROCESS is gone.
+  key and an optional feature mask. SCANPY_PREPROCESS is gone. ANNDATA_INTERSECT 0.1.0 is new: two objects cut to
+  the cell names they share, both in the first one's order (adata-cli's `subset` keeps each object's own order).
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders
@@ -159,5 +172,11 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - Figures are filed by colour: the side-by-side figure is `plots/<colour>[.<page>].png` (was
   `plots/compare.<colour>[.<page>].png`), and each run's is `plots/<colour>/<run>.png` (was
   `plots/<run>.<colour>.png`), so a folder holds one colour however many runs there are (SCANPY_PLOTEMBEDDING 0.2.0).
+- Output folders put the dataset first: `<dataset>/` (and `<dataset>/gex/`, `<dataset>/atac/` for a multiome
+  dataset's runs on each modality's own cells) in place of `gex/<dataset>/` and `atac/<dataset>/`. Figures, scib
+  tables and listings are per folder.
+- Run names are unique across modalities (a shared folder holds the runs of both): two entries of different
+  modalities that make the same name stop the launch.
+- `shared` is reserved as a dataset or sample name, and `shared`, `gex` and `atac` as `split_by` values.
 - The spectral embedding reads the TF-IDF by default, not the IDF-weighted counts inside snapATAC2, so its
   embeddings differ from earlier builds. LSI and PCA give the same embeddings as before on CPU.

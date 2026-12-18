@@ -4,11 +4,11 @@ parent: Guides
 nav_order: 1
 ---
 
-# Datasets: per sample, pooled, split
+# Datasets: per sample, pooled, split, multiome
 {: .no_toc }
 
 A dataset is the set of cells one embedding is computed on. The samplesheet's `dataset` and `split_by` columns say
-how your files become datasets.
+how your files become datasets, and `--multiome_mode` which cells the two modalities of a multiome dataset use.
 
 1. TOC
 {:toc}
@@ -55,8 +55,39 @@ Rows that share a `dataset` value are concatenated with adata-cli, in sampleshee
 
 `split_by` names an obs column of a one-row dataset: the object is cut into one dataset per value, named
 `<dataset>.<value>`, and each part is embedded on its own. The values become part of dataset names, so they should
-not contain a `.`. A runs-sheet entry that should run on the parts matches them with a pattern: `datasets:
-['pbmc.*']`.
+not contain a `.`, and `shared`, `gex` and `atac` are refused (their folders would meet a multiome dataset's). A
+runs-sheet entry that should run on the parts matches them with a pattern: `datasets: ['pbmc.*']`.
+
+## Multiome datasets
+
+A dataset (or a sample) is multiome when its rows give both modalities. `--multiome_mode` says which cells its runs
+use:
+
+| `--multiome_mode` | Runs | Folders of `atlas` |
+|---|---|---|
+| `shared` (default) | each modality on the cells both modalities have | `atlas/` |
+| `independent` | each modality on all of its own cells | `atlas/gex/`, `atlas/atac/` |
+| `all` | both | `atlas/`, `atlas/gex/`, `atlas/atac/` |
+
+- **The shared cells** are the cell names the dataset's gex and atac objects have in common, in the gex object's
+  order. They make two datasets, `atlas.shared.gex` and `atlas.shared.atac`, with the same cells in the same order,
+  so their runs sit together in one folder: one listing, one figure per colour with a panel per run of either
+  modality, and one scib table, where each run is scored against its own modality's baseline.
+- **A sample is paired in a dataset** when the dataset's rows give its gex and its atac. Under `shared`, a multiome
+  dataset with a sample that is not paired stops the launch. Under `all`, such a sample is left out of the shared
+  cells, with a warning, and stays in the runs on each modality's own cells. A sample's cells are in the shared
+  cells only if both objects have them under the same names, so give both modalities the same barcodes (a Cell
+  Ranger ARC `.h5` file does).
+- **A dataset or sample with one modality** runs on its own cells, in its own folder, whatever the mode.
+- **Runs:** each run applies to the shared cells as to any other dataset of its modality, by the dataset's name
+  (`datasets: [atlas]` matches `atlas.shared.atac` too). A multiome dataset with shared cells needs runs of both
+  modalities, or the launch stops.
+- **Labels:** each shared object keeps its own obs. scib compares the runs of a folder on the same labelled cells,
+  so both objects must label the same cells: give the labels through the samplesheet's `metadata` column, which
+  serves both modalities of a row, or the same column in both objects.
+
+For the samplesheet above with an ATAC file for S1 and S2 but not S3, and `--multiome_mode all`, `atlas` gets shared
+cells from S1 and S2, with a warning about S3, and `atlas/gex/` holds all three samples' RNA.
 
 ## Cell metadata
 
@@ -91,8 +122,10 @@ be whole numbers: log-normalised values given as counts are refused.
 
 Every dataset gets a folder in `--outdir`:
 
-- `gex/` or `atac/` first, when the samplesheet has both modalities;
-- then the dataset's name, and a folder per value for a split dataset (`pbmc/D1/`);
-- the samples go under `samples/` when any row names a dataset, so they never mix with the named datasets.
+- the dataset's name, and a folder per value for a split dataset (`pbmc/D1/`);
+- the samples go under `samples/` when any row names a dataset, so they never mix with the named datasets;
+- a multiome dataset has its shared cells in that folder, and its runs on each modality's own cells in `gex/` and
+  `atac/` inside it ([above](#multiome-datasets)).
 
-`samples` and `index` are the names of output folders, so no dataset or sample may have them.
+`samples` and `index` are the names of output folders, and `shared` names the shared cells, so no dataset or sample
+may have them.

@@ -3,8 +3,9 @@
     python3 collect_figures.py <outdir> <docs>
 
 For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (plots/celltype/<run>.png) goes to
-<docs>/assets/pbmc10k/<modality>.<run>.png, and each dataset's side-by-side figure (plots/celltype.png) to
-<docs>/assets/pbmc10k/<modality>.compare.png. The embedding step's numbers (route, step, components, parameters,
+<docs>/assets/pbmc10k/<modality>.<run>.png, and the side-by-side figure (plots/celltype.png) of each folder that holds
+one modality to <docs>/assets/pbmc10k/<modality>.compare.png. The runs on each modality's own cells are taken when the
+run has them (--multiome_mode independent or all), else those on the shared cells. The embedding step's numbers (route, step, components, parameters,
 device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run, which the method pages read as
 site.data.pbmc10k.<modality>.<run>.
 """
@@ -25,6 +26,11 @@ def main(outdir: Path, docs: Path) -> None:
         rows = list(csv.DictReader(handle))
     if not rows:
         raise SystemExit(f"no runs in {outdir}/index/embeddings.csv")
+    own = [r for r in rows if ".shared." not in r["dataset"]]
+    rows = own or rows
+    modalities = {}
+    for row in rows:
+        modalities.setdefault(row["dir"], set()).add(row["modality"])
 
     numbers: dict = {}
     for row in sorted(rows, key=lambda r: (r["modality"], r["run"])):
@@ -50,7 +56,7 @@ def main(outdir: Path, docs: Path) -> None:
             "figure": f"assets/pbmc10k/{target.name}",
         }
         compare = folder / "plots" / f"{COLOR}.png"
-        if compare.exists():
+        if compare.exists() and len(modalities[row["dir"]]) == 1:
             shutil.copyfile(compare, assets / f"{row['modality']}.compare.png")
 
     data = docs / "_data"

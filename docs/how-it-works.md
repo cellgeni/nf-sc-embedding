@@ -46,10 +46,16 @@ A **dataset** is the cells one set of embeddings is computed on, in one modality
 | a sample on its own | a row without `dataset` | `S1.gex` |
 | pooled samples | rows that share a `dataset` value, concatenated in samplesheet order | `atlas.gex` (S1, S2, S3) |
 | a split part | a one-row dataset with `split_by`, cut by the values of an obs column | `pbmc.D1.gex` |
+| shared cells | a multiome dataset's two modalities, cut to the cells both have (`--multiome_mode`, default `shared`) | `atlas.shared.gex`, `atlas.shared.atac` |
 
 Each dataset is inspected once: its number of cells, of batches (values of `--batch_key`), and of stored values,
 which sets the memory of every step that loads its counts. A pooled dataset is one object: its embedding is computed
 on all its cells together and never split per sample.
+
+A dataset (or sample) whose rows give both modalities is **multiome**. By default its two modalities are embedded
+on the cells they share, as two datasets with the same cells in the same order, whose runs sit together in one
+folder; `--multiome_mode independent` embeds each modality on all of its own cells, in `gex/` and `atac/` folders,
+and `all` does both ([Datasets](guides/datasets.md#multiome-datasets)).
 
 ## Routes, steps and runs
 
@@ -100,12 +106,13 @@ The UMAP and the scib score of a task are computed once too, and fanned out to e
 ## After the embeddings
 
 - **UMAP and figures** (`--umap`, on by default): a kNN graph and a UMAP of every embedding task, then, per
-  dataset, one PNG per run and colour, and one comparison figure per colour with a panel per run
+  folder, one PNG per run and colour, and one comparison figure per colour with a panel per run
   ([Figures](guides/figures.md)).
 - **scib-metrics** (`--scib`): every run of every dataset with two or more batches, against an unintegrated
   baseline computed from the same counts ([Scoring with scib](guides/scib.md)).
-- **Assembly:** per dataset, one slim `.h5ad` with the cells' obs and every run's embedding and UMAP, without the
-  counts, and every embedding and UMAP as a numpy file ([Outputs](reference/outputs.md)).
+- **Assembly:** per folder, one slim `.h5ad` with the cells' obs and every run's embedding and UMAP, without the
+  counts (for shared cells, each modality's object with its runs' embeddings and UMAPs instead), and every embedding
+  and UMAP as a numpy file ([Outputs](reference/outputs.md)).
 
 ## Records and ids
 
@@ -116,7 +123,7 @@ with `.`, which is why sample, dataset and run names never contain one:
 | Item | Id | Example |
 |---|---|---|
 | sample | `<id>` | `S1` |
-| dataset | `<name>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
+| dataset | `<name>.<modality>` | `atlas.gex`, `pbmc.D1.gex`, `atlas.shared.gex` |
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-01` |
 | task | `<dataset>.<step>[-NN]` | `atlas.gex.pca-02` |
 | UMAP task | `<task>.umap` | `atlas.gex.pca-02.umap` |

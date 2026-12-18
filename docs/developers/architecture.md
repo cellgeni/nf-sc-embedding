@@ -91,6 +91,13 @@ The samplesheet (`--input`) has the columns `id, dataset, gex, atac, metadata, s
   - Joint multiome routes combine modalities, not batches, so they run on any dataset.
 - **Other keys:** `--label_key` (default `celltype`: for scib, and a default plot colour), `--gex_counts_key`, `--atac_counts_key`,
   and `--spatial_key` and `--slice_key` for ResolVI.
+- **Multiome datasets** (rows giving both modalities): `--multiome_mode` (default `shared`) embeds each modality on
+  the cells both share (`shared`), on its own cells (`independent`), or both (`all`). The shared cells are two
+  datasets, `<name>.shared.gex` and `<name>.shared.atac`, cut by ANNDATA_INTERSECT to the cell names the two objects
+  share, in the gex object's order, and gathered in one folder (their *unit*, `<name>.shared`): one listing, one
+  figure set and one scib table for the runs of both. Under `shared`, a multiome dataset with a sample that gives
+  one modality stops the launch; under `all`, such samples are left out of the shared cells with a warning. Joint
+  routes (WNN, MultiVI) will read the shared cells.
 
 ## Routes and runs
 
@@ -217,8 +224,10 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ INGEST      per sample and modality: ADATA_CONVERT (10x → .h5ad, cell names) → ADATA_ATTACHOBS (cell metadata)
  ├ DATASETS    per dataset, once its own members are ingested: one assay as it is | ADATA_CONCAT (several samples,
  │             in samplesheet order) | ADATA_SPLIT (split_by), then ANNDATA_INSPECT (cells, batches, stored values)
- ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count
- │             and run count
+ ├ SHARED      --multiome_mode shared or all, per multiome dataset: ANNDATA_INTERSECT (gex and atac cut to the cells
+ │             they share, in one order), then ANNDATA_INSPECT; two datasets in one unit
+ ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count,
+ │             unit and the unit's run count
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
  │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA
  │             gex:pca_regress, +harmony, gex:nmf [phase 3]; gex:scvi, gex:resolvi [phase 4]
@@ -226,16 +235,18 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | SNAPATAC2_SPECTRAL; the routes share every
  │             step before the embedding
  │             +harmony [phase 3]; atac:peakvi [phase 4]
- ├ VISUALISE   --umap (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per dataset, a
+ ├ VISUALISE   --umap (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per unit, a
  │             figure per run and colour, and one comparison figure per colour
- ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against the
- │             modality's baseline (a hidden reference); SCIBMETRICS_COLLECT per dataset (table and figure, a row per
+ ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against its
+ │             dataset's baseline (a hidden reference); SCIBMETRICS_COLLECT per unit (table and figure, a row per
  │             run)
- └ ASSEMBLE    per dataset: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
-               a CSV and JSON of its entries; the matrices the embeddings read (processed/, with a listing); with
-               --assemble, ANNDATA_ASSEMBLE, the counts object with them too
-main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset>[/<part>], samples/<sample>),
-               index/ (datasets, runs, embeddings, processed, scib, assembled) and software_versions.yml
+ └ ASSEMBLE    per unit: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
+               a CSV and JSON of its entries; the matrices the embeddings read (processed/, with a listing); per
+               shared dataset, ANNDATA_ASSEMBLE_SHARED, its counts object with its runs' entries (a shared folder
+               publishes no slim object); with --assemble, ANNDATA_ASSEMBLE, every other counts object with them too
+main.nf        publish: and output {}: a folder per unit (<dataset>[/<part>][/<modality>],
+               samples/<sample>[/<modality>]), index/ (datasets, runs, embeddings, processed, scib, assembled) and
+               software_versions.yml
 ```
 
 - `main.nf` is the pipeline and the workflow other pipelines include: its `params` block is the input (the
@@ -244,9 +255,10 @@ main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset
   and every tool's arguments before any task starts; everything derived from the samplesheet is computed with
   channel operators.
 - Every record carries what the steps after it need, so each subworkflow takes one channel (with values for its
-  settings) and gathers a dataset's items as soon as its own count has arrived: a slow sample holds up only the
+  settings) and gathers a unit's items as soon as its own count has arrived: a slow sample holds up only the
   datasets it is in.
-- Subworkflows: `subworkflows/local/{ingest,datasets,from_embeddings,embed_gex,embed_atac,visualise,evaluate,assemble}`.
+- Subworkflows: `subworkflows/local/{ingest,datasets,shared,from_embeddings,embed_gex,embed_atac,neighbors,`
+  `visualise,evaluate,assemble}`.
 - Joint multiome routes come later, as `embed_joint`.
 - [Data flow](flow.md) follows the channels through each workflow on one example, with a glossary and one
   sample traced from its samplesheet rows to its published files.
@@ -257,39 +269,50 @@ main.nf        publish: and output {}: a folder per dataset ([gex|atac/]<dataset
 
 ```groovy
 record Row        { id; dataset?; gex?; atac?; metadata?; split_by? }   // one samplesheet row
-record EmbeddingInput { dataset; modality; run; key; embeddings; adata; route?; dir? }   // one embeddings-sheet row
-record Imported   { id; dataset; name; modality; run; route; dir; key; embeddings; adata; n_runs }   // resolved
+record EmbeddingInput { dataset; modality; run; key; embeddings; adata; route?; dir?; params? }   // a sheet row
+record Imported   { id; dataset; name; unit; modality; run; route; dir; key; embeddings; adata; params; n_rows;
+                    n_runs }                                          // one embeddings-sheet row, resolved
 record RunSpec    { run; route; modality; datasets; steps; params; tasks }   // one run, before it meets a dataset
-record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position; dir }
+record Member     { dataset; name; assay; sample; modality; source; metadata?; split_by?; position; dir?; shared? }
 record Assay      { id; adata }                                      // one sample's ingested object
-record Dataset    { id; name; modality; samples; dir; adata; n_obs; n_batches; nnz; summary }
-record Run        { id; run; dataset; modality; dir; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
-record Embedding  { id; run; dataset; modality; dir; route; steps; task; key; embedding; summaries; processed?;
+record Dataset    { id; name; unit; modality; samples; dir?; shared?; adata; n_obs; n_batches; nnz; summary }
+record Run        { id; run; dataset; unit; modality; dir; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
+record Embedding  { id; run; dataset; unit; modality; dir; route; steps; task; key; embedding; summaries; processed?;
                     processed_task?; params; adata; nnz; n_batches; n_runs }   // processed: the matrix it read
-record Umap       { id; run; dataset; dir; umap; summary; adata; n_runs }   // one run's UMAP
-record Plots      { id; dataset; dir; plots }                         // a dataset's figures
-record Scores     { id; run; dataset; dir; scores }                   // one run's scib scores (its task's)
-record ScoreTable { id; dataset; dir; table; figure }                 // a dataset's scib table
-record Master     { id; dataset; dir; embeddings; table; summary; obs_names }   // a dataset's slim object, listing
-record Arrays     { id; embedding_npy; umap_npy? }                    // one run's numpy files
-record Assembled  { id; dataset; dir; assembled }                     // --assemble
+record Neighbors  { id; run; dataset; unit; modality; dir; embedding_task; key; embedding; task; graph; summary;
+                    params; adata; nnz; n_batches; n_runs }           // one run's kNN graph
+record Umap       { id; run; dataset; unit; modality; dir; key; task; umap; summary; params; adata; nnz; n_batches;
+                    n_runs }                                          // one run's UMAP
+record Plots      { id; dataset; dir; plots }                         // a unit's figures
+record Scores     { id; run; dataset; unit; dir; scores }             // one run's scib scores (its task's)
+record ScoreTable { id; dataset; dir; table; figure }                 // a unit's scib table
+record Master     { id; dataset; dir; embeddings?; table; listing; ...; obs_names }   // a unit's slim object, listings
+record Arrays     { id; embedding_npy; connectivities_npz; distances_npz; umap_npy? }   // one run's numpy and npz files
+record Assembled  { id; dataset; dir; assembled }                     // --assemble, and the shared objects
 record DatasetRow, EmbeddingRow, ProcessedRow                        // index rows
-record ProcessedListing { id; dir; table }                           // a dataset's processed/processed.csv
+record ProcessedListing { id; dir; table }                           // a unit's processed/processed.csv
 ```
 
 | Item | id | Example |
 |---|---|---|
 | Row | `<sample>` | `S1` |
 | Member, Assay | `<sample>.<modality>` (a member's `assay`) | `S1.gex` |
-| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
-| Run, Embedding, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.gex.pca_grid-01` |
+| Dataset | `<dataset>.<modality>`, where a split row gives `<dataset>.<value>.<modality>` and shared cells `<dataset>.shared.<modality>` | `atlas.gex`, `pbmc.D1.gex`, `atlas.shared.gex` |
+| Run, Embedding, Neighbors, Umap, Scores | `<dataset id>.<run name>[-NN]` | `atlas.gex.pca_grid-01` |
 | Task | `<dataset id>.<step>[-NN]` | `atlas.gex.pca-02` |
-| Plots, ScoreTable, Master, Assembled | `<dataset id>` | `atlas.gex` |
+| unit; Plots, ScoreTable, Master | the dataset id, or `<dataset>.shared` for shared cells | `atlas.gex`, `atlas.shared` |
+| Assembled | `<dataset id>` | `atlas.gex`, `atlas.shared.gex` |
 
 `dir` is a dataset's output folder, relative to `--outdir`. `main.nf` works it out for each member from the whole
-samplesheet (`membersOf`): `gex/` or `atac/` when both modalities are present, then the dataset's name, or
-`samples/<sample>` when other rows name datasets; DATASETS appends a split part's value. Every record after it
-carries `dir`, so the output block places each file without looking anything up.
+samplesheet (`membersOf`): the dataset's name, or `samples/<sample>` when other rows name datasets, then `/gex` or
+`/atac` for a multiome dataset's own cells (none under `--multiome_mode shared`, which runs only the shared cells:
+`dir` is null); DATASETS appends a split part's value. `shared` is the folder of the dataset's shared cells, or null.
+Every record after it carries `dir`, so the output block places each file without looking anything up.
+
+`unit` is what one folder gathers: a dataset's own id, or `<dataset>.shared` for the two datasets of shared cells.
+ASSEMBLE, VISUALISE and EVALUATE `groupBy` the unit, with `n_runs` the runs of the unit (both modalities' for shared
+cells), so a shared folder gets one listing, one figure set and one scib table. Run names are unique across
+modalities, so the folder's files never collide.
 
 `meta` carries only what the task itself depends on (`engine`, `nnz`); it is `null` everywhere else. The workflow
 gives each module a record of the fields it reads and joins the output back to the full item by `id`
@@ -384,8 +407,9 @@ or gene can be used.
 - **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
   `ext.args`.
 - **Files:**
-  - `<dataset>/plots/<colour>[.<page>].png`: per colour, one panel per run of the dataset, to compare routes and grid
-    points side by side. Large grids are split across pages.
+  - `<dataset>/plots/<colour>[.<page>].png`: per colour, one panel per run of the folder, to compare routes and grid
+    points side by side. Large grids are split across pages. A shared folder's figures take their colours from its
+    gex object, for its atac runs too.
   - `<dataset>/plots/<colour>/<run>.png`: one UMAP per run and colour, a folder per colour.
   - All are rasterised PNGs at `--plot_dpi` (default 150).
 - **Memory:** a plot task reads the slim embedding, the requested obs columns and the requested genes, never the
@@ -400,10 +424,10 @@ results/
   index/
     datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
     embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy,
-                     connectivities_npz, distances_npz, umap_npy, adata
+                     connectivities_npz, distances_npz, umap_npy, adata, params
     processed.csv    id, dataset, dir, task, steps, h5ad
     scib.csv         id, dataset, dir, table, figure
-  [gex|atac/]<dataset>[/<part>]/, [gex|atac/][samples/]<sample>/
+  <dataset>[/<part>][/gex|atac]/, [samples/]<sample>[/gex|atac]/
     <dataset id>.h5ad              the counts object
     <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
     embeddings/embeddings.csv, embeddings.json, obs_names.txt, <run>.npy
@@ -413,6 +437,9 @@ results/
     plots/<colour>[.<page>].png, <colour>/<run>.png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble
+  <dataset>/, [samples/]<sample>/  a multiome dataset's shared cells (--multiome_mode shared or all)
+    <dataset>.shared.gex.h5ad, <dataset>.shared.atac.h5ad   the counts, with each modality's runs in obsm
+    embeddings/, processed/, neighbors/, umap/, plots/, scib/<dataset>.shared.scib.csv   both modalities' runs
 ```
 
 - **One row of `index/embeddings.csv` is what nf-metacells needs for one run:** a counts object (`adata`) and an

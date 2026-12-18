@@ -40,7 +40,9 @@ S2,atlas,/lustre/.../S2_gex.h5ad,,
 - **A row without `dataset` is a dataset of its own,** named by its `id`. Rows that share a `dataset` are pooled:
   above, `S1` and `S2` are embedded on their own and together, as `atlas`.
 - **A multiome `.h5` file goes in both columns:** the pipeline reads the gene counts for `gex` and the peak counts
-  for `atac`.
+  for `atac`. By default a multiome dataset's two modalities are embedded on the cells they share, side by side;
+  `--multiome_mode independent` embeds each on all of its own cells instead, and `all` does both
+  ([Datasets](guides/datasets.md#multiome-datasets)).
 - **`metadata`** is an optional CSV of cell annotations, matched to the cell names by its `barcode` column. Cell
   types in a `celltype` column colour the figures and serve scib. Cells without a row are dropped.
 
@@ -104,27 +106,29 @@ results/
   software_versions.yml
   runs.csv               what each run name stands for: its route, steps and every parameter
   index/                 datasets.csv, embeddings.csv, processed.csv (and scib.csv with --scib)
-  gex/                   only when the samplesheet has both modalities
-    atlas/
-      atlas.gex.h5ad                 the counts object
-      atlas.gex.embeddings.h5ad      obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
-      embeddings/<run>.npy           one array per run, rows in embeddings/obs_names.txt's order, and a listing
-      processed/<task>.h5ad          each matrix an embedding read (normalised, selected), and a listing
-      neighbors/<run>.*.npz          each run's kNN graph, for clustering
-      umap/<run>.npy
-      plots/<colour>.png             every run side by side, per colour
-      plots/<colour>/<run>.png       one figure per run and colour
-    samples/S1/, samples/S2/         the samples, under samples/ because a row names a dataset
-  atac/
-    ...
+  atlas/                 RNA only: the runs on its cells
+    atlas.gex.h5ad                   the counts object
+    atlas.gex.embeddings.h5ad        obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
+    embeddings/<run>.npy             one array per run, rows in embeddings/obs_names.txt's order, and a listing
+    processed/<task>.h5ad            each matrix an embedding read (normalised, selected), and a listing
+    neighbors/<run>.*.npz            each run's kNN graph, for clustering
+    umap/<run>.npy
+    plots/<colour>.png               every run side by side, per colour
+    plots/<colour>/<run>.png         one figure per run and colour
+  samples/               the samples, under samples/ because a row names a dataset
+    S1/                  multiome: the runs of both modalities, on the cells they share
+      S1.shared.gex.h5ad             the RNA counts, with every RNA run's embedding and UMAP
+      S1.shared.atac.h5ad            the ATAC counts of the same cells, with every ATAC run's
+      embeddings/  processed/  neighbors/  umap/  plots/
+    S2/                  RNA only, as atlas/
 ```
 
 To load one embedding:
 
 ```python
 import numpy as np
-x = np.load("results/gex/atlas/embeddings/pca.npy")          # cells x components, float32
-cells = open("results/gex/atlas/embeddings/obs_names.txt").read().split()
+x = np.load("results/atlas/embeddings/pca.npy")          # cells x components, float32
+cells = open("results/atlas/embeddings/obs_names.txt").read().split()
 ```
 
 [Using the outputs](guides/using-outputs.md) has more, and [Outputs](reference/outputs.md) describes every file.

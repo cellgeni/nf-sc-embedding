@@ -18,15 +18,17 @@ Everything goes under `--outdir` (default `results`). A dataset is named `<name>
 
 Each dataset has a folder, and the folders follow the samplesheet:
 
-- **Modality:** `gex/` and `atac/` come first when the samplesheet has both modalities; with one, there is no
-  modality level.
 - **Datasets:** each named dataset (the `dataset` column) has a folder of its own. A dataset split by an obs column
   (`split_by`) has one folder per value inside it.
 - **Samples:** every sample is a dataset too. Their folders are under `samples/` when the samplesheet names datasets,
-  and at the dataset level when it names none.
+  and at the top when it names none.
+- **Multiome datasets** (whose rows give both modalities) have their runs on the cells both modalities share in
+  their folder, and their runs on each modality's own cells in `gex/` and `atac/` inside it. `--multiome_mode` says
+  which they get: `shared` (the default) the first, `independent` the second, `all` both
+  ([Datasets](../guides/datasets.md#multiome-datasets)). A dataset with one modality has its runs in its folder.
 
-`samples` and `index` are therefore not allowed as dataset or sample names. For a samplesheet with RNA and ATAC
-samples S1 and S2, pooled as `atlas`, and `pbmc` split by donor:
+`samples`, `index` and `shared` are therefore not allowed as dataset or sample names. For a samplesheet with RNA and
+ATAC samples S1 and S2, pooled as `atlas`, and an RNA object `pbmc` split by donor, with `--multiome_mode all`:
 
 ```
 results/
@@ -34,8 +36,12 @@ results/
   runs.csv                        what each run name stands for (below)
   index/
     datasets.csv  embeddings.csv  processed.csv  scib.csv  assembled.csv
-  gex/
-    atlas/
+  atlas/                          the runs on the cells both modalities share (below)
+    atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings and UMAPs
+    atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings and UMAPs
+    atlas.shared.gex.inspect.json  atlas.shared.atac.inspect.json
+    embeddings/  processed/  neighbors/  umap/  plots/  scib/
+    gex/                          the RNA runs on every RNA cell of atlas
       atlas.gex.h5ad              the dataset's counts object
       atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
       atlas.gex.inspect.json
@@ -44,16 +50,18 @@ results/
       neighbors/neighbors.csv, neighbors.json, <run>.connectivities.npz, <run>.distances.npz
       umap/umap.csv, umap.json, <run>.npy
       plots/  scib/
-    pbmc/D1/ ...  pbmc/D2/ ...    a split dataset: one folder per value
-    samples/S1/ ...  samples/S2/ ...
-  atac/
-    atlas/ ...  samples/S1/ ...
+    atac/ ...                     the ATAC runs on every ATAC cell of atlas
+  pbmc/D1/ ...  pbmc/D2/ ...      a split dataset: one folder per value
+  samples/S1/ ...  samples/S2/ ...   each as atlas/
 ```
+
+Under the default `--multiome_mode shared`, `atlas/` and the samples' folders have no `gex/` or `atac/`; under
+`independent`, they have only those.
 
 ## A dataset's folder
 
 ```
-gex/atlas/
+atlas/gex/
   atlas.gex.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an input
                                   .zarr store keeps its extension)
   atlas.gex.inspect.json          cells, features, stored values, batch and label counts
@@ -82,10 +90,39 @@ gex/atlas/
 
 scib scores only datasets with two or more batches, so a single sample has no `scib/`.
 
+## A shared folder
+
+A multiome dataset's runs on its shared cells, under `--multiome_mode shared` or `all`:
+
+```
+atlas/
+  atlas.shared.gex.h5ad           the shared cells' RNA counts (X, obs and var, as in atlas.gex.h5ad), with every
+                                  RNA run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>, with --umap)
+  atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP
+  atlas.shared.gex.inspect.json, atlas.shared.atac.inspect.json
+  embeddings/embeddings.csv       one row per run of either modality: its route says which
+  embeddings/embeddings.json, obs_names.txt, <run>.npy
+  processed/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
+  plots/<colour>[.<page>].png     every run of either modality side by side (--umap, two or more runs)
+  plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
+  scib/runs/<run>.csv             as in a dataset's folder (--scib)
+  scib/atlas.shared.scib.csv      every run's scores, each against its own modality's baseline (--scib)
+  scib/atlas.shared.scib.svg
+```
+
+- **The shared cells** are the cell names the dataset's RNA and ATAC objects have in common, in the RNA object's
+  order. Both objects hold them in that order, `obs_names.txt`'s, and so does every `.npy` and `.npz` file.
+- **The two objects are the datasets `atlas.shared.gex` and `atlas.shared.atac`**, and their runs
+  `atlas.shared.gex.pca`, `atlas.shared.atac.lsi`. The folder's figures and tables are named `atlas.shared`.
+- **No slim object:** each object holds its runs' embeddings and UMAPs next to its counts, so there is no copy of
+  the counts and no `.assembled.h5ad` either.
+- **Colours** come from the RNA object: its obs columns, and its genes for the ATAC runs' panels too.
+
 ## The slim object and the listings
 
 `<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding and UMAP of the dataset in `obsm`, with no
-count matrix. The kNN graphs are not in it: they are the npz files of `neighbors/`.
+count matrix (a shared folder has none: its two objects hold them). The kNN graphs are not in it: they are the npz
+files of `neighbors/`.
 
 Each kind of entry has a listing in its folder, a CSV and a JSON with the same entries. A row names its run, the task
 that computed it and the run's parameters, so runs of a grid can be told apart, and runs that share a task (the same
@@ -137,11 +174,11 @@ Load the whole object, or only the runs you need from their numpy files:
 import anndata as ad
 import numpy as np
 
-emb = ad.read_h5ad("results/gex/atlas/atlas.gex.embeddings.h5ad")
+emb = ad.read_h5ad("results/atlas/gex/atlas.gex.embeddings.h5ad")
 emb.obsm["X_pca_grid-01"]          # cells x components, indexed by emb.obs_names
 
-x = np.load("results/gex/atlas/embeddings/pca_grid-01.npy")
-cells = open("results/gex/atlas/embeddings/obs_names.txt").read().split("\n")[:-1]
+x = np.load("results/atlas/gex/embeddings/pca_grid-01.npy")
+cells = open("results/atlas/gex/embeddings/obs_names.txt").read().split("\n")[:-1]
 ```
 
 Every `.npy` and `.npz` file of a dataset has one row per cell of its slim object, in `obs_names.txt`'s order (the
@@ -152,21 +189,25 @@ an empty row and column in a graph.
 
 `processed/` holds the matrices the embeddings read: the output of the step before each embedding (its
 normalisation or its selection), once per task that wrote it, named after that task. For the `test_steps` profile's
-RNA dataset:
+sample S1, whose RNA and ATAC share one folder:
 
 ```
-gex/S1/processed/
+S1/processed/
   processed.csv
   hvg-01.h5ad                     log1pnorm > hvg (seurat): read by pca
   hvg-03.h5ad                     log1pnorm > hvg (seurat_v3): read by pca_v3-02 and pca_norm-01
   log1pnorm-02.h5ad               hvg > log1pnorm (seurat_v3): read by pca_v3-01
+  tfidf-01.h5ad                   accessible > tfidf: read by lsi
+  accessible-02.h5ad              tfidf > accessible: read by lsi_after
 ```
 
 ```
-name,steps,gex_counts_key,hvg_flavor,hvg_n_top_genes,log1pnorm_target_sum
-hvg-01,log1pnorm>hvg,X,seurat,500,10000.0
-hvg-03,log1pnorm>hvg,X,seurat_v3,500,10000.0
-log1pnorm-02,hvg>log1pnorm,X,seurat_v3,500,10000.0
+name,steps,accessible_filter_lower_quantile,accessible_filter_upper_quantile,accessible_n_features,atac_counts_key,gex_counts_key,hvg_flavor,hvg_n_top_genes,log1pnorm_target_sum,tfidf_scale_factor
+accessible-02,tfidf>accessible,0.005,0.005,100000,X,,,,,10000.0
+tfidf-01,accessible>tfidf,0.005,0.005,100000,X,,,,,10000.0
+hvg-01,log1pnorm>hvg,,,,,X,seurat,500,10000.0,
+hvg-03,log1pnorm>hvg,,,,,X,seurat_v3,500,10000.0,
+log1pnorm-02,hvg>log1pnorm,,,,,X,seurat_v3,500,10000.0,
 ```
 
 - **A matrix is `X` only:** float32 CSR, the cell names, `var` with the selection's statistics (`hvg`'s dispersions or
@@ -175,15 +216,15 @@ log1pnorm-02,hvg>log1pnorm,X,seurat_v3,500,10000.0
 - **One file per distinct processing.** Runs that share it share the file: LSI and the spectral embedding at their
   defaults read one TF-IDF. The `processed` column of `embeddings/embeddings.csv` names each run's file.
 - **A run that reads the counts object has none**, and an empty `processed` cell: a run without a normalisation whose
-  selection runs on the counts, or without either (`pca_norm-02` and `pca_raw` in `test_steps`). A selection on the
-  counts writes a feature mask, which is not published.
+  selection runs on the counts, or without either (`pca_norm-02`, `pca_raw` and `spectral_raw` in `test_steps`). A
+  selection on the counts writes a feature mask, which is not published.
 - **`processed.csv`** has the matrix's name, its steps (`log1pnorm>hvg`), then every parameter of those steps, sorted,
   empty where a matrix's steps do not read it.
 
 ```python
 import anndata as ad
 
-x = ad.read_h5ad("results/gex/S1/processed/hvg-01.h5ad")   # cells x selected genes, log-normalised
+x = ad.read_h5ad("results/S1/processed/hvg-01.h5ad")   # cells x selected genes, log-normalised
 ```
 
 ## kNN graphs
@@ -197,8 +238,8 @@ connectivities, which clustering reads, and `<run>.distances.npz` the distances 
 import scanpy as sc
 import scipy.sparse as sp
 
-adata = sc.read_h5ad("results/gex/atlas/atlas.gex.h5ad")   # its cells are in obs_names.txt's order
-sc.tl.leiden(adata, adjacency=sp.load_npz("results/gex/atlas/neighbors/pca.connectivities.npz"))
+adata = sc.read_h5ad("results/atlas/gex/atlas.gex.h5ad")   # its cells are in obs_names.txt's order
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/pca.connectivities.npz"))
 ```
 
 Cell names are the dataset's own: barcodes are made unique once, at ingest (`--barcode_delimiter`), so every file
@@ -208,7 +249,8 @@ position.
 ## Starting from embeddings
 
 A launch from an embeddings sheet (`--embeddings`) writes the same folders, by each row's `dir` (or, without one, the
-dataset's name, with each `.` a level and `gex/` or `atac/` first when the sheet has both), with these differences:
+dataset's name, with each `.` a level, then `/gex` or `/atac` when the sheet has both modalities for that name; the
+rows of `atlas.shared.gex` and `atlas.shared.atac` share `atlas/`), with these differences:
 
 - the counts objects are not copied: `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points;
@@ -233,10 +275,10 @@ dataset's folder, relative to `--outdir`.
 
 | File | Columns |
 |---|---|
-| `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
+| `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object; for shared cells, the object that also holds the runs), summary (`inspect.json`) |
 | `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
 | `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
-| `scib.csv` | id, dataset, dir, table, figure (`--scib`) |
+| `scib.csv` | id, dataset (the folder's: `atlas.gex`, or `atlas.shared` for shared cells), dir, table, figure (`--scib`) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 
 A row of `embeddings.csv` is what nf-metacells needs for one run: the counts object (`adata`) and an embedding of the

@@ -34,7 +34,8 @@ atlas.gex,gex,harmony,X_pca_harmony,/lustre/.../atlas.h5ad,/lustre/.../atlas.h5a
 atlas.atac,atac,peakvi,X_peakvi,/lustre/.../atlas_atac.h5ad,/lustre/.../atlas_atac.h5ad
 ```
 
-- **`dataset`** is `<name>.<modality>`; its rows share one counts object (`adata`) and get one output folder.
+- **`dataset`** is `<name>.<modality>`; its rows share one counts object (`adata`) and get one output folder. A
+  previous run's shared cells are `<name>.shared.gex` and `<name>.shared.atac`, which share their folder.
 - **`key`** is the obsm entry in the file `embeddings` (`.h5ad` or `.zarr`): only the cell names and that entry are
   read, so a large object costs little.
 - **`adata`** holds the counts and the obs columns `--batch_key` and `--label_key` name.
@@ -57,7 +58,7 @@ Before any task runs, every problem of the sheet is listed:
 
 - a dataset is `<name>.<modality>` and has one counts object and one folder;
 - its runs have different names, and none is called `pca_baseline` or `lsi_baseline` (scib's baselines);
-- two datasets never share a folder, and no folder is called `index`.
+- two datasets never share a folder, except the two modalities of shared cells, and no folder is called `index`.
 
 Then each dataset's embeddings are read into one slim object, matched to the counts object by cell name, in any
 order. An embedding that lacks some of the dataset's cells, or holds cells the counts object lacks, stops the run
@@ -68,7 +69,9 @@ with the run's name and the number of cells.
 - **UMAPs** are computed again from the embeddings with `--umap_*`; any UMAP in the files is ignored.
 - **scib's baseline** is computed from each counts object with the pipeline's parameters, as in a full run: give the
   same `--hvg_*` and `--pca_*` (or `--select_*` and `--lsi_*`) as the run being scored, so the baseline matches.
-- **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where they are.
+- **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where they are. A
+  shared folder is the exception: it has no slim object, so its two objects are written again, with the counts and
+  the embeddings.
 
 The outputs are those of a full run ([Outputs](../reference/outputs.md)): a folder per dataset with the slim object,
 `embeddings/<run>.npy`, the kNN graphs in `neighbors/`, `umap/<run>.npy`, figures and scores, and the index files.

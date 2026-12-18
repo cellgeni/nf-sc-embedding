@@ -33,6 +33,7 @@ Parameters marked **per run** can also be set in a runs-sheet entry, where a lis
 | `--atac_counts_key` | `X` | **Per run.** Where the ATAC counts are: `X`, `layers/<name>` or `raw/X`. |
 | `--batch_key` | `sample` | The obs column holding the batch, for figures and scib. Pooling fills it with the samplesheet ids, unless every pooled object has it already. |
 | `--label_key` | `celltype` | The obs column holding cell labels, for figures and scib's bio-conservation metrics. |
+| `--multiome_mode` | `shared` | Datasets and samples whose rows give both modalities: embed gex and atac on the cells they share, side by side in the dataset's folder (`shared`), each on its own cells in `<folder>/gex` and `<folder>/atac` (`independent`), or both (`all`). `shared` needs every sample of such a dataset to give both; `all` leaves the others out of the shared cells, with a warning. A dataset with one modality runs on its own cells, whatever the mode ([Datasets](../guides/datasets.md#multiome-datasets)). Not read with `--embeddings`. |
 
 ## Runs
 

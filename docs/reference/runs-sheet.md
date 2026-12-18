@@ -69,7 +69,10 @@ by them:
 - **Each combination of steps has its own axes:** a parameter list multiplies only the combinations whose steps read
   it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
-  `<dataset>.<run>`: `atlas.gex.pca_grid-03`.
+  `<dataset>.<run>`: `atlas.gex.pca_grid-03`, or `atlas.shared.gex.pca_grid-03` on a multiome dataset's shared
+  cells ([Datasets](../guides/datasets.md#multiome-datasets)). Patterns match the dataset's name, so `atlas` matches
+  `atlas.gex`, `atlas.shared.gex` and their ATAC.
+- **Run names are unique across modalities:** a shared folder holds the runs of both.
 - **`runs.csv`**, at the top of the results, maps each run name to its route, its `datasets`, its steps and the
   value of every parameter.
 
@@ -105,8 +108,9 @@ At launch, before any task runs, the pipeline stops on:
 
 - an unknown route, a key none of the entry's runs reads, or a value of the wrong type (so a typo never runs);
 - a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse;
-- two entries of the same modality that make the same run name: give each a `name`;
+- two entries that make the same run name, even of different modalities: give each a `name`;
 - a run named `pca_baseline` or `lsi_baseline`, the names of scib's baselines ([Scoring with scib](../guides/scib.md));
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;
 - a `datasets` pattern that matches no dataset of the route's modality. The parts of a split dataset are
-  `<dataset>.<value>`, so `pbmc` does not match them but `pbmc.*` does.
+  `<dataset>.<value>`, so `pbmc` does not match them but `pbmc.*` does;
+- a multiome dataset with shared cells that no run of one of its modalities applies to.

@@ -23,7 +23,7 @@ normalised matrix it read in `processed/`.
 import numpy as np
 import pandas as pd
 
-folder = "results/gex/atlas"
+folder = "results/atlas/gex"
 cells = pd.Index(open(f"{folder}/embeddings/obs_names.txt").read().splitlines())
 pca = np.load(f"{folder}/embeddings/pca_grid-01.npy")
 umap = np.load(f"{folder}/umap/pca_grid-01.npy")
@@ -43,7 +43,7 @@ adata.obsm["X_pca_grid-01"] = pd.DataFrame(pca, index=cells).loc[adata.obs_names
 ```python
 import anndata as ad
 
-slim = ad.read_h5ad("results/gex/atlas/atlas.gex.embeddings.h5ad")
+slim = ad.read_h5ad("results/atlas/gex/atlas.gex.embeddings.h5ad")
 list(slim.obsm)          # ['X_pca', 'X_pca_grid-01', ..., 'X_umap_pca', ...]
 ```
 
@@ -54,6 +54,25 @@ and UMAPs in the same way ([Outputs](../reference/outputs.md#the-slim-object-and
 With `--assemble`, the dataset's counts object is also written with every embedding and UMAP in its obsm
 (`<dataset>.assembled.h5ad`): the full matrix plus the embeddings, in one file.
 
+## A multiome dataset's shared cells
+
+A shared folder ([Outputs](../reference/outputs.md#a-shared-folder)) has no slim object: each of its two objects
+holds its counts and its modality's embeddings and UMAPs, with the same cells in the same order. The numpy files,
+listings and graphs are as in any folder, for the runs of both modalities:
+
+```python
+import anndata as ad
+import pandas as pd
+
+rna = ad.read_h5ad("results/atlas/atlas.shared.gex.h5ad")    # obsm X_pca, X_pca_grid-01, ..., X_umap_pca, ...
+atac = ad.read_h5ad("results/atlas/atlas.shared.atac.h5ad")  # obsm X_lsi, X_spectral, ...
+assert (rna.obs_names == atac.obs_names).all()
+rna.obsm["X_lsi"] = atac.obsm["X_lsi"]                       # both modalities' embeddings on one object
+
+listing = pd.read_csv("results/atlas/embeddings/embeddings.csv")
+listing.route.str.split(":").str[0].value_counts()            # gex 5, atac 2
+```
+
 ## The matrix an embedding read
 
 `processed/<task>.h5ad` is the matrix an embedding read: the output of its normalisation and selection, `X` only
@@ -63,9 +82,9 @@ With `--assemble`, the dataset's counts object is also written with every embedd
 ```python
 import anndata as ad
 
-listing = pd.read_csv("results/gex/atlas/embeddings/embeddings.csv")
+listing = pd.read_csv("results/atlas/gex/embeddings/embeddings.csv")
 task = listing.set_index("name").loc["pca_grid-01", "processed"]      # e.g. hvg-02
-hvg = ad.read_h5ad(f"results/gex/atlas/processed/{task}.h5ad")      # cells x selected genes, log-normalised
+hvg = ad.read_h5ad(f"results/atlas/gex/processed/{task}.h5ad")      # cells x selected genes, log-normalised
 ```
 
 Its cells are the counts object's, in the same order, so the selected genes' expression can go back on it:
@@ -79,7 +98,7 @@ In a grid, runs are named `<entry>_grid-NN`; the listing says what each one is. 
 embedding, so keep one of each:
 
 ```python
-listing = pd.read_csv("results/gex/atlas/embeddings/embeddings.csv")
+listing = pd.read_csv("results/atlas/gex/embeddings/embeddings.csv")
 listing[listing.hvg_n_top_genes == 2000][["name", "task", "pca_n_comps"]]
 distinct = listing.drop_duplicates("task")
 ```
@@ -97,15 +116,15 @@ Leiden on the counts object, whose cells are in that order:
 import scanpy as sc
 import scipy.sparse as sp
 
-adata = sc.read_h5ad("results/gex/atlas/atlas.gex.h5ad")
-sc.tl.leiden(adata, adjacency=sp.load_npz("results/gex/atlas/neighbors/pca_grid-01.connectivities.npz"),
+adata = sc.read_h5ad("results/atlas/gex/atlas.gex.h5ad")
+sc.tl.leiden(adata, adjacency=sp.load_npz("results/atlas/gex/neighbors/pca_grid-01.connectivities.npz"),
              key_added="leiden_pca_grid-01")
 ```
 
 For another AnnData of the same cells, reorder the graph by name first:
 
 ```python
-graph = sp.load_npz("results/gex/atlas/neighbors/pca_grid-01.connectivities.npz")
+graph = sp.load_npz("results/atlas/gex/neighbors/pca_grid-01.connectivities.npz")
 order = cells.get_indexer(adata.obs_names)
 graph = graph[order][:, order]
 ```
@@ -117,12 +136,12 @@ graph = graph[order][:, order]
 | Column | |
 |---|---|
 | `id`, `run`, `dataset`, `modality`, `route` | which embedding it is |
-| `dir` | the dataset's folder, under `--outdir` |
+| `dir` | the dataset's folder, under `--outdir` (`atlas` for `atlas.shared.gex` and `atlas.shared.atac`) |
 | `key`, `umap_key` | its obsm keys in the slim object (`umap_key` empty without `--umap`) |
 | `embeddings` | the slim object |
 | `embedding_npy`, `umap_npy` | the numpy files |
 | `connectivities_npz`, `distances_npz` | the kNN graph |
-| `adata` | the dataset's counts object |
+| `adata` | the dataset's counts object (for shared cells, the object that also holds the embeddings, as `embeddings` does) |
 | `params` | the run's parameters, `key=value` pairs joined by `;` (`hvg_n_top_genes=5000;pca_n_comps=50;...`) |
 
 ```python
