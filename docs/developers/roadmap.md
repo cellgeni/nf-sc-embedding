@@ -39,8 +39,9 @@ Answered (2026-12-18): `baselineRuns`, `baselineSpecs`, `matchesAny`, `resolveEn
 - **Types:** `lib/` classes are plain Groovy, so they cannot use `RunSpec` and the other record types of
   `workflows/types.nf`, and the type checker does not check them.
 
-A short spike confirms the first point (include `main.nf` from another folder, as `.dev/p4checks/compose/` does,
-with one helper in a `lib/` class), and `architecture.md` records the answer.
+A spike confirmed the first point (2026-12-18): with `matchesAny` in a `lib/` class, `main.nf` still ran on its
+own, but a script in another folder that included it failed to compile ("`Helpers` is not defined") unless it
+passed `-lib`. [Architecture](architecture.md#repository-layout) records the answer.
 
 ### One module per engine, no `meta`, published at 0.1.0
 

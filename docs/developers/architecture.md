@@ -469,6 +469,14 @@ docs/                     the documentation site (Jekyll, Just the Docs); CITATI
 tests/                    synthetic test data and its generator, Python tests of the module scripts; .github/workflows/ci.yml
 ```
 
+There is no `lib/`: the planning helpers (`runSpecs`, `baselineSpecs`, `baselineRuns`, `resolveEngine`,
+`matchesAny` and the rest) are Nextflow functions in `workflows/routes.nf`, included by name. Nextflow puts only the
+launched project's `lib/` on the classpath, so a pipeline that includes `main.nf` would not find our classes: with
+`matchesAny` moved to a `lib/` class, an including script failed to compile ("`Helpers` is not defined") unless it
+passed `-lib` pointing at our folder (`.dev/p16-lib`, 2026-12-18). Nextflow's strict-syntax guide also keeps helper
+functions in scripts and leaves `lib/` to custom types and to Groovy code waiting to be ported, and a `lib/` class
+is plain Groovy: it cannot use the record types of `workflows/types.nf`, and the type checker does not check it.
+
 ## Containers
 
 Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs driver 550.
