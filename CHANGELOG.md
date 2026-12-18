@@ -3,7 +3,9 @@
 Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
 minor version, anything else the patch.
 
-## Unreleased
+## 0.1.1 (2026-12-18)
+
+One module per engine, modules without `meta` ready for the registry, and one Methods section in the docs.
 
 ### Added
 - **Roadmap** page in the developer docs (docs/developers/roadmap.md): each release after 0.1.0 (0.1.1 to 0.5.0),

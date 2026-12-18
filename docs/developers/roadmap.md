@@ -26,6 +26,9 @@ waiting on a particular method, so the order inside a release is open. What came
 
 ## 0.1.1: modules in the registry, one Methods section
 
+Released on 2026-12-18, without publishing the modules: all 24 are at 0.1.0 and pass the registry's dry run, and
+publishing them is left for later.
+
 ### Helpers stay out of `lib/`
 
 Answered (2026-12-18): `baselineRuns`, `baselineSpecs`, `matchesAny`, `resolveEngine` and `runSpecs` stay in
