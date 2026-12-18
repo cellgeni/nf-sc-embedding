@@ -114,11 +114,12 @@ tests run with Docker:
 nf-test test modules/cellgeni/<tool>/<step>/tests/main.nf.test --profile docker
 ```
 
-The modules with a GPU path (PCA, kNN, UMAP, LSI, the spectral embedding and scib-metrics) also have
-`tests/gpu.nf.test`, tagged `gpu`. Its input record's `meta` is `record(engine: 'gpu')`. nf-test passes the
-pipeline's `nextflow.config` too, so `conf/base.config` turns that into an accelerator, the RAPIDS container and
-`--nv`. A GPU test asserts that the summary says `gpu` and that its engine-independent fields match the CPU test's
-snapshot. nf-test cannot leave out a tag, so the GPU tests live in their own files and carry no `modules` tag.
+The GPU modules (`rapidssinglecell/pca`, `neighbors` and `umap`, `cupy/lsi` and `spectral`) have only
+`tests/gpu.nf.test`, tagged `gpu`, and `scibmetrics/benchmark` has one next to its `main.nf.test`, whose record sets
+`engine: 'gpu'`. nf-test passes the pipeline's `nextflow.config` too, so `conf/base.config` gives these tasks `--nv`.
+A GPU test asserts that the summary says `gpu` and that its engine-independent fields match the snapshot of the CPU
+module's test (`../../<tool>/<step>/tests/main.nf.test.snap`). nf-test cannot leave out a tag, so the GPU tests live
+in their own files and carry no `modules` tag.
 
 ## Pipeline tests
 

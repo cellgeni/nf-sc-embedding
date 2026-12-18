@@ -56,11 +56,12 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 
 ## Commands
 
-- **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
-  defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
-  nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude .nf-test-shards`. Expected warnings: `collectFile` and `toList` (twice:
-  the samplesheet and the embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed
-  listings), the right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
+- **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev` and `.claude` (other
+  sessions' worktrees); `-exclude` replaces the defaults, so give them all: `-exclude .git -exclude .lineage -exclude
+  .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
+  .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
+  embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
+  right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -136,15 +137,16 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules follow the nf-core typed-records proposal** (until 0.1.1, which drops `meta`; see the design rules):
-  - one record in, one record out;
-  - `meta: Record?` passed through;
-  - `<tool>_args: String?` and `output_prefix: String?` fields, resolved in an `ext [prefix:, args:]` block placed
-    before `input:` (after it, the linter reads it as a stage directive);
+- **Modules** (24 in `modules/cellgeni/`, all at 0.1.0 since 0.1.1, and `cellgeni/irods/getfile` from the
+  registry) take one record and emit one, with no `meta` (the design rules):
+  - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
+    memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`);
+  - everything else goes around the process and is joined back by `id` after the call: an input is part of the task
+    hash, so anything carried through reruns the task on `-resume` when it changes
+    ([docs/developers/architecture.md](docs/developers/architecture.md), "Records");
+  - `<tool>_<step>_args: String?` and `output_prefix: String?` fields, resolved in an `ext [prefix:, args:]` block
+    placed before `input:` (after it, the linter reads it as a stage directive);
   - `ext.args` is left to users and replaces the record's arguments.
-  - `meta` holds only what the task depends on (`engine`, `nnz`), else `null`. Other fields are joined back by
-    `id` after the call, because `meta` is part of the task hash: anything carried in it reruns the task on
-    `-resume` when it changes ([docs/developers/architecture.md](docs/developers/architecture.md), "Records").
 - **The workflow builds every tool's arguments** from the run's resolved parameters (`workflows/routes.nf`);
   `conf/modules.config` holds only resources.
 - **Outputs:** every dataset has a folder, `dir` (relative to `--outdir`): the dataset's name (`/<value>` for a split
@@ -203,10 +205,13 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
-- **GPU** (until 0.1.1, which gives GPU code modules of its own): modules branch on `task.accelerator` (container
-  and `--gpu`) and never set it. The workflow resolves each
-  task's engine into `meta.engine`, `conf/base.config` turns that into `accelerator`, and `conf/sanger.config` adds
-  the LSF `-gpu` request and the `gpu` queue.
+- **GPU:** one module per engine. GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
+  `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cupy/lsi`, `cupy/spectral`), each with a self-contained
+  script, the RAPIDS image, label `process_gpu` and `accelerator 1`; the CPU module of the same step (`scanpy/pca`,
+  `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` sets `accelerator` from its `engine` input. The workflow
+  resolves each task's engine (`resolveEngine`), sends the task to the CPU or the GPU module (`filter` on the engine,
+  then `mix`), and joins the output back by `id`. `conf/base.config` gives tasks with an accelerator `--nv`, and
+  `conf/sanger.config` adds the LSF `-gpu` request and the `gpu` queue.
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
     (pip packages), pinned by tag;
@@ -215,11 +220,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
   modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`, or
   `/tmp/nxf-<uid>`: LSF jobs have no `TMPDIR`, and a shared `/tmp/numba` belongs to whoever made it first.
-- **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (`meta.nnz`, counted by
-  ANNDATA_INSPECT) in `conf/modules.config`. When a step's memory use changes, re-measure the factors with
-  `.dev/memory/calibrate.py` (peak RSS per stored value, from the traces of a real run: `-with-trace`, which
-  `.dev/req85978/run_phase.sh` passes; reports are off by default). `withName` patterns end in `.*` so they match a
-  module's aliases.
+- **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (their `nnz` input, counted
+  by ANNDATA_INSPECT) in `conf/modules.config`; a GPU module shares its CPU counterpart's pattern and factor. When a
+  step's memory use changes, re-measure the factors with `.dev/memory/calibrate.py` (peak RSS per stored value, from
+  the traces of a real run: `-with-trace`, which `.dev/req85978/run_phase.sh` passes; reports are off by default).
+  `withName` patterns end in `.*` so they match a module's aliases.
 - **Versions** go to `topic:` records; `eval("python3 -c ...importlib.metadata...")` picks the distribution inside
   one call.
 - **Params** are flat, typed in `main.nf` `params {}`, and documented in `nextflow_schema.json`. Params that only
@@ -296,7 +301,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   everything downstream, on `-resume`.
 - **nf-test 0.9.5** (the farm runner's notes, phase 15):
   - it runs Nextflow with `-c nextflow.config -c tests/nextflow.config`, so `conf/base.config` applies in module
-    tests: a record with `meta: record(engine: 'gpu')` gets the accelerator, the RAPIDS container and `--nv`;
+    tests: a GPU module's task (or scib's with `engine: 'gpu'`) gets `--nv`;
   - it has no option to leave out a tag: the GPU tests live in `gpu.nf.test` files tagged `gpu` and not `modules`;
   - on exit it deletes the scripts of every test it parsed, including those another shard is about to run, finds no
     tests under a linked folder, and stops on Claude's `.claude` placeholders: each job runs in its own copy
@@ -335,17 +340,17 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **snapATAC2's Rust backend takes CSR only;** scripts convert before calling it.
 - **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`
   (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4. Since
-  phase 12 SNAPATAC2_SPECTRAL passes `feature_weights` of one (CPU) and drops the IDF line (GPU): the weighting is the
-  normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding.
-- **cuSPARSE uses int32 indices:** GPU paths refuse matrices with 2^31 or more non-zeros.
+  phase 12 SNAPATAC2_SPECTRAL passes `feature_weights` of one and CUPY_SPECTRAL (the port) has no IDF line: the
+  weighting is the normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding.
+- **cuSPARSE uses int32 indices:** CUPY_LSI and CUPY_SPECTRAL refuse matrices with 2^31 or more non-zeros.
 - **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead
-  (the spectral port's row scaling kernel; `atac_tfidf.py` scales in place with NumPy, on CPU only: its GPU kernel
-  went with the TF-IDF's move out of `atac_lsi.py`).
+  (the row scaling kernel of `cupy_spectral.py`; `atac_tfidf.py` scales in place with NumPy, on CPU only: its GPU
+  kernel went with the TF-IDF's move out of `atac_lsi.py`).
 - **rapids-singlecell 0.18.1's HVG cut-off lets genes without counts through:** their normalised dispersion is NaN,
   which it maps to 0, so they pass whenever the cut-off is ≤ 0 (scanpy 1.12 maps NaN to −inf). The pipeline has had
   no GPU HVG since phase 12, but its sparse PCA also refuses them ("There are genes with zero expression"):
-  `scanpy_pca.py` masks them out.
+  `rapidssinglecell_pca.py` masks them out.
 - **scanpy's `cell_ranger` HVG flavour bins genes by percentiles of their mean** and fails ("Bin edges must be
   unique") when more than 10% of them have no counts, as in most raw 10x matrices (PBMC10K: 7,079 of 36,601). Below
   that, those genes skew its lowest bin: on REQ-85978's pooled object (7.5%) they changed 921 of 2,000 selected genes.
@@ -371,8 +376,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   rapids-singlecell's `algorithm="brute"`). On PBMC10K (cellgeni/rapids-comparison), brute and sklearn gave the same
   graph; pynndescent, scanpy's default above 4,096 cells, kept 94% of the neighbours (91% between two seeds), and
   rapids' approximate searches 38–98%. rapids-singlecell keeps each cell as its own neighbour at distance 0 in
-  `distances`, scanpy does not: SCANPY_NEIGHBORS drops the diagonal from both matrices, so the engines agree up to
-  float32 ties at the k-th neighbour.
+  `distances`, scanpy does not: both neighbors modules drop the diagonal from both matrices, so the engines agree up
+  to float32 ties at the k-th neighbour.
 - **GPU UMAPs repeat only on the same GPU model:** on REQ-85978, every phase 10 UMAP computed on tiger22's L40S was
   bit-identical when phase 11 recomputed it there, but 14 of the 15 computed on a `gpu`-queue A100 differed (15-NN
   overlap in the UMAP 0.40–0.86): float32 differences between GPUs, which UMAP's layout amplifies. Compare GPU

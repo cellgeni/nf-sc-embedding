@@ -60,10 +60,11 @@ A route touches:
 
 ## Modules
 
-Modules follow the nf-core typed-records proposal: one record in, one record out, `meta` passed through, and
-`<tool>_args` and `output_prefix` fields resolved in an `ext` block. GPU-capable modules branch on
-`task.accelerator` (container and `--gpu`) and never set it: the workflow puts each task's engine in `meta.engine`,
-and `conf/base.config` turns it into an accelerator. Module scripts in `resources/usr/bin/` are self-contained.
+Modules take one record and emit one, and declare only what they use: no `meta`, an `nnz` field where config sizes
+memory by it, and `<tool>_<step>_args` and `output_prefix` fields resolved in an `ext` block. GPU code has modules of
+its own, named by tool (`rapidssinglecell/pca`, `cupy/lsi`, …), which set `accelerator 1`; the workflow sends each
+task to its step's CPU or GPU module by the task's resolved engine. `scibmetrics/benchmark`, one image for both
+engines, takes an `engine` input. Module scripts in `resources/usr/bin/` are self-contained.
 Modules use semver at 0.x: a breaking change bumps the minor version (0.1.2 to 0.2.0), anything else the patch. They
 are published to the `cellgeni` namespace of the Nextflow module registry; a published version is never changed.
 

@@ -113,7 +113,7 @@ The plan (`specs`) is worked out in `main.nf` before any task starts; everything
 | embedding | A run's result: a slim `.h5ad` with the cell names and one obsm entry, from the run's last task. Runs that share the task share the file. | `atlas.gex.pca-01.pca.h5ad` | `Embedding` |
 | `n_runs` | How many runs a unit has. Steps that gather a unit's runs (`groupBy`) start as soon as that many have arrived. | 5 for `atlas.gex`, 7 for `atlas.shared` | `Run`, `Embedding`, `Neighbors`, `Umap` |
 | baseline | scib's unintegrated reference for PCR comparison, one per modality, on datasets with two or more batches. Not a run: no figures, no table row. | `pca_baseline`, `lsi_baseline` | `baselineRuns`, `baselineSpecs` |
-| engine | `cpu` or `gpu`, resolved per step. Part of a step's parameters, so a CPU and a GPU run never share a task. | `gpu` | `resolveEngine`, `meta.engine` |
+| engine | `cpu` or `gpu`, resolved per step. Part of a step's parameters, so a CPU and a GPU run never share a task. It picks the step's module: `SCANPY_PCA` or `RAPIDSSINGLECELL_PCA`, for example. | `gpu` | `resolveEngine` |
 | graph | A run's kNN graph: a slim `.h5ad` with the cell names and obsp connectivities and distances, from its embedding task. Published as two npz files. | `atlas.gex.pca-01.neighbors.neighbors.h5ad` | NEIGHBORS, `Neighbors` |
 | slim object | One per unit: its obs and every run's embedding and UMAP in obsm, no counts or graphs. Not published for a shared folder, whose two objects hold their runs' entries next to the counts. | `atlas.gex.embeddings.h5ad` | ASSEMBLE, `Master` |
 | listing | One per unit and kind of entry (embeddings, neighbors, umap): a CSV and a JSON, a row per run with its route or embedding, task, parameters and step summaries. | `embeddings/embeddings.csv` | ASSEMBLE, `Master` |
@@ -135,10 +135,10 @@ cells.
 | main.nf | STEP 4 | 5 runs on its own cells, 5 on the shared cells | `S1.gex.pca` … `S1.gex.pca_grid-04`, `S1.shared.gex.pca` … | |
 | EMBED_GEX | SCANPY_LOG1PNORM | 1 task per dataset: every gene | `S1.gex.log1pnorm` | `S1.gex.log1pnorm.log1pnorm.h5ad` |
 | EMBED_GEX | SCANPY_HVG_AFTER | 2 tasks: the selected genes of the normalised object | `S1.gex.hvg-01`, `-02` | `S1.gex.hvg-01.hvg.h5ad` |
-| EMBED_GEX | SCANPY_PCA | 4 tasks, each on its HVG task's matrix | `S1.gex.pca-01` … `-04` | `S1.gex.pca-01.pca.h5ad` |
+| EMBED_GEX | SCANPY_PCA (`--engine auto`: PCA on CPU) | 4 tasks, each on its HVG task's matrix | `S1.gex.pca-01` … `-04` | `S1.gex.pca-01.pca.h5ad` |
 | EMBED_GEX | join back to the runs | 5 embeddings; `pca` and `pca_grid-04` both point at `pca-01`'s file | `S1.gex.pca`, … | `S1.gex.pca-01.pca.h5ad` |
-| NEIGHBORS | SCANPY_NEIGHBORS | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
-| VISUALISE | SCANPY_UMAP | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
+| NEIGHBORS | RAPIDSSINGLECELL_NEIGHBORS (`auto`: GPU) | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
+| VISUALISE | RAPIDSSINGLECELL_UMAP (`auto`: GPU) | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
 | VISUALISE | SCANPY_PLOTEMBEDDING | the folder's figures, coloured by `celltype` only (one batch) | `S1.gex` | `celltype.png`, `celltype/pca.png` … `celltype/pca_grid-04.png` (6) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
 | ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `runs/pca.npy`, `connectivities/pca.npz`, … |

@@ -229,13 +229,15 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count,
  │             unit and the unit's run count
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
- │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA
+ │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA |
+ │             RAPIDSSINGLECELL_PCA (by the task's engine)
  │             gex:pca_regress, +harmony, gex:nmf [phase 16]; gex:scvi, gex:resolvi [phase 18]
  ├ EMBED_ATAC  the same for both routes: SNAPATAC2_SELECTFEATURES_BEFORE (a mask) → ATAC_TFIDF →
- │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | SNAPATAC2_SPECTRAL; the routes share every
- │             step before the embedding
+ │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | CUPY_LSI or SNAPATAC2_SPECTRAL |
+ │             CUPY_SPECTRAL (by the task's engine); the routes share every step before the embedding
  │             +harmony [phase 16]; atac:peakvi [phase 18]
- ├ VISUALISE   --umap (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per unit, a
+ ├ VISUALISE   --umap (on by default): SCANPY_UMAP | RAPIDSSINGLECELL_UMAP per embedding task (by
+ │             --umap_engine); SCANPY_PLOTEMBEDDING per unit, a
  │             figure per run and colour, and one comparison figure per colour
  ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against its
  │             dataset's baseline (a hidden reference); SCIBMETRICS_COLLECT per unit (table and figure, a row per
@@ -314,41 +316,44 @@ ASSEMBLE, VISUALISE and EVALUATE `groupBy` the unit, with `n_runs` the runs of t
 cells), so a shared folder gets one listing, one figure set and one scib table. Run names are unique across
 modalities, so the folder's files never collide.
 
-`meta` carries only what the task itself depends on (`engine`, `nnz`); it is `null` everywhere else. The workflow
-gives each module a record of the fields it reads and joins the output back to the full item by `id`
-(`item.join(output, by: 'id')`, then a map that keeps the fields downstream needs).
+A process declares only what it uses, and no module has a `meta` field (since 0.1.1). The workflow gives each
+module a record of the fields its script or config reads, `nnz` included where `conf/modules.config` sizes memory by
+it, and joins the output back to the full item by `id` (`item.join(output, by: 'id')`, then a map that keeps the
+fields downstream needs).
 
-- **Why not pass the item through `meta`:** `meta` is a process input, so it is part of the task hash. Changing
-  any field in it reruns the task on `-resume`, even a field the task never reads. Putting the cell-metadata path
-  in ADATA_CONVERT's `meta`, for example, would reconvert every 10x input whenever that CSV changed. The join keeps
-  each task's cache keyed on what it actually uses.
-- **Type checking:** `meta` is typed `Record?`, so fields read back from it are not checked against a declared
-  type. The joined record keeps its fields' types.
+- **Why not pass the item through:** every input is part of the task hash. Changing any field of it reruns the task
+  on `-resume`, even a field the task never reads. Passing the cell-metadata path to ADATA_CONVERT, for example,
+  would reconvert every 10x input whenever that CSV changed. The join keeps each task's cache keyed on what it
+  actually uses.
+- **Type checking:** a pass-through field typed `Record?` is not checked against a declared type when read back;
+  the joined record keeps its fields' types.
 - **The cost** is one join and one map around each process call. Nextflow 26.10.7 half-supports a pass-through
-  already (`.dev/meta_hash/extra.nf`): an input record may carry fields the process does not declare, and those are
-  left out of the hash, but the process drops them from its output. A marker that leaves a field such as `meta`
-  out of the hash and passes it through would remove the join: requested in
-  [nextflow-io/nextflow#8190](https://github.com/nextflow-io/nextflow/issues/8190) (2026-12-09).
+  (`.dev/meta_hash/extra.nf`): an input record may carry fields the process does not declare, and those are left out
+  of the hash, but the process drops them from its output. Asked for a marker that passes a field such as `meta`
+  through without hashing it ([nextflow-io/nextflow#8190](https://github.com/nextflow-io/nextflow/issues/8190),
+  2026-12-09), Ben Sherman's answer was that a process should declare only what it uses: the modules followed it in
+  0.1.1, and until then carried a `meta: Record?` with the task's engine and `nnz`.
 
 ## Module contract
 
-Modules follow the nf-core typed-records proposal:
+Modules take one record and emit one, and declare only what they use. A GPU module is a module of its own:
 
 ```groovy
-process SCANPY_PCA {
+process RAPIDSSINGLECELL_PCA {
     tag id
     label 'process_medium'
     label 'process_gpu'
-    container task.accelerator ? RSC_IMAGE : SCANPY_IMAGE
+    accelerator 1
+    container 'quay.io/cellgeni/rapids-singlecell:0.18.1'
+
+    ext [ prefix: { output_prefix ?: id }, args: { rapidssinglecell_pca_args ?: '' } ]
 
     input:
-    record(id: String, meta: Record?, adata: Path, scanpy_pca_args: String?, output_prefix: String?)
-
-    ext [ prefix: { output_prefix ?: id }, args: { scanpy_pca_args ?: '' } ]
+    record(id: String, nnz: Long?, adata: Path, selected: Path?, rapidssinglecell_pca_args: String?,
+           output_prefix: String?)
 
     output:
-    record(id: id, meta: meta, embedding: file("${task.ext.prefix}.pca.h5ad"),
-           summary: file("${task.ext.prefix}.pca.json"))
+    record(id: id, embedding: file("${task.ext.prefix}.pca.h5ad"), summary: file("${task.ext.prefix}.pca.json"))
 
     topic:
     record(process: task.process, tool: …, version: eval(…)) >> 'versions'
@@ -358,8 +363,10 @@ process SCANPY_PCA {
 
 - **Summary JSON:** each step writes `<prefix>.<step>.json` with n_obs, dimensions, parameters, device, versions
   and runtime. nf-tests snapshot it without the runtime, because h5ad bytes are not stable.
-- **Arguments:** the workflow builds each `<tool>_args` string from the run's params. `ext.args` is left for users,
-  and `conf/modules.config` holds only resources.
+- **Arguments:** the workflow builds each `<tool>_<step>_args` string from the run's params. `ext.args` is left for
+  users, and `conf/modules.config` holds only resources.
+- **Registry:** the 24 modules are published to the Nextflow registry's `cellgeni` namespace from 0.1.1, each at
+  0.1.0; the pipeline still includes its own copies from `modules/cellgeni/`.
 - **Ported and reshaped from nf-metacells** (none of these was published):
   - `scanpy/normalizetotal` and `log1p` become `scanpy/log1pnorm`; `scanpy/hvg` and `scanpy/pca` stay. (Phase 1
     merged the three steps into `scanpy/preprocess`; phase 12 split them again, so the selection can come before or
@@ -377,11 +384,16 @@ process SCANPY_PCA {
 - **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, scib, lsi, spectral, harmony, scvi,
   resolvi. CPU: pca, nmf, until measured otherwise. The normalisation and selection steps (log1pnorm, hvg, tfidf,
   accessible) have no GPU path.
-- **The workflow resolves each task's engine** into `meta.engine`, and `conf/base.config` (`withLabel:
-  process_gpu`) turns it into `accelerator`. If config closures cannot read `meta` (a phase-0 spike), the engine is
-  resolved per process name instead, as nf-metacells does.
-- **Modules only branch on `task.accelerator`** (container and `--gpu`). A tool with no GPU path warns and runs on
-  CPU.
+- **One module per engine** (since 0.1.1): the GPU code of a step is a module of its own, named by tool
+  (`rapidssinglecell/pca`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cupy/lsi`, `cupy/spectral`), with
+  the RAPIDS image and `accelerator 1`. The workflow resolves each task's engine (`resolveEngine`) and sends the
+  task to the CPU or the GPU module of its step (`filter` on the engine, then `mix` of the two outputs). A step with
+  no GPU module runs on CPU.
+- **A tool that runs on both engines in one image** takes an explicit `engine` input: `scibmetrics/benchmark` sets
+  `accelerator` from it and passes `--gpu` to its script.
+- **`conf/base.config`** gives every task with an accelerator `--nv` (Singularity, Apptainer) or `--gpus all`
+  (Docker). Until 0.1.1 the workflow put the engine in `meta.engine`, `conf/base.config` turned it into an
+  accelerator, and one module per step branched on `task.accelerator`.
 - **The `sanger` profile:**
   - LSF `-gpu "mode=shared:j_exclusive=yes:gmem=<tool gmem>:num=1"`, the `gpu` queue and `--nv`.
   - gmem grows on retry. Per-tool gmem: RAPIDS ≥ 40000 MB (keeps jobs off the V100s); scvi-tools about 10000 MB;
@@ -461,7 +473,7 @@ main.nf                   params {}, entry workflow (includable), output {} bloc
 workflows/routes.nf; workflows/types.nf
 subworkflows/local/…      ingest, datasets, from_embeddings, embed_gex, embed_atac, visualise, evaluate, assemble
 modules/cellgeni/<tool>/<subtool>/   main.nf, meta.yml, README.md, resources/usr/bin, tests/ (snapshots)
-conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; engine → accelerator
+conf/base.config          labels process_single|low|medium|high|long|high_memory|gpu; --nv for GPU tasks
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
 assets/schema_input.json, assets/schema_runs.json, assets/schema_embeddings.json, nextflow_schema.json (flat params)
 docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
