@@ -10,6 +10,13 @@ minor version, anything else the patch.
   what it must settle first, and the methods not yet scheduled.
 
 ### Changed
+- **Docs: one Methods section.** The method pages are under Methods › step › method (feature selection,
+  normalisation, embedding, batch correction), without the gex and atac levels, and each step's table has a Routes
+  column. The old URLs redirect to the new pages (jekyll-redirect-from). Spectral (gex) and Spectral (atac) are one
+  Spectral page, with RNA as a planned section.
+- **Docs: Shifted CLR replaces CLR** (both planned): scanpy 1.13's PFlog, the log of counts with a pseudocount set by
+  the overdispersion, centred per cell. It and Pearson residuals warn that their output is dense (100,000 cells ×
+  36,601 genes take about 14.6 GB).
 - The maintainer notes are `AGENTS.md` (was `CLAUDE.md`), which Claude Code and other coding agents read.
 
 ## 0.1.0 (2026-12-18)
