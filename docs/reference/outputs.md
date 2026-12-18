@@ -305,7 +305,7 @@ the pipeline's and Nextflow's versions.
 SCANPY_PCA:
   scanpy: 1.12.6
 Workflow:
-  cellgeni/nf-sc-embedding: 26-342
+  cellgeni/nf-sc-embedding: 0.1.0
   Nextflow: 26.10.7
 ```
 

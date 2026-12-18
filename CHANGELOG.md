@@ -3,10 +3,10 @@
 Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
 minor version, anything else the patch.
 
-## Unreleased
+## 0.1.0 (2026-12-18)
 
-First version: the routes nf-metacells computed itself, and the infrastructure every later route builds on
-(docs/developers/architecture.md, phases 0–2).
+First release: the routes nf-metacells computed itself, and the infrastructure every later route builds on
+(docs/developers/architecture.md).
 
 ### Added
 - **Datasets:** samplesheet with `id, dataset, gex, atac, metadata, split_by`.
