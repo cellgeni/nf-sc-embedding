@@ -575,6 +575,5 @@ whichever plan it came from.
 | 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `gex:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first release | done: CPU and GPU give the same embeddings on REQ-85978; released as 0.1.0 (2026-12-18) |
 | 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color_by` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
 
-The phases after release 0.1.0 (16 onwards) are planned in [Roadmap](roadmap.md).
-
-Methods after phase 19 are listed in [Roadmap](roadmap.md#not-scheduled).
+What comes after release 0.1.0 is planned release by release in [Roadmap](roadmap.md), with the methods no release
+holds yet under [Not scheduled](roadmap.md#not-scheduled).

@@ -6,8 +6,8 @@ minor version, anything else the patch.
 ## Unreleased
 
 ### Added
-- **Roadmap** page in the developer docs (docs/developers/roadmap.md): the phases after 0.1.0, what each must
-  settle first, and the methods not yet scheduled.
+- **Roadmap** page in the developer docs (docs/developers/roadmap.md): each release after 0.1.0 (0.1.1 to 0.5.0),
+  what it must settle first, and the methods not yet scheduled.
 
 ### Changed
 - The maintainer notes are `AGENTS.md` (was `CLAUDE.md`), which Claude Code and other coding agents read.

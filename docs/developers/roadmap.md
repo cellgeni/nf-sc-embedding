@@ -7,37 +7,126 @@ nav_order: 4
 # Roadmap
 {: .no_toc }
 
-The plan after release 0.1.0 (2026-12-18). The order was agreed on 2026-12-18: classic integration first, then the
-report, then deep models, then publishing. No request is waiting on a particular method, so the order inside a
-phase is open. The phases before this are in [Architecture](architecture.md#roadmap).
+The plan after release 0.1.0 (2026-12-18), release by release, as the maintainer set it on 2026-12-18. No request is
+waiting on a particular method, so the order inside a release is open. What came before 0.1.0 is in
+[Architecture](architecture.md#roadmap).
 
 1. TOC
 {:toc}
 
-## How a phase runs
+## How a release is made
 
-- **Numbering:** phases continue from the review's 0–15, so "phase N" names one branch's work, whichever plan it came
-  from.
-- **Plan first:** every choice a user sees (runs-sheet keys, defaults, output names, figure style) is put to the
-  maintainer with concrete examples before any code.
-- **One branch** per phase, atomic commits, merged into `dev`.
-- **Checks:** the farm tests (`tests/scripts/run_tests.sh`), including GPU tests for every GPU path; a resumed run on
+- **Plan first:** every choice a user sees (runs-sheet keys, defaults, output and module names, figure style) is put
+  to the maintainer with concrete examples before any code.
+- **Branches:** one per piece of work, atomic commits, merged into `dev`; `main` moves only at a release.
+- **Checks:** the farm tests (`tests/scripts/run_tests.sh`), including GPU tests for every GPU path; a run on
   REQ-85978, checked with `tests/scripts/check_outputs.py`; the method's page on the docs site.
-- **Releases** when the maintainer decides: a breaking change bumps the minor version (0.1.0 to 0.2.0), anything
-  else the patch. Each release gets notes on GitHub.
+- **Versions:** semver at 0.x: a breaking change bumps the minor version, anything else the patch. Each release gets
+  notes on GitHub, and the docs site, built from `main`, follows the releases.
 
-## Phase 16: classic integration
+## 0.1.1: modules in the registry, one Methods section
+
+### Helpers stay out of `lib/`
+
+Answered (2026-12-18): `baselineRuns`, `baselineSpecs`, `matchesAny`, `resolveEngine` and `runSpecs` stay in
+`workflows/routes.nf`.
+
+- **Includability:** Nextflow puts only the launched project's `lib/` on the classpath. When nf-metacells includes
+  `main.nf`, its own `lib/` loads, not ours, so the calls would fail unless every includer passed `-lib`.
+- **Nextflow's advice:** its strict-syntax guide says "Helper functions should be defined as standalone functions in
+  Nextflow. Custom types should be moved to the lib directory", and presents `lib/` as a place to keep Groovy code
+  "temporarily … until it can be updated".
+- **Types:** `lib/` classes are plain Groovy, so they cannot use `RunSpec` and the other record types of
+  `workflows/types.nf`, and the type checker does not check them.
+
+A short spike confirms the first point (include `main.nf` from another folder, as `.dev/p4checks/compose/` does,
+with one helper in a `lib/` class), and `architecture.md` records the answer.
+
+### One module per engine, no `meta`, published at 0.1.0
+
+The modules follow two new design rules (AGENTS.md): a process declares only what it uses, and each engine has its
+own module. Nineteen modules become 24:
+
+| CPU module (keeps only its CPU path) | New GPU module | Its script takes over |
+|---|---|---|
+| `scanpy/pca` | `rapidssinglecell/pca` | the GPU path of `scanpy_pca.py`, with its masking of genes without counts |
+| `scanpy/neighbors` | `rapidssinglecell/neighbors` | the brute-force kNN, diagonal dropped |
+| `scanpy/umap` | `rapidssinglecell/umap` | the GPU UMAP |
+| `atac/lsi` | `cupy/lsi` | the CuPy svds of `atac_lsi.py` |
+| `snapatac2/spectral` | `cupy/spectral` | the CuPy port in `snapatac2_spectral.py` |
+
+- **GPU modules:** each has a self-contained script, the RAPIDS image, label `process_gpu` and `accelerator 1` in
+  the module itself, so a registry user needs no config to get the GPU. The CPU scripts lose their `--gpu` branches.
+- **`scibmetrics/benchmark`** runs on both engines in one image (jax with CUDA 12), so it takes an explicit
+  `engine: String?`: the module sets `accelerator` from it (check first that a directive can read a record field, as
+  `tag id` does; otherwise config sets it by name), and the script passes `--gpu`.
+- **No `meta`:**
+  - outputs no longer pass it through, and the workflows already join outputs back by `id`;
+  - `nnz: Long?` stays as an input on the modules whose memory config reads it (concat, split, log1pnorm, hvg,
+    tfidf, the PCA, LSI and spectral modules of both engines, selectfeatures, plotembedding, intersect, assemble).
+- **Config:** `process_gpu` keeps `--nv`, keyed on `task.accelerator`, and loses its `meta?.engine` closure;
+  `conf/sanger.config` is unchanged; the memory closures read `nnz`, and their patterns add the GPU modules with
+  their CPU counterparts' factors.
+- **Workflows:** each of the five steps splits its tasks by resolved engine, calls the CPU or the GPU module, mixes
+  the outputs and joins them back by `id`. `resolveEngine` and the engine parameters do not change.
+- **Tests:**
+  - each `gpu.nf.test` moves to its GPU module, still tagged `gpu`;
+  - the CPU tests and scib's GPU test drop `meta` (scib's passes `engine: 'gpu'`);
+  - the Python tests import the GPU code from its new scripts.
+- **Versions:** all 24 modules get `version: 0.1.0`, since none is published yet. `meta.yml` and the READMEs drop
+  `meta`, document `nnz` and `engine`, and give the GPU modules the keywords `gpu` and `rapids`.
+- **Publishing:**
+  - `nextflow module publish -dry-run` on all 24;
+  - then, with the maintainer's go-ahead and token, the real publish (a published version never changes);
+  - the pipeline keeps including its own sources from `modules/cellgeni/`.
+- **Visible to users:** GPU tasks are named `RAPIDSSINGLECELL_*` and `CUPY_*` in `software_versions.yml` and in
+  `withName` selectors. On REQ-85978 every task reruns, since `meta` leaves every task hash.
+
+### A Methods section
+
+The method pages move under one Methods section, without gex and atac levels or prefixes:
+
+| Step page | Method pages |
+|---|---|
+| `docs/methods/selection/` | Highly variable genes, Accessible features |
+| `docs/methods/normalisation/` | log1p(total), TF-IDF, Shifted CLR, Pearson residuals |
+| `docs/methods/embedding/` | PCA, LSI, Spectral, NMF, scVI |
+| `docs/methods/batch-correction/` | Harmony, Residual regression, scVI integration |
+
+- **Tables:** each step page's table loses the Modality column and gains **Routes**: the routes that use the method
+  (for example TF-IDF: `atac:lsi`, `atac:spectral`). Embedding keeps Kind (factorization or generative) as a column.
+- **Merged and moved text:** the gex and atac Spectral pages become one page. The text of the gex, atac,
+  factorization and generative index pages moves into the step pages.
+- **Links and redirects:** every link to the old paths changes, and `jekyll-redirect-from` keeps the 0.1.0 URLs
+  working.
+
+### Shifted CLR
+
+The CLR page becomes Shifted CLR, the PFlog transform of scanpy ≥ 1.13's `pp.normalize_shifted_clr` (Booeshaghi et
+al., 2026): T(x)ᵢ = log(1 + 4αxᵢ) − (1/D) Σⱼ log(1 + 4αxⱼ), with α the negative binomial overdispersion
+(var = μ + αμ²), estimated from the matrix when not given. It is variance-stabilising, depth-invariant and
+rank-preserving. It stays planned: the pipeline's images have scanpy 1.12.6.
+
+Shifted CLR and Pearson residuals both get a warning: their output is dense, cells × genes × 4 bytes (100,000 cells
+× 36,601 genes ≈ 14.6 GB), so they are not recommended for large datasets; selecting genes first limits it.
+
+**Done when:** lint, `nextflow module validate` and the farm tests pass on all 24 modules; REQ-85978 gives 0.1.0's
+results (CPU embeddings equal, GPU ones by kNN overlap); the docs site builds with no broken links and the old URLs
+redirect; the modules are published. After the release, nf-metacells pins 0.1.1 (its own work: its config may name
+the GPU processes).
+
+## 0.2.0: classic batch integration, the report and one-batch scores
 
 **Goal:** batch-corrected embeddings next to the unintegrated ones, scored by scib against the same baseline, so a
 user can see what correction gains and what it costs.
-
-**Methods** (each already has a page describing its principle, marked planned):
 
 | Method | Where it acts | CPU | GPU | Page |
 |---|---|---|---|---|
 | Harmony | on the PCA (gex) or LSI (atac): moves cells within soft clusters | harmonypy | rapids-singlecell `pp.harmony_integrate` | [Harmony](../batch-correction/gex/harmony.md) |
 | Residual regression | on the expression, before PCA: regresses obs covariates out of each gene | scanpy `pp.regress_out` | rapids-singlecell `pp.regress_out` | [Residual regression](../batch-correction/gex/residuals.md) |
-| NMF | an embedding of its own: non-negative factors of the normalised matrix | scikit-learn | none (cuML has no NMF) | [NMF](../embedding/gex/factorization/nmf.md) |
+
+Candidates to settle with them: ComBat (scanpy `pp.combat`), BBKNN (native in scanpy 1.13 as `pp.bbknn`: a
+neighbours step rather than an embedding) and Scanorama.
 
 **To settle first, with examples:**
 
@@ -50,79 +139,85 @@ user can see what correction gains and what it costs.
    ```
 
    Either way the corrected run must share its PCA or LSI task with the plain one ("compute once"). A step key fits
-   the design rule that routes are principles and steps are methods, and lets later methods (scVI excepted, which
-   is an embedding of its own) reuse it.
+   the design rule that routes are principles and steps are methods.
 2. **How residual regression is asked for.** The page says route `gex:pca_regress` with `--regress_keys`. As a
    step, it would sit between the selection and PCA, with its covariates per entry (`regress_keys: [total_counts,
    pct_mito]`). Which covariates a user may name, and whether the batch is one of them, is part of the question.
 3. **Which batch column Harmony reads:** `--batch_key` (default `sample`), which scib already reads, so one
    parameter means the batch everywhere; or a per-entry override for datasets where Harmony should correct
    something else (a chemistry, a lab).
-4. **Names:** run names, obsm keys and the listing's new columns, and the new modules' names.
+4. **Names:** run names, obsm keys, the listing's new columns and the new modules' names.
 5. **A public multi-batch dataset for the method pages:** PBMC10K has one batch, so it cannot show a correction.
-
-**Done when:** each method has CPU and GPU results that agree (by kNN overlap, not coordinates), module and pipeline
-nf-tests (GPU included), and its page with a figure and scib scores; on REQ-85978, scib ranks the corrected runs
-against the unintegrated baselines.
-
-## Phase 17: report, and scores for one-batch datasets
 
 **HTML report:** one page per results folder that shows, across runs, each dataset's figures, its scib table and
 each run's parameters (`runs.csv`), and, if wanted, runtime and memory per task from the trace. To settle first,
 with mock-ups: one report per results folder or per dataset, a self-contained HTML file or MultiQC, and what it
 shows by default.
 
-**Scores for datasets with one batch** (chosen on 2026-12-18). EVALUATE scores only datasets with two or more
-batches (`n_batches > 1`), so a single sample, or a pooled dataset whose batch column has one value, gets no
-scores, even with labels. A dataset with several batches already gets the label-free metrics (iLISI, kBET over all
-cells, PCR comparison) when no cell has a label. To settle first, with examples on PBMC10K and REQ-85978's samples:
+**Scores for datasets with one batch.** EVALUATE scores only datasets with two or more batches (`n_batches > 1`), so
+a single sample, or a pooled dataset whose batch column has one value, gets no scores, even with labels. To settle
+first, with examples on PBMC10K and REQ-85978's samples:
 
 - **With labels:** scib's bio-conservation metrics. SCIBMETRICS_BENCHMARK already gives only those when the
   labelled cells are all in one batch; EVALUATE's filter is what leaves these datasets out.
-- **Without labels**, candidates:
-  - agreement between runs: the overlap of their kNN graphs, as a runs × runs table, which shows which parameters
-    change the neighbourhoods and which do not;
-  - neighbourhood preservation: how much of a reference's kNN graph each run keeps, against the dataset's baseline
-    run or the expression it read.
-- Where the scores go (the `scib/` folder or a folder of their own), their names, and whether they join the scib
-  table's figure.
+- **Without labels**, candidates: agreement between runs (the overlap of their kNN graphs, as a runs × runs table),
+  and neighbourhood preservation (how much of a reference's kNN graph each run keeps, against the dataset's
+  baseline run or the expression it read).
+- Where the scores go (the `scib/` folder or one of their own), their names, and whether they join the scib figure.
 
-**Done when:** the report and the one-batch scores on the test profiles and on REQ-85978, whose single samples
-then have scores.
+**Done when:** each method has CPU and GPU results that agree (by kNN overlap, not coordinates), module and pipeline
+nf-tests (GPU included) and its page with a figure and scib scores; on REQ-85978, scib ranks the corrected runs
+against the unintegrated baselines, the report shows them, and the single samples have scores.
 
-## Phase 18: deep models
+## 0.3.0: classic modality integration
 
-**Methods:** scVI (`gex:scvi`) and scANVI with labels, ResolVI for spatial data, PeakVI (`atac:peakvi`); MultiVI
-later, with the joint multiome methods.
+**Goal:** one embedding per multiome dataset from both modalities, on the shared-cell folders, which already hold
+both objects on the same cells in the same order.
 
-**What it needs:**
+- **Methods:** WNN (muon on CPU; a GPU version to look for), MOFA+ (mofapy2) and snapATAC2's `multi_spectral`.
+- **To settle first:** how a run names its two inputs (a route such as `multiome:wnn` reading one gex and one atac
+  run, or a step after them), whether the joint object is published as `.h5mu`, how scib scores a joint embedding
+  (each modality's labels), and the figures.
 
-- an scvi-tools image (a Wave build of `docker/<image>/environment.yml`), on the GPU by default, with a small GPU
-  memory request: scVI and ResolVI used 1–2 GB in tic-4101 and tic-3970;
-- the counts, checked to be integers (X is never assumed to hold them), and the batch and covariate columns;
-- for ResolVI, `--spatial_key` and `--slice_key`, failing early when coordinates are missing (tic-3970: one spatial
-  graph spanned slides with separate coordinate frames);
-- long tasks (1–20 h per run in tic-4101 and tic-3970): a time-limit kill (LSF exit 140) moves to a longer queue
-  instead of asking for more memory;
-- to settle first: which hyperparameters a runs sheet exposes, and whether trained models are published (their size,
-  their names).
+**Done when:** the three methods on `test_multiome` and on a real multiome dataset, with their pages.
 
-**Done when:** GPU timings on REQ-85978, and the tic-4101 grid (36 scVI configurations) and tic-3970 grid (96 ResolVI
-runs) reproduce as runs sheets.
+## 0.4.0: deep models
 
-## Phase 19: publish
+**Methods:** scVI (`gex:scvi`), scANVI (with labels), biVI, PeakVI (`atac:peakvi`) and MultiVI (multiome).
 
-- **Modules:** the 19 typed modules published to the `cellgeni` registry namespace (`nextflow module publish`, with
-  `NXF_REGISTRY_TOKEN`), each at its 0.x version.
-- **nf-metacells** already includes `main.nf` as a git submodule (`pipelines/nf-sc-embedding`), pinned on
-  2026-12-18 to `3486466`, the `dev` commit just before phase 15. What is left there is pinning a release (0.1.0 or
-  later) and its own release.
+- **biVI** ([pachterlab/CGCCP_2023](https://github.com/pachterlab/CGCCP_2023), "scVI extension for unspliced RNA")
+  models nascent and mature counts together. It is a paper repository, not a package (last change 2025-05): it
+  needs spliced and unspliced layers in the input, and its scvi-tools version has to be checked against 1.5.
+- **What the release needs:**
+  - an scvi-tools image (a Wave build of `docker/<image>/environment.yml`), on the GPU by default, with a small GPU
+    memory request: scVI and ResolVI used 1–2 GB in tic-4101 and tic-3970;
+  - the counts, checked to be integers (X is never assumed to hold them), and the batch and covariate columns;
+  - long tasks (1–20 h per run in tic-4101 and tic-3970): a time-limit kill (LSF exit 140) moves to a longer queue
+    instead of asking for more memory;
+  - to settle first: which hyperparameters a runs sheet exposes, and whether trained models are published (their
+    size, their names).
 
-**Done when:** the modules install from the registry, and nf-metacells runs on a pinned release.
+**Done when:** GPU timings on REQ-85978, and the tic-4101 grid (36 scVI configurations) reproduces as a runs sheet.
+
+## 0.5.0: spatial
+
+**Methods:**
+- ResolVI and scVIVA, both in scvi-tools 1.5 (`scvi.external`), in the deep models' image: ResolVI corrects
+  segmentation errors, and scVIVA models each cell with its neighbourhood;
+- BANKSY (pybanksy, CPU): each cell's expression with its neighbourhood's mean and a gradient filter, then PCA.
+
+**What the release needs:**
+- `--spatial_key` and `--slice_key`, failing early when coordinates are missing, so a spatial graph never spans
+  slides with separate coordinate frames (tic-3970);
+- spatial neighbours per slice;
+- figures on the coordinates;
+- a synthetic spatial test dataset.
+
+**Done when:** the tic-3970 grid (96 ResolVI runs) reproduces as a runs sheet, and the three methods have pages.
 
 ## Not scheduled
 
-**Upkeep**, to fit in between phases:
+**Upkeep**, to fit in between releases:
 
 - upstream requests drafted but not sent: adata-cli `subset` keeping the names file's order (ANNDATA_INTERSECT works
   around it with anndata), scanpy transforms that do not copy the matrix, and cellgeni/irods/getfile's `meta.yml`,
@@ -132,14 +227,13 @@ runs) reproduce as runs sheets.
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
 - `gpu`-queue host `farm-gpu0203` failed the spectral embedding in 3 of 5 runs of one input, unexplained.
 
-**Methods after phase 19:**
+**Methods without a release:**
 
-- **Normalisation:** CLR and Pearson residuals (gex), which have planned pages.
-- **RNA:** the spectral embedding (planned page), scPoli, Scanorama, LIGER/iNMF, cNMF, foundation-model embeddings
-  (scGPT, Geneformer, UCE), FastMNN or Seurat RPCA (R images).
+- **Normalisation:** Shifted CLR and Pearson residuals, whose pages exist (Shifted CLR needs scanpy ≥ 1.13 in the
+  images).
+- **RNA:** NMF and the spectral embedding (pages exist), scPoli, LIGER/iNMF, cNMF, FastMNN or Seurat RPCA (R
+  images).
 - **ATAC:** PoissonVI, pycisTopic, iterative LSI or spectral (nf-cluster's cluster-informed selection).
-- **Multiome:** WNN (muon on CPU, `rsc.pp.wnn` on GPU), MultiVI, MOFA+, snapATAC2 `multi_spectral`, and `.h5mu`
-  output, on the shared-cell folders, which already hold both modalities on the same cells in the same order.
 - **CITE-seq:** totalVI, with a `protein` modality.
 - **Compute:** an `auto` engine chosen by data size (cells × features, read from the h5ad header); profiles for the
   GPU-only clusters.

@@ -15,7 +15,7 @@ and known gotchas in full; these pages explain the design and the tests.
 | [Architecture](architecture.md) | You want to know why the pipeline is built as it is: datasets, routes, records, modules, outputs, the phases so far |
 | [Data flow](flow.md) | You are reading or changing a workflow: every channel on one running example, a glossary, one sample traced to its files |
 | [Testing](testing.md) | You are about to commit: lint, module tests, Python tests, test profiles |
-| [Roadmap](roadmap.md) | You want to know what comes next: the phases after 0.1.0, what each must settle first, methods not yet scheduled |
+| [Roadmap](roadmap.md) | You want to know what comes next: each release after 0.1.0, what it must settle first, methods not yet scheduled |
 
 ## Repository layout
 
