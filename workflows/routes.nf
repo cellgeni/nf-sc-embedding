@@ -113,7 +113,7 @@ def stringValues(values: Map) -> Map<String, String> {
  *   checkEntry    the route exists, its normalize, select and select_on values fit, and some run of the entry reads
  *                 every parameter it sets
  *   gridPoints    one point per grid combination, named, with its steps and every parameter they read
- *   checkPoints   each point's selection can read what select_on gives it; run names are unique within a modality
+ *   checkPoints   each point's selection can read what select_on gives it; run names are unique
  *   withEngines   each step's engine resolved to cpu or gpu
  *   nameTasks     the task of each step: runs that agree on a step and the steps before it share it
  */
@@ -295,12 +295,14 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 }
 
 // Each point's selection reads what select_on gives it: hvg's seurat and cell_ranger flavours select on
-// log-normalised values, so they cannot select on the counts. Run names are unique within a modality: a run's id is
-// <dataset>.<run>, and a dataset has one modality.
+// log-normalised values, so they cannot select on the counts. Run names are unique, across modalities too: the
+// shared-cell folder of a multiome dataset holds the runs of both (embeddings/<run>.npy), and runs.csv has a row per
+// name.
 //   [run: pca, steps: [hvg, log1pnorm, pca], values: [hvg_flavor: seurat, ...]]
 //     ->  error: Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts ...
-//   [gex:pca, run: pca], [atac:lsi, run: pca]                    ->  ok
-//   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name gex:pca
+//   [gex:pca, run: pca], [atac:lsi, run: lsi]                       ->  ok
+//   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name pca
+//   [gex:pca, run: x], [atac:lsi, run: x]                           ->  error: Two runs share the name x
 def checkPoints(points: List<Map>) {
     points.each { p ->
         def steps = p['steps'] as List<String>
@@ -310,10 +312,11 @@ def checkPoints(points: List<Map>) {
                   " counts selects on the counts: use seurat_v3 or seurat_v3_paper, or select_on normalized")
         }
     }
-    def names = points.collect { p -> "${p['route'].toString().tokenize(':')[0]}:${p['run']}" }.toList()
+    def names = points.collect { p -> "${p['run']}" }.toList()
     def repeated = names.findAll { n -> names.findAll { m -> m == n }.size() > 1 }.toUnique().toList()
     if (repeated) {
-        error("Two runs share the name ${repeated.join(', ')}: give each runs-sheet entry its own `name`")
+        error("Two runs share the name ${repeated.join(', ')}: give each runs-sheet entry its own `name` (names are " +
+              'unique across modalities too)')
     }
 }
 

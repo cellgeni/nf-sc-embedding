@@ -69,8 +69,9 @@ record RunSpec {
 // One row's file of one modality, as a member of its dataset: dataset = <name>.<modality>, assay =
 // <sample>.<modality>. `position` is the row's place in the samplesheet: a pooled dataset's members are
 // concatenated in that order. `dir` is the dataset's folder under --outdir, which every later record carries:
-// [<modality>/]<dataset>, or for a row without a dataset [<modality>/][samples/]<id> (the modality level only when
-// the samplesheet has both modalities, samples/ only when it also names datasets); a split part adds /<value>.
+// <dataset>[/<modality>], or for a row without a dataset [samples/]<id>[/<modality>] (samples/ only when the
+// samplesheet also names datasets, the modality level only when the dataset's rows give both modalities); a split
+// part adds /<value>.
 record Member {
     dataset: String
     name: String

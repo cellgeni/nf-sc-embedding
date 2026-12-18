@@ -313,7 +313,7 @@ workflow {
     }
     // embeddings: EmbeddingRow, 36, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
     // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
-    // ('<outdir>/gex/atlas/atlas.gex.embeddings.h5ad'), its numpy and npz files (published with this row, so the index
+    // ('<outdir>/atlas/gex/atlas.gex.embeddings.h5ad'), its numpy and npz files (published with this row, so the index
     // names their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points),
     // and the run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them)
     embeddings = with_arrays.map { e ->
@@ -360,11 +360,12 @@ workflow {
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/reference/outputs.md).
 // The outputs of a step that is off (--umap, --scib, --assemble) are off too, so no empty index file is written.
-// A dataset's files go in its folder (`dir`), e.g. gex/atlas for atlas.gex, gex/samples/S1 for S1.gex and
-// gex/pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run pca_grid-01.
+// A dataset's files go in its folder (`dir`), e.g. atlas/gex for atlas.gex, samples/S1/gex for S1.gex, samples/S3 for
+// S3.gex (S3 has no ATAC) and pbmc/D1 for the split part pbmc.D1.gex. Example paths are for atlas.gex and its run
+// pca_grid-01.
 output {
-    // index/datasets.csv, and each dataset's counts object and summary in its folder: gex/atlas/atlas.gex.h5ad,
-    // gex/atlas/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr). From the
+    // index/datasets.csv, and each dataset's counts object and summary in its folder: atlas/gex/atlas.gex.h5ad,
+    // atlas/gex/atlas.gex.inspect.json (an input used as it is keeps its extension: .h5ad or .zarr). From the
     // embeddings sheet, the counts objects are not copied (copy is null: a null path is not published).
     datasets: Channel<DatasetRow> {
         path { d ->
@@ -377,8 +378,8 @@ output {
         }
     }
     // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files:
-    // gex/atlas/embeddings/pca_grid-01.npy, gex/atlas/neighbors/pca_grid-01.connectivities.npz and .distances.npz,
-    // gex/atlas/umap/pca_grid-01.npy (none without --umap: a null path is not published)
+    // atlas/gex/embeddings/pca_grid-01.npy, atlas/gex/neighbors/pca_grid-01.connectivities.npz and .distances.npz,
+    // atlas/gex/umap/pca_grid-01.npy (none without --umap: a null path is not published)
     embeddings: Channel<EmbeddingRow> {
         path { e ->
             e.embedding_npy >> "${e.dir}/embeddings/${e.run}.npy"
@@ -398,18 +399,18 @@ output {
             header true
         }
     }
-    // every figure of a dataset, in its folder's plots/: a comparison per colour, gex/atlas/plots/celltype.png, and a
-    // folder per colour with a figure per run, gex/atlas/plots/celltype/pca_grid-01.png, ...
+    // every figure of a dataset, in its folder's plots/: a comparison per colour, atlas/gex/plots/celltype.png, and a
+    // folder per colour with a figure per run, atlas/gex/plots/celltype/pca_grid-01.png, ...
     plots: Channel<Plots> {
         enabled params.umap
         path { p -> "${p.dir}/" }
     }
-    // gex/atlas/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
+    // atlas/gex/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
     scores: Channel<Scores> {
         enabled params.scib
         path { s -> s.scores >> "${s.dir}/scib/runs/${s.run}.csv" }
     }
-    // index/scib.csv, and each table and figure in its folder's scib/: gex/atlas/scib/atlas.gex.scib.csv and .svg
+    // index/scib.csv, and each table and figure in its folder's scib/: atlas/gex/scib/atlas.gex.scib.csv and .svg
     scib: Channel<ScoreTable> {
         enabled params.scib
         path { t -> "${t.dir}/scib/" }
@@ -418,10 +419,10 @@ output {
             header true
         }
     }
-    // each dataset's slim object, gex/atlas/atlas.gex.embeddings.h5ad; the listings of its embeddings, kNN graphs and
-    // UMAPs, gex/atlas/embeddings/embeddings.csv and .json, gex/atlas/neighbors/neighbors.csv and .json and
-    // gex/atlas/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
-    // file), gex/atlas/embeddings/obs_names.txt
+    // each dataset's slim object, atlas/gex/atlas.gex.embeddings.h5ad; the listings of its embeddings, kNN graphs and
+    // UMAPs, atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json and
+    // atlas/gex/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
+    // file), atlas/gex/embeddings/obs_names.txt
     master: Channel<Master> {
         path { m ->
             m.embeddings >> "${m.dir}/${m.dataset}.embeddings.h5ad"
@@ -434,7 +435,7 @@ output {
             m.obs_names >> "${m.dir}/embeddings/obs_names.txt"
         }
     }
-    // with --assemble: index/assembled.csv, and gex/atlas/atlas.gex.assembled.h5ad
+    // with --assemble: index/assembled.csv, and atlas/gex/atlas.gex.assembled.h5ad
     assembled: Channel<Assembled> {
         enabled params.assemble
         path { a -> a.assembled >> "${a.dir}/${a.dataset}.assembled.h5ad" }
@@ -444,7 +445,7 @@ output {
         }
     }
     // index/processed.csv, and each matrix an embedding read in its folder's processed/, named after the task that
-    // wrote it: gex/atlas/processed/hvg-01.h5ad
+    // wrote it: atlas/gex/processed/hvg-01.h5ad
     processed: Channel<ProcessedRow> {
         path { p -> p.h5ad >> "${p.dir}/processed/${p.task}.h5ad" }
         index {
@@ -452,7 +453,7 @@ output {
             header true
         }
     }
-    // each dataset's listing of its processed matrices: gex/atlas/processed/processed.csv
+    // each dataset's listing of its processed matrices: atlas/gex/processed/processed.csv
     processed_listings: Channel<ProcessedListing> {
         path { l -> l.table >> "${l.dir}/processed/processed.csv" }
     }
@@ -466,28 +467,32 @@ output {
 
 // The members of the samplesheet's rows: one per row and modality it names, in the dataset <name>.<modality>, where
 // the name is the row's dataset, or its id when it has none. `position` is the row's place in the samplesheet; `dir`
-// the dataset's folder under --outdir, which needs every row to know: a modality level when the samplesheet has both
-// modalities, and samples/ for the rows without a dataset when other rows name one. (The rows come as a list: a row
-// read from a samplesheet without some columns is not a complete Row, so it cannot be passed as one.)
+// the dataset's folder under --outdir, which needs every row to know: the dataset's name, under samples/ for the rows
+// without a dataset when other rows name one, then a modality level when the dataset's rows give both modalities.
+// (The rows come as a list: a row read from a samplesheet without some columns is not a complete Row, so it cannot be
+// passed as one.)
 //
 //   [..., Row(id: 'S1', dataset: 'atlas', gex: gex.h5ad, atac: atac.h5ad, ...), ...]     the 4th row
 //     -> [..., Member(dataset: 'atlas.gex', name: 'atlas', assay: 'S1.gex', sample: 'S1', modality: 'gex',
-//                     source: gex.h5ad, position: 3, dir: 'gex/atlas', ...),
+//                     source: gex.h5ad, position: 3, dir: 'atlas/gex', ...),
 //              Member(dataset: 'atlas.atac', ..., assay: 'S1.atac', modality: 'atac', source: atac.h5ad,
-//                     dir: 'atac/atlas', ...), ...]
-//   the 1st row, Row(id: 'S1', dataset: null, ...)  -> Member(dataset: 'S1.gex', ..., dir: 'gex/samples/S1'), ...
-//   a samplesheet of gex rows without datasets      -> Member(dataset: 'S1.gex', ..., dir: 'S1')
+//                     dir: 'atlas/atac', ...), ...]
+//   the 1st row, Row(id: 'S1', dataset: null, gex: ..., atac: ...)  -> Member(dataset: 'S1.gex', ...,
+//                                                                       dir: 'samples/S1/gex'), ...
+//   the 3rd row, Row(id: 'S3', dataset: null, gex: ..., atac: null) -> Member(dataset: 'S3.gex', ..., dir: 'samples/S3')
+//   a samplesheet of gex rows without datasets                     -> Member(dataset: 'S1.gex', ..., dir: 'S1')
 def membersOf(rows: List<Row>) -> List<Member> {
-    def both = rows.any { r -> r.gex } && rows.any { r -> r.atac }
     def named = rows.any { r -> r.dataset }
     return (0..<rows.size()).collectMany { i ->
         def row = rows[i]
         def name = row.dataset ?: row.id
+        def mine = rows.findAll { r -> (r.dataset ?: r.id) == name }.toList()
+        def both = mine.any { r -> r.gex } && mine.any { r -> r.atac }
         def folder = row.dataset ?: (named ? "samples/${row.id}" : row.id)
         [gex: row.gex, atac: row.atac].entrySet().findAll { e -> e.value }.collect { e ->
             record(dataset: "${name}.${e.key}", name: name, assay: "${row.id}.${e.key}", sample: row.id,
                    modality: e.key, source: e.value, metadata: row.metadata, split_by: row.split_by, position: i,
-                   dir: both ? "${e.key}/${folder}" : "${folder}")
+                   dir: both ? "${folder}/${e.key}" : "${folder}")
         }.toList()
     }.toList()
 }
@@ -570,25 +575,29 @@ def couldMatch(pattern: String, name: String, split: Boolean) -> Boolean {
 
 // The embeddings of the embeddings sheet's rows (--embeddings), resolved: each with its id <dataset>.<run>, its
 // dataset's name (the dataset less its .<modality>), its route (external when the row gives none), its dataset's
-// folder, its parameters (paramsOf), the number of rows of its dataset, and absolute paths (a sheet's relative paths are relative to the launch
-// folder, and the index files name the counts objects). The folder is the row's dir, or else the dataset's name with each '.'
-// a level (a split part's sko_split.D1 goes to sko_split/D1), under gex/ or atac/ when the sheet has both
-// modalities. (The rows come as a list: a row read from a sheet without the optional columns is not a complete
-// EmbeddingInput, so it cannot be passed as one.)
+// folder, its parameters (paramsOf), the number of rows of its dataset, and absolute paths (a sheet's relative paths
+// are relative to the launch folder, and the index files name the counts objects). The folder is the row's dir, or
+// else the dataset's name with each '.' a level (a split part's sko_split.D1 goes to sko_split/D1), then /gex or
+// /atac when the sheet has both modalities for that name. (The rows come as a list: a row read from a sheet without
+// the optional columns is not a complete EmbeddingInput, so it cannot be passed as one.)
 //
 //   [EmbeddingInput(dataset: 'atlas.gex', modality: 'gex', run: 'scvi', key: 'X_scvi', embeddings: scvi.h5ad,
 //                   adata: atlas.h5ad, route: null, dir: null, params: null), ...]   two rows of atlas.gex, gex only
 //     -> [Imported(id: 'atlas.gex.scvi', dataset: 'atlas.gex', name: 'atlas', modality: 'gex', run: 'scvi',
 //                  route: 'external', dir: 'atlas', key: 'X_scvi', embeddings: scvi.h5ad, adata: atlas.h5ad,
 //                  params: [:], n_runs: 2), ...]
-//   a row of index/embeddings.csv (route 'gex:pca', dir 'gex/samples/S1')  -> route 'gex:pca', dir 'gex/samples/S1'
+//   rows of atlas.gex and atlas.atac, without dirs                         -> dirs 'atlas/gex' and 'atlas/atac'
+//   a row of index/embeddings.csv (route 'gex:pca', dir 'samples/S1/gex')  -> route 'gex:pca', dir 'samples/S1/gex'
 def importedOf(rows: List<EmbeddingInput>) -> List<Imported> {
-    def both = rows.collect { r -> r.modality }.toUnique().size() > 1
-    return rows.collect { r ->
-        def name = r.dataset.substring(0, r.dataset.length() - r.modality.length() - 1)
+    def names = rows.collect { r -> r.dataset.substring(0, r.dataset.length() - r.modality.length() - 1) }.toList()
+    return (0..<rows.size()).collect { i ->
+        def r = rows[i]
+        def name = names[i]
+        def both = (0..<rows.size()).findAll { j -> names[j] == name }.collect { j -> rows[j].modality }
+            .toUnique().size() > 1
         def folder = name.replace('.', '/')
         record(id: "${r.dataset}.${r.run}", dataset: r.dataset, name: name, modality: r.modality, run: r.run,
-               route: r.route ?: 'external', dir: r.dir ?: (both ? "${r.modality}/${folder}" : folder), key: r.key,
+               route: r.route ?: 'external', dir: r.dir ?: (both ? "${folder}/${r.modality}" : folder), key: r.key,
                embeddings: file(r.embeddings.toUriString()), adata: file(r.adata.toUriString()),
                params: paramsOf(r.params), n_runs: rows.findAll { o -> o.dataset == r.dataset }.size())
     }.toList()

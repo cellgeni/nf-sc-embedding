@@ -49,7 +49,7 @@
       "dir": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$",
-        "errorMessage": "dir must be a folder under --outdir, such as gex/atlas: names of letters, digits, '_' or '-', joined by '/'"
+        "errorMessage": "dir must be a folder under --outdir, such as atlas/gex: names of letters, digits, '_' or '-', joined by '/'"
       },
       "params": {
         "type": "string",
