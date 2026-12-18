@@ -15,7 +15,7 @@
         "seed": 4
       },
       "route": "atac:lsi",
-      "runtime_s": 95.0,
+      "runtime_s": 90.6,
       "step": "lsi",
       "versions": {
         "anndata": "0.13.4",
@@ -40,7 +40,7 @@
         "seed": 4
       },
       "route": "atac:lsi",
-      "runtime_s": 133.5,
+      "runtime_s": 115.5,
       "step": "lsi",
       "versions": {
         "anndata": "0.13.4",
@@ -64,7 +64,7 @@
         "weighted_by_sd": true
       },
       "route": "atac:spectral",
-      "runtime_s": 145.0,
+      "runtime_s": 141.3,
       "step": "spectral",
       "versions": {
         "anndata": "0.13.4",
@@ -90,7 +90,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 5.6,
+      "runtime_s": 9.1,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",
@@ -114,7 +114,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 7.3,
+      "runtime_s": 11.2,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",
@@ -138,7 +138,7 @@
         "zero_center": true
       },
       "route": "gex:pca",
-      "runtime_s": 7.8,
+      "runtime_s": 11.2,
       "step": "pca",
       "versions": {
         "anndata": "0.13.4",

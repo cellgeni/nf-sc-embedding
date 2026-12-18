@@ -71,11 +71,13 @@ The three flavours, each with 5,000 genes and the same PCA. From the left: `pca`
 {% include pbmc10k.md modality="gex" runs="pca,pca_cell_ranger,pca_seurat_v3" compare=true %}
 
 The three selections give the same large groups: B cells, myeloid cells, NK cells and a continuum of T cells. They
-differ in the myeloid cells. `seurat_v3`, which ranks genes on the counts, places the DC2 and the non-classical
-monocytes together, below the classical monocytes. `seurat` sets a smaller group of classical monocytes apart, next
-to the non-classical monocytes. `cell_ranger` puts the DC2 and pDCs on one strand from the classical monocytes,
-where the other two keep the pDCs apart. The step runtimes in the table are PCA's; they depend
-more on the node than on the flavour.
+differ in the myeloid cells. `seurat` sets a smaller group of classical monocytes apart, next to the non-classical
+monocytes. `seurat_v3`, which ranks genes on the counts, sets two groups apart, above and below the main one, with the
+DC2 at the tip of the lower group. `cell_ranger` puts the DC2 and pDCs on one strand from the classical monocytes,
+where the other two keep the pDCs apart. Where such small groups lie is fragile: the same `seurat_v3` PCA computed on
+another node differed by at most 0.005 (of values up to 23), and its UMAP put the DC2 and the non-classical monocytes
+together, below the classical monocytes. The step runtimes in the table are PCA's; they depend more on the node than
+on the flavour.
 
 ## References
 

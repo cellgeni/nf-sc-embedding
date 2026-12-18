@@ -3,20 +3,51 @@
     python3 collect_figures.py <outdir> <docs>
 
 For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (plots/celltype/<run>.png) goes to
-<docs>/assets/pbmc10k/<modality>.<run>.png, and the side-by-side figure (plots/celltype.png) of each folder that holds
-one modality to <docs>/assets/pbmc10k/<modality>.compare.png. The runs on each modality's own cells are taken when the
-run has them (--multiome_mode independent or all), else those on the shared cells. The embedding step's numbers (route, step, components, parameters,
-device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run, which the method pages read as
-site.data.pbmc10k.<modality>.<run>.
+<docs>/assets/pbmc10k/<modality>.<run>.png. The runs on each modality's own cells are taken when the run has them
+(--multiome_mode independent or all), else those on the shared cells (shared, the default). Each modality's runs side
+by side go to <docs>/assets/pbmc10k/<modality>.compare.png: a folder's plots/celltype.png when the folder holds one
+modality, else drawn by the pipeline's own plot script (SCANPY_PLOTEMBEDDING's, with VISUALISE's arguments) from the
+folder's umap/<run>.npy, since a shared folder's figure has the runs of both. The embedding step's numbers (route,
+step, components, parameters, device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run,
+which the method pages read as site.data.pbmc10k.<modality>.<run>.
 """
 
 import csv
 import json
+import os
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 COLOR = "celltype"
+BIN = Path(__file__).resolve().parents[3] / "modules/cellgeni/scanpy/plotembedding/resources/usr/bin"
+PLOT = BIN / "scanpy_plotembedding.py"
+PLOT_ARGS = ["--color", COLOR, "--dpi", "150", "--counts-key", "X"]  # VISUALISE's, with the config's plot_color_by
+
+
+def draw_compare(rows: list, outdir: Path, target: Path) -> None:
+    """One modality's runs side by side, from their folder's UMAP arrays, with the pipeline's plot script."""
+    import anndata as ad
+    import numpy as np
+    import pandas as pd
+
+    folder = outdir / rows[0]["dir"]
+    obs_names = pd.Index((folder / "embeddings" / "obs_names.txt").read_text().split())
+    rows = sorted(rows, key=lambda r: r["run"])  # VISUALISE sorts a folder's runs by name
+    with tempfile.TemporaryDirectory() as tmp:
+        umaps = []
+        for row in rows:
+            umap = np.load(folder / "umap" / f"{row['run']}.npy")
+            slim = ad.AnnData(obs=pd.DataFrame(index=obs_names), obsm={"X_umap": umap})
+            umaps.append(f"{tmp}/{row['run']}.h5ad")
+            slim.write_h5ad(umaps[-1])
+        env = dict(os.environ, PYTHONNOUSERSITE="1", NUMBA_CACHE_DIR=f"{tmp}/numba", MPLCONFIGDIR=f"{tmp}/mpl")
+        subprocess.run([sys.executable, "-I", str(PLOT), "--adata", str(folder / f"{rows[0]['dataset']}.h5ad"),
+                        "--umaps", *umaps, "--names", *[r["run"] for r in rows], *PLOT_ARGS],
+                       cwd=tmp, env=env, check=True)
+        shutil.copyfile(Path(tmp) / "plots" / f"{COLOR}.png", target)
 
 
 def main(outdir: Path, docs: Path) -> None:
@@ -31,6 +62,16 @@ def main(outdir: Path, docs: Path) -> None:
     modalities = {}
     for row in rows:
         modalities.setdefault(row["dir"], set()).add(row["modality"])
+    for modality in sorted({r["modality"] for r in rows}):
+        runs = [r for r in rows if r["modality"] == modality]
+        folder = runs[0]["dir"]
+        target = assets / f"{modality}.compare.png"
+        if len(runs) < 2:
+            continue
+        if len(modalities[folder]) == 1:
+            shutil.copyfile(outdir / folder / "plots" / f"{COLOR}.png", target)
+        else:
+            draw_compare(runs, outdir, target)
 
     numbers: dict = {}
     for row in sorted(rows, key=lambda r: (r["modality"], r["run"])):
@@ -55,9 +96,6 @@ def main(outdir: Path, docs: Path) -> None:
             "versions": summary.get("versions", {}),
             "figure": f"assets/pbmc10k/{target.name}",
         }
-        compare = folder / "plots" / f"{COLOR}.png"
-        if compare.exists() and len(modalities[row["dir"]]) == 1:
-            shutil.copyfile(compare, assets / f"{row['modality']}.compare.png")
 
     data = docs / "_data"
     data.mkdir(exist_ok=True)
