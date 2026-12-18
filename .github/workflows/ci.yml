@@ -96,8 +96,14 @@ jobs:
           - { profile: test_scib }
           - { profile: test_embeddings }
           - { profile: test_steps }
-          - { profile: test_multiome }
+          - { profile: test_multiome, free_disk: true }
     steps:
+      - name: Free disk space
+        # test_multiome pulls every image at once (the scib-metrics one is 3.7 GB): more than a runner's free disk
+        if: matrix.free_disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
