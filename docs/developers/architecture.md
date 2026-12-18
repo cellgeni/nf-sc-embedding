@@ -127,7 +127,7 @@ resolved hyperparameters.
   - route: gex:pca
     hvg_n_top_genes: [2000, 5000]     # a list is a grid axis
     pca_n_comps: 50                   # a scalar is fixed
-  - route: gex:scvi                   # phase 4
+  - route: gex:scvi                   # phase 18
     name: scvi_grid
     datasets: [atlas]                 # only these datasets (glob patterns)
     scvi_n_latent: [26, 28, 30]
@@ -230,11 +230,11 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             unit and the unit's run count
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
  │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA
- │             gex:pca_regress, +harmony, gex:nmf [phase 3]; gex:scvi, gex:resolvi [phase 4]
+ │             gex:pca_regress, +harmony, gex:nmf [phase 16]; gex:scvi, gex:resolvi [phase 18]
  ├ EMBED_ATAC  the same for both routes: SNAPATAC2_SELECTFEATURES_BEFORE (a mask) → ATAC_TFIDF →
  │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | SNAPATAC2_SPECTRAL; the routes share every
  │             step before the embedding
- │             +harmony [phase 3]; atac:peakvi [phase 4]
+ │             +harmony [phase 16]; atac:peakvi [phase 18]
  ├ VISUALISE   --umap (on by default): SCANPY_UMAP per embedding task; SCANPY_PLOTEMBEDDING per unit, a
  │             figure per run and colour, and one comparison figure per colour
  ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against its
@@ -447,7 +447,7 @@ results/
   embedding of the same cells (`key` in the slim object, `embeddings`).
   - A single-sample dataset gives a per-sample row: the case without integration.
   - A pooled dataset gives one row: one `.h5ad` and an integrated embedding, not split per sample.
-- **nf-metacells follow-up** (its own plan, a new calendar release):
+- **nf-metacells follow-up** (its own plan and release):
   - It drops REPRESENT_RNA/ATAC, its nine representation modules and the raw I/O mode.
   - Its samplesheet gains the same `dataset` column plus `embedding` and `embedding_key`.
   - It can read `embeddings.csv`, filtered to one run, directly.
@@ -565,16 +565,26 @@ How to run the tests: [Testing](testing.md). The design:
 
 ## Roadmap
 
+Phases 0–2 built the pipeline; the pipeline review (2026-12-16) then reworked it in phases 0–15 of its own plan
+(`.dev/review/fix-plan.md`). From here on, phases are numbered after those, so "phase N" means one branch's work
+whichever plan it came from.
+
 | Phase | Scope | Done when | State |
 |---|---|---|---|
 | 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | done (2026-12-08) |
-| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `gex:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first calendar release | done on `dev`, with CPU and GPU giving the same embeddings on REQ-85978; the release is outstanding |
+| 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `gex:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first release | done: CPU and GPU give the same embeddings on REQ-85978; release 0.1.0 waits for the test data upload |
 | 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color_by` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
-| 3 Baselines and classic integration | `pca_regress`, `+harmony` (gex and atac), `nmf` | CPU/GPU parity; scib ranks them on a real dataset | – |
-| 4 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
-| 5 Publish | Modules published to the `cellgeni` registry namespace; docs; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
+| 16 Classic integration | Harmony after PCA (gex) and LSI (atac), harmonypy on CPU and rapids-singlecell on GPU; `regress_out` before PCA; NMF. To settle first, with examples: how a runs sheet asks for integration (a step after the embedding, so an integrated run shares its PCA or LSI task with the plain one) and which batch column it reads; a multi-batch dataset for the docs' method pages | CPU/GPU parity; scib ranks them against the unintegrated baselines on REQ-85978 | next |
+| 17 Report and label-free scores | One HTML report per results folder, across runs: figures, scib tables, run parameters; scib's batch-only metrics (iLISI, kBET, PCR comparison) for datasets without cell-type labels | The report and the label-free scores on test data and REQ-85978 | – |
+| 18 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
+| 19 Publish | Modules published to the `cellgeni` registry namespace; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
 
-## Extensions after phase 5
+No request needs a particular method yet (2026-12-18), so the order inside a phase is open.
+
+## Extensions after phase 19
+
+Candidates, not yet ordered:
+
 
 - **RNA:** scANVI, scPoli, Scanorama, LIGER/iNMF, cNMF, foundation-model embeddings (scGPT, Geneformer, UCE),
   FastMNN or Seurat RPCA (R images).
@@ -582,10 +592,7 @@ How to run the tests: [Testing](testing.md). The design:
 - **Multiome:** WNN (muon on CPU, `rsc.pp.wnn` on GPU), MultiVI, MOFA+, snapATAC2 `multi_spectral`, and `.h5mu`
   output.
 - **CITE-seq:** totalVI, with a `protein` modality.
-- **Evaluation:**
-  - Label-free scores (iLISI, kBET and pcr_comparison need only batch).
-  - Runtime and memory per run, from the trace.
-  - One HTML report across runs.
+- **Evaluation:** runtime and memory per run, from the trace, in the report (phase 17).
 - **Compute:** `auto` engine by data size (cells × features, read from the h5ad header); profiles for the GPU-only
   clusters.
 - **Downstream:** Leiden on a chosen run (as nf-cluster does), and cellxgene-ready assembled objects.
