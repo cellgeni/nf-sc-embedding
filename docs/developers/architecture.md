@@ -574,25 +574,7 @@ whichever plan it came from.
 | 0 Scaffold and spikes | Repository, CI, labels, `sanger` profile, schemas, test data, ported ingest. Spikes: runs-sheet parsing (nf-schema on YAML lists, or a params file), `meta.engine` read in config closures, adata concat/split at scale | Lint clean, stub run green, spike notes written | done (2026-12-08) |
 | 1 Serve nf-metacells | Datasets (`dataset` column, concat, `split_by`); runs (params, grids, dataset filters, step keys); `gex:pca`, `atac:lsi`, `atac:spectral`; slim outputs; index CSVs; engine plumbing | Parity with nf-metacells on its test data; first release | done: CPU and GPU give the same embeddings on REQ-85978; released as 0.1.0 (2026-12-18) |
 | 2 Look and score | VISUALISE (UMAP; PNGs coloured by `--plot_color_by` obs columns and genes; comparison figures per dataset); EVALUATE (scib-metrics 0.6.x image, GPU by default, subsample, per-metric results) | scib table and plots on test data and on one real dataset | done (2026-12-09): REQ-85978's 20 datasets, on CPU and on GPU |
-| 16 Classic integration | Harmony after PCA (gex) and LSI (atac), harmonypy on CPU and rapids-singlecell on GPU; `regress_out` before PCA; NMF. To settle first, with examples: how a runs sheet asks for integration (a step after the embedding, so an integrated run shares its PCA or LSI task with the plain one) and which batch column it reads; a multi-batch dataset for the docs' method pages | CPU/GPU parity; scib ranks them against the unintegrated baselines on REQ-85978 | next |
-| 17 Report and label-free scores | One HTML report per results folder, across runs: figures, scib tables, run parameters; scib's batch-only metrics (iLISI, kBET, PCR comparison) for datasets without cell-type labels | The report and the label-free scores on test data and REQ-85978 | – |
-| 18 Deep models | `scvi` (+ `scanvi` with labels), `resolvi` (spatial), atac `peakvi` | GPU timings; the tic-4101 and tic-3970 grids reproduce as runs sheets | – |
-| 19 Publish | Modules published to the `cellgeni` registry namespace; nf-metacells switches to these embeddings | nf-metacells runs from `embeddings.csv` | – |
 
-No request needs a particular method yet (2026-12-18), so the order inside a phase is open.
+The phases after release 0.1.0 (16 onwards) are planned in [Roadmap](roadmap.md).
 
-## Extensions after phase 19
-
-Candidates, not yet ordered:
-
-
-- **RNA:** scANVI, scPoli, Scanorama, LIGER/iNMF, cNMF, foundation-model embeddings (scGPT, Geneformer, UCE),
-  FastMNN or Seurat RPCA (R images).
-- **ATAC:** PeakVI, PoissonVI, pycisTopic, iterative LSI or spectral (nf-cluster's cluster-informed selection).
-- **Multiome:** WNN (muon on CPU, `rsc.pp.wnn` on GPU), MultiVI, MOFA+, snapATAC2 `multi_spectral`, and `.h5mu`
-  output.
-- **CITE-seq:** totalVI, with a `protein` modality.
-- **Evaluation:** runtime and memory per run, from the trace, in the report (phase 17).
-- **Compute:** `auto` engine by data size (cells × features, read from the h5ad header); profiles for the GPU-only
-  clusters.
-- **Downstream:** Leiden on a chosen run (as nf-cluster does), and cellxgene-ready assembled objects.
+Methods after phase 19 are listed in [Roadmap](roadmap.md#not-scheduled).
