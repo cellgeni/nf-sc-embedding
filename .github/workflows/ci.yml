@@ -1,5 +1,8 @@
 name: CI
 
+# Lint and the Python tests of the module scripts. The nf-tests (modules and test profiles, CPU and GPU) run on the
+# Sanger farm: tests/scripts/run_tests.sh (docs/developers/testing.md).
+
 on:
   push:
     branches: [dev, main]
@@ -28,9 +31,11 @@ jobs:
       - name: Lint pipeline, modules and configs
         run: nextflow lint -o concise .
       - name: Module specs are valid
+        # this repository's modules; those installed from the registry (.module-info) are checked where they are made
         run: |
           status=0
           for meta in $(find modules/cellgeni -name meta.yml | sort); do
+            [ -e "$(dirname "$meta")/.module-info" ] && continue
             nextflow module validate "$(dirname "$meta")" || status=1
           done
           exit $status
@@ -56,109 +61,3 @@ jobs:
         run: pip install --no-cache-dir pytest==9.2.0
       - name: Test the module scripts
         run: python -m pytest ${{ matrix.tests }} -q
-
-  nf-test:
-    # One job per tool group: a runner's disk does not hold every image at once (the scib-metrics one is 3.7 GB)
-    name: nf-test ${{ matrix.modules }} (docker)
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        modules: [adata, anndata, scanpy, atac, snapatac2, scibmetrics]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: nf-core/setup-nextflow@v3
-        with:
-          version: "26.10.7"
-      - uses: nf-core/setup-nf-test@v2
-        with:
-          version: "0.9.5"
-      - name: Test the ${{ matrix.modules }} modules on CPU
-        run: nf-test test modules/cellgeni/${{ matrix.modules }} --profile docker --ci
-
-  pipeline:
-    name: ${{ matrix.profile }}${{ matrix.stub && ' (stub)' || '' }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { profile: test }
-          - { profile: test_atac }
-          - { profile: test_paired }
-          - { profile: test_10x }
-          - { profile: test_split }
-          - { profile: test_grid, stub: true }
-          - { profile: test_scib }
-          - { profile: test_embeddings }
-          - { profile: test_steps }
-          - { profile: test_multiome, free_disk: true }
-    steps:
-      - name: Free disk space
-        # test_multiome pulls every image at once (the scib-metrics one is 3.7 GB): more than a runner's free disk
-        if: matrix.free_disk
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: nf-core/setup-nextflow@v3
-        with:
-          version: "26.10.7"
-      - name: Run ${{ matrix.profile }}
-        run: nextflow run . -profile ${{ matrix.profile }},docker --outdir results ${{ matrix.stub && '-stub-run' || '' }}
-      - name: Every dataset has its embeddings
-        run: |
-          test -s results/index/datasets.csv
-          test -s results/index/embeddings.csv
-          test -s results/runs.csv
-          python3 - <<'PY'
-          import csv
-          datasets = {r["id"] for r in csv.DictReader(open("results/index/datasets.csv"))}
-          embedded = {r["dataset"] for r in csv.DictReader(open("results/index/embeddings.csv"))}
-          missing = datasets - embedded
-          assert datasets and not missing, f"datasets without embeddings: {missing}"
-          print(f"{len(datasets)} datasets, all embedded")
-          PY
-      - name: Every processed matrix is published
-        run: |
-          python3 - <<'PY'
-          import csv, os
-          # an embeddings sheet has no processing, so no processed.csv
-          path = "results/index/processed.csv"
-          rows = list(csv.DictReader(open(path))) if os.path.exists(path) else []
-          assert rows or "${{ matrix.profile }}" == "test_embeddings", "no processed matrices"
-          missing = [r["h5ad"] for r in rows if not os.path.exists(r["h5ad"])]
-          assert not missing, f"processed matrices not published: {missing}"
-          if "${{ matrix.profile }}" == "test_steps":
-              assert len(rows) == 5, f"test_steps makes 5 processed matrices, not {len(rows)}"
-          print(f"{len(rows)} processed matrices")
-          PY
-      - name: Multiome datasets are in their folders
-        if: matrix.profile == 'test_multiome'
-        run: |
-          python3 - <<'PY'
-          import csv, glob, os
-          rows = {r["id"]: r for r in csv.DictReader(open("results/index/datasets.csv"))}
-          expected = {"both.shared.gex": "both", "both.shared.atac": "both", "both.gex": "both/gex",
-                      "both.atac": "both/atac", "mixed.shared.gex": "mixed", "mixed.shared.atac": "mixed",
-                      "mixed.gex": "mixed/gex", "mixed.atac": "mixed/atac", "S1.shared.gex": "samples/S1",
-                      "S1.shared.atac": "samples/S1", "S1.gex": "samples/S1/gex", "S1.atac": "samples/S1/atac",
-                      "S3.gex": "samples/S3"}
-          wrong = {k: (rows[k]["dir"] if k in rows else None, v) for k, v in expected.items()
-                   if k not in rows or rows[k]["dir"] != v}
-          assert not wrong and len(rows) == len(expected), f"datasets and folders: {wrong}, {sorted(rows)}"
-          # S3 has no atac: mixed's shared cells are S1's
-          assert rows["mixed.shared.gex"]["n_obs"] == rows["S1.gex"]["n_obs"], "mixed's shared cells are not S1's"
-          assert os.path.exists("results/both/scib/both.shared.scib.csv"), "no scib table for both's shared cells"
-          slim = glob.glob("results/both/*.embeddings.h5ad") + glob.glob("results/samples/S1/*.embeddings.h5ad")
-          assert not slim, f"a shared folder has a slim object: {slim}"
-          print(f"{len(rows)} datasets in their folders")
-          PY
