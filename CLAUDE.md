@@ -121,8 +121,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`), and `processed/`: the matrix each embedding read
   (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/<task>.h5ad` with a
   `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object). `index/`
-  holds the index files (the output block's `index` directive), and `software_versions.yml` is at the top. No run
-  reports.
+  holds the index files (the output block's `index` directive). `software_versions.yml` and `runs.csv` (what each
+  run name stands for, shared by every dataset: `runRows`, or `importedRunRows` from embeddings) are at the top. No
+  run reports.
 - **Two inputs:** `--input` with `--runs`, or `--embeddings` (a sheet in `index/embeddings.csv`'s format). From
   embeddings, FROM_EMBEDDINGS makes the `Dataset` and `Embedding` records DATASETS and EMBED_* make in a full run
   (each dataset's rows become one slim object, `X_<run>`), `specs` holds only the scib baselines

@@ -70,7 +70,8 @@ by them:
   it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
   `<dataset>.<run>`: `atlas.gex.pca_grid-03`.
-- **`index/runs.csv`** maps each run name to its route, its `datasets`, its steps and the value of every parameter.
+- **`runs.csv`**, at the top of the results, maps each run name to its route, its `datasets`, its steps and the
+  value of every parameter.
 
 ```yaml
 - route: gex:pca                  # pca

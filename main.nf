@@ -232,8 +232,8 @@ workflow {
     assays = INGEST(members, name_args, attach_args)
 
     // From the embeddings sheet instead (none from a samplesheet), its rows gathered and checked against each other
-    // in the same way: imported: Imported, one per row, e.g. atlas.gex.scvi
-    imported = (params.embeddings != null ? params.embeddings : channel.empty())
+    // in the same way: sheet: List<EmbeddingInput>, once, e.g. the 4 rows of atlas.gex and pbmc.gex
+    sheet = (params.embeddings != null ? params.embeddings : channel.empty())
         .toList()
         .flatMap { list -> params.embeddings != null ? [list] : [] }
         .map { list ->
@@ -243,7 +243,8 @@ workflow {
             }
             list
         }
-        .flatMap { list -> importedOf(list) }
+    // imported: Imported, one per row, e.g. atlas.gex.scvi
+    imported = sheet.flatMap { list -> importedOf(list) }
     // given.datasets: Dataset, one per dataset of the sheet, e.g. atlas.gex; given.embeddings: Embedding, one per row,
     // e.g. atlas.gex.scvi
     given = FROM_EMBEDDINGS(imported, inspect_args)
@@ -326,9 +327,11 @@ workflow {
                    : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}",
                params: paramsText(e.params))
     }
-    // runs: Map, 10, e.g. pca_grid-01, the rows of index/runs.csv: one per run name, with every resolved parameter
-    // (runRows, below); the baselines are left out (none from the embeddings sheet)
+    // runs: Map, 10, e.g. pca_grid-01, the rows of runs.csv: one per run name, with every resolved parameter
+    // (runRows, below), the baselines left out; from the embeddings sheet, one per run name and parameters, e.g. scvi
+    // (importedRunRows, below)
     runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
+        .mix(sheet.flatMap { list -> importedRunRows(importedOf(list)) })
     // The subworkflows' channels as they are: plots (9), scores (7), scib (the score tables, 2), master (9) and
     // assembled (9 with --assemble)
     plots = vis.plots
@@ -388,11 +391,10 @@ output {
             header true
         }
     }
-    // index/runs.csv only (none from the embeddings sheet)
+    // runs.csv, at the top: what each run name stands for, shared by every dataset and sample
     runs: Channel<Map<String, String>> {
-        enabled params.runs != null
         index {
-            path 'index/runs.csv'
+            path 'runs.csv'
             header true
         }
     }
@@ -663,7 +665,7 @@ def checkEmbeddingRows(rows: List<EmbeddingInput>) -> List<String> {
 // RUNS
 
 // The rows of runs.csv: one per run name, with its route, the datasets it is limited to and every parameter, each
-// row with the same keys in the same order (the index file's columns)
+// row with the same keys in the same order (the file's columns)
 //
 //   [RunSpec, ...] -> [[run:, route:, datasets:, steps:, <every parameter, in alphabetical order>], ...]
 //
@@ -676,6 +678,25 @@ def runRows(specs: List<RunSpec>) -> List<Map<String, String>> {
     return specs.collect { s ->
         def fixed = [run: s.run, route: s.route, datasets: s.datasets.join(';'), steps: s.steps.join('>')]
         fixed + keys.inject([:]) { acc, k -> acc + [(k): s.params[k] ?: ''] }
+    }.toList()
+}
+
+// The rows of runs.csv from the embeddings sheet, with the same columns: one per run name, route and parameters (a
+// name whose rows give different parameters has a row for each), with the datasets of those rows, no steps (the
+// pipeline did not compute the embeddings) and every parameter of the sheet's params column
+//
+//   [Imported(dataset: 'atlas.gex', run: 'scvi', route: 'external', params: [n_latent: '10']),
+//    Imported(dataset: 'pbmc.gex', run: 'scvi', ... the same), Imported(dataset: 'atlas.gex', run: 'pca', ...)]
+//     -> [[run: 'scvi', route: 'external', datasets: 'atlas.gex;pbmc.gex', steps: '', n_latent: '10', ...], ...]
+def importedRunRows(rows: List<Imported>) -> List<Map<String, String>> {
+    def keys = rows.collectMany { r -> r.params.keySet() }.toUnique().toSorted().toList()
+    def signatures = rows.collect { r -> "${r.run}\t${r.route}\t${paramsText(r.params)}" }.toList()
+    return (0..<rows.size()).findAll { i -> signatures.indexOf(signatures[i]) == i }.collect { i ->
+        def r = rows[i]
+        def datasets = (0..<rows.size()).findAll { j -> signatures[j] == signatures[i] }
+            .collect { j -> rows[j].dataset }.toList()
+        def fixed = [run: r.run, route: r.route, datasets: datasets.join(';'), steps: '']
+        fixed + keys.inject([:]) { acc, k -> acc + [(k): r.params[k] ?: ''] }
     }.toList()
 }
 

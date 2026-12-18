@@ -111,8 +111,7 @@ jobs:
         run: |
           test -s results/index/datasets.csv
           test -s results/index/embeddings.csv
-          # a launch from an embeddings sheet has no runs sheet, so no runs.csv
-          if [ "${{ matrix.profile }}" != test_embeddings ]; then test -s results/index/runs.csv; fi
+          test -s results/runs.csv
           python3 - <<'PY'
           import csv
           datasets = {r["id"] for r in csv.DictReader(open("results/index/datasets.csv"))}

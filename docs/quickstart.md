@@ -29,7 +29,8 @@ nextflow run . -profile test,sanger
 
 ```
 results/
-  index/          datasets.csv  runs.csv  embeddings.csv
+  runs.csv        what each run name stands for: its route, steps and parameters
+  index/          datasets.csv  embeddings.csv
   all/            the two samples pooled: counts object, embeddings, UMAPs and figures
   samples/S1/     each sample on its own, the same files
   samples/S2/

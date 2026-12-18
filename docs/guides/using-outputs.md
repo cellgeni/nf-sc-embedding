@@ -131,7 +131,8 @@ lsi = runs[(runs.modality == "atac") & (runs.run == "lsi")]
 arrays = {r.dataset: np.load(r.embedding_npy) for r in lsi.itertuples()}
 ```
 
-`index/runs.csv` gives each run's parameters, and `index/datasets.csv` each dataset's samples, cells and batches.
+`runs.csv`, at the top of `--outdir`, gives each run's parameters, and `index/datasets.csv` each dataset's samples,
+cells and batches.
 
 ## nf-metacells
 

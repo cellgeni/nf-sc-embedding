@@ -57,7 +57,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   - defaults: 5,000 highly variable genes, 100,000 ATAC features, 50 components for PCA, LSI and spectral, and
     seed 4;
   - steps shared between runs run once;
-  - `runs.csv` maps run names to parameters.
+  - `runs.csv`, at the top of `--outdir`, maps run names to their routes, steps and parameters.
 - **Engine:** `--engine cpu|gpu|auto` and per-tool engines; Sanger GPU requests in `-profile sanger`.
 - **kNN graphs:** every embedding task gets an exact kNN graph (scanpy with scikit-learn's search, or
   rapids-singlecell's `brute`; `--neighbors_n_neighbors`, default 15, Euclidean; `--neighbors_engine`, `auto` = GPU),
@@ -88,7 +88,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     step's summary, in route order;
   - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, and its kNN
     graph two npz files, with rows in the order of `embeddings/obs_names.txt`, so one run loads without the others;
-  - `index/` holds `datasets.csv`, `runs.csv` (run names to parameters), `embeddings.csv` (each run's obsm key, its
+  - `index/` holds `datasets.csv`, `embeddings.csv` (each run's obsm key, its
     numpy and npz files and counts object, for nf-metacells, and its parameters in one `params` column,
     `key=value` pairs joined by `;`), `processed.csv` and `scib.csv`;
   - `software_versions.yml`, nf-core's collated versions file, gives every tool's version and the pipeline's;
@@ -154,6 +154,8 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - Removed parameters: `--preprocess_engine` (normalisation and selection run on the CPU), and
   `--spectral_distance_metric` and `--spectral_sample_size`: the spectral embedding has no Jaccard similarity and no
   Nyström sampling, which ignored feature weights.
+- `runs.csv` is at the top of `--outdir` (was `index/runs.csv`), shared by every dataset and sample, and a launch
+  from embeddings writes it too, from the sheet's `params`.
 - Figures are filed by colour: the side-by-side figure is `plots/<colour>[.<page>].png` (was
   `plots/compare.<colour>[.<page>].png`), and each run's is `plots/<colour>/<run>.png` (was
   `plots/<run>.<colour>.png`), so a folder holds one colour however many runs there are (SCANPY_PLOTEMBEDDING 0.2.0).

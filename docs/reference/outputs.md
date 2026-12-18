@@ -31,8 +31,9 @@ samples S1 and S2, pooled as `atlas`, and `pbmc` split by donor:
 ```
 results/
   software_versions.yml           every tool's version, by process, and the pipeline's and Nextflow's
+  runs.csv                        what each run name stands for (below)
   index/
-    datasets.csv  runs.csv  embeddings.csv  processed.csv  scib.csv  assembled.csv
+    datasets.csv  embeddings.csv  processed.csv  scib.csv  assembled.csv
   gex/
     atlas/
       atlas.gex.h5ad              the dataset's counts object
@@ -97,7 +98,7 @@ parameters up to that step) share an embedding, a graph and a UMAP.
 | `route` | its route, such as `gex:pca` |
 | `task` | the task that computed it, within the dataset (`pca-01`): runs with the same task have the same embedding |
 | `processed` | the matrix it read, by the task that wrote it (`hvg-01`, a file in `processed/`); empty when it read the counts object |
-| one column per parameter | every parameter a run of the dataset has, with its `normalize`, `select` and `select_on`, sorted as in `index/runs.csv`; empty where the run's steps do not read it |
+| one column per parameter | every parameter a run of the dataset has, with its `normalize`, `select` and `select_on`, sorted as in `runs.csv`; empty where the run's steps do not read it |
 | `n_dims` | its dimensions |
 | `n_missing` | cells of the dataset without a value (NaN); 0 for every route so far |
 | `device` | `cpu` or `gpu`, of the route's last step |
@@ -211,12 +212,19 @@ dataset's name, with each `.` a level and `gex/` or `atac/` first when the sheet
 
 - the counts objects are not copied: `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points;
-- there is no `index/runs.csv` and no `processed/` folder (`index/processed.csv` is empty), and `datasets.csv` has
-  no samples;
+- `runs.csv` lists each run name with its route, the datasets whose rows have it (`;`-separated ids) and their
+  `params`, and no steps; a name whose rows give different parameters has a row for each;
+- there is no `processed/` folder (`index/processed.csv` is empty), and `datasets.csv` has no samples;
 - in `embeddings/embeddings.csv`, a row's route is the sheet's (default `external`), its task is its run name, its
   parameters are the sheet's `params`, and its device and runtime cells are empty: the pipeline did not compute the
-  embeddings. Their kNN graphs
-  and UMAPs are computed as in a full run.
+  embeddings. Their kNN graphs and UMAPs are computed as in a full run.
+
+## Runs
+
+`runs.csv`, at the top of `--outdir`, says what each run name stands for. Every dataset and sample that has a run
+shares its row: run, route, datasets (the runs sheet's filter; empty: every dataset of the route's modality), steps
+(the chain, `log1pnorm>hvg>pca`), then one column per parameter, empty where the run's steps do not read it. The
+scib baselines have no row.
 
 ## Index files
 
@@ -226,7 +234,6 @@ dataset's folder, relative to `--outdir`.
 | File | Columns |
 |---|---|
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object), summary (`inspect.json`) |
-| `runs.csv` | run, route, datasets (its filter), steps, then one column per parameter |
 | `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
 | `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
 | `scib.csv` | id, dataset, dir, table, figure (`--scib`) |

@@ -57,7 +57,8 @@ the number of cells.
 
 - **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where the sheet
   points.
-- **No `index/runs.csv`** is written, and `index/datasets.csv` lists no samples.
+- **`runs.csv`** lists each run name with its route, the datasets whose rows have it and their `params`, and no
+  steps; a name whose rows give different parameters has a row for each. `index/datasets.csv` lists no samples.
 - **`embeddings/embeddings.csv`** gives each row's route (default `external`), its run name as task and its
   `params` as parameter columns, with no device or runtime: the pipeline did not compute the embeddings.
 

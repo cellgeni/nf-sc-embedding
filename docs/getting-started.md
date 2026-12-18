@@ -102,7 +102,8 @@ If a run stops, fix the cause and add `-resume`: finished tasks are not computed
 ```
 results/
   software_versions.yml
-  index/                 datasets.csv, runs.csv, embeddings.csv, processed.csv (and scib.csv with --scib)
+  runs.csv               what each run name stands for: its route, steps and every parameter
+  index/                 datasets.csv, embeddings.csv, processed.csv (and scib.csv with --scib)
   gex/                   only when the samplesheet has both modalities
     atlas/
       atlas.gex.h5ad                 the counts object

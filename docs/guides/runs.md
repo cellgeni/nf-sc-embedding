@@ -44,7 +44,8 @@ Each entry runs the cartesian product of its lists. The entry above makes four r
 | `pca_hvg-03` | 5000 | 30 |
 | `pca_hvg-04` | 5000 | 50 |
 
-Runs are numbered in the order of the lists; `index/runs.csv` maps each name to its route and every value. Names
+Runs are numbered in the order of the lists; `runs.csv`, at the top of the results, maps each name to its route and
+every value. Names
 never contain values, so a float never ends up in a folder name.
 
 Two entries may not make the same run name: give each a `name`. To compare routes, list them as separate entries.

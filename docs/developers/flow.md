@@ -143,6 +143,6 @@ neighbors/<run>.connectivities.npz, <run>.distances.npz
 plots/celltype.png, celltype/<run>.png
 ```
 
-and one row in `index/datasets.csv`, five in `index/embeddings.csv` and two in `index/processed.csv`. `index/runs.csv`
-lists specs, not runs, so its rows name no dataset. S1's cells also appear in `results/gex/atlas/`, the only one of its
-RNA datasets with a `scib/` folder.
+and one row in `index/datasets.csv`, five in `index/embeddings.csv` and two in `index/processed.csv`. `runs.csv`, at
+the top, lists specs, not runs, so its rows name no dataset. S1's cells also appear in `results/gex/atlas/`, the only
+one of its RNA datasets with a `scib/` folder.

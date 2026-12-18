@@ -138,8 +138,8 @@ resolved hyperparameters.
   - The sheet and the samplesheet must name the same modalities. `--scib` adds a baseline (`pca_baseline`,
     `lsi_baseline`, reserved names) on the datasets it scores: a hidden reference for PCR comparison, not a run.
   - The log prints the number of tasks per stage before any work starts.
-- **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `index/runs.csv` maps every run name to its
-  route and every resolved value. Parameter values never appear in names.
+- **Run ids** are `<dataset>.<name>[-NN]`, numbered in sheet order. `runs.csv`, at the top of the results, maps
+  every run name to its route and every resolved value. Parameter values never appear in names.
 
 ### Shared steps run once
 
@@ -396,9 +396,9 @@ or gene can be used.
 ```
 results/
   software_versions.yml      nf-core's collated versions: process -> tool: version, then Workflow (pipeline, Nextflow)
+  runs.csv                   run, route, datasets, steps, every resolved parameter
   index/
     datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
-    runs.csv         run, route, datasets, steps, every resolved parameter
     embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy,
                      connectivities_npz, distances_npz, umap_npy, adata
     processed.csv    id, dataset, dir, task, steps, h5ad

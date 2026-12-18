@@ -74,7 +74,7 @@ Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `pca_scale
 counts key). A
 runs-sheet entry fixes some of them or lists values to try; the others take the pipeline's parameters. Each
 combination of an entry's lists is a **spec** (`pca_grid-01`), and a spec on one dataset is a **run**
-(`atlas.gex.pca_grid-01`). Run names never contain parameter values: `index/runs.csv` maps each name to its values.
+(`atlas.gex.pca_grid-01`). Run names never contain parameter values: `runs.csv`, at the top of the results, maps each name to its values.
 
 ## Shared tasks
 
