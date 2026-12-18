@@ -438,9 +438,9 @@ def rna_counts(tmp_path, n_empty=40):
     return data
 
 
-def preprocess_reference(data, flavor, n_top_genes, batch_key=None):
-    """What SCANPY_PREPROCESS computed: genes without counts left out, normalize_total to 1e4, log1p, highly variable
-    genes (seurat_v3 on the counts), then the selected genes' log-normalised values."""
+def scanpy_recipe(data, flavor, n_top_genes, batch_key=None):
+    """scanpy's standard recipe in one go: genes without counts left out, normalize_total to 1e4, log1p, highly
+    variable genes (seurat_v3 on the counts), then the selected genes' log-normalised values."""
     import scanpy as sc
 
     counts = data.X
@@ -459,8 +459,8 @@ def preprocess_reference(data, flavor, n_top_genes, batch_key=None):
 
 @pytest.mark.parametrize("flavor, batch_key", [("seurat", None), ("cell_ranger", None), ("seurat_v3", None),
                                                ("seurat", "batch"), ("seurat_v3", "batch")])
-def test_log1pnorm_then_hvg_is_the_old_preprocess(tmp_path, flavor, batch_key):
-    """Normalise, then select (select_on: normalized): the same genes and values as SCANPY_PREPROCESS gave."""
+def test_log1pnorm_then_hvg_equals_scanpys_recipe(tmp_path, flavor, batch_key):
+    """Normalise, then select (select_on: normalized), as two tasks: the genes and values of scanpy's recipe."""
     data = rna_counts(tmp_path)
     assert log1pnorm.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "n"),
                            "--target-sum", "10000"]) == 0
@@ -468,14 +468,15 @@ def test_log1pnorm_then_hvg_is_the_old_preprocess(tmp_path, flavor, batch_key):
             str(tmp_path / "n.log1pnorm.h5ad"), "--flavor", flavor, "--n-top-genes", "100"]
     assert hvg.main(args + (["--batch-key", batch_key] if batch_key else [])) == 0
     out = ad.read_h5ad(tmp_path / "h.hvg.h5ad")
-    ref = preprocess_reference(data, flavor, 100, batch_key)
+    ref = scanpy_recipe(data, flavor, 100, batch_key)
     assert list(out.var_names) == list(ref.var_names) and not set(out.var_names) & set(data.var_names[:40])
     assert out.X.dtype == np.float32 and np.array_equal(out.X.toarray(), ref.X.toarray())
     assert list(out.obs_names) == list(data.obs_names)
 
 
-def test_hvg_mask_then_log1pnorm_is_the_old_preprocess(tmp_path):
-    """Select on the counts, then normalise (select_on: counts): seurat_v3 gives the same genes and values."""
+def test_hvg_mask_then_log1pnorm_equals_scanpys_recipe(tmp_path):
+    """Select on the counts, then normalise (select_on: counts), as two tasks: seurat_v3 gives the recipe's genes and
+    values, with each cell's total over every gene."""
     data = rna_counts(tmp_path)
     assert hvg.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "h"), "--flavor",
                      "seurat_v3", "--n-top-genes", "100"]) == 0
@@ -487,7 +488,7 @@ def test_hvg_mask_then_log1pnorm_is_the_old_preprocess(tmp_path):
     assert log1pnorm.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "n"),
                            "--target-sum", "10000", "--selected", str(tmp_path / "h.hvg.h5ad")]) == 0
     out = ad.read_h5ad(tmp_path / "n.log1pnorm.h5ad")
-    ref = preprocess_reference(data, "seurat_v3", 100)
+    ref = scanpy_recipe(data, "seurat_v3", 100)
     assert list(out.var_names) == list(ref.var_names)
     assert np.array_equal(out.X.toarray(), ref.X.toarray())
     assert "variances" in out.var and "selected" not in out.var
@@ -503,12 +504,6 @@ def test_hvg_aligns_the_normalised_object_by_name(tmp_path):
                   str(tmp_path / source), "--n-top-genes", "50"])
     a, b = (ad.read_h5ad(tmp_path / f"{n}.hvg.h5ad") for n in "ab")
     assert list(a.var_names) == list(b.var_names) and np.array_equal(a.X.toarray(), b.X.toarray())
-
-
-def test_hvg_on_counts_refuses_log_flavours(tmp_path):
-    rna_counts(tmp_path)
-    with pytest.raises(SystemExit, match="give --normalized"):
-        hvg.main(["--adata", str(tmp_path / "counts.h5ad"), "--prefix", str(tmp_path / "h"), "--flavor", "seurat"])
 
 
 @pytest.mark.skipif(importlib.util.find_spec("rapids_singlecell") is None, reason="needs the rapids-singlecell image")

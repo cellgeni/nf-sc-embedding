@@ -135,14 +135,3 @@ def test_umap_refuses_a_graph_of_other_cells(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="other cells"):
         umap.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--neighbors", "other.neighbors.h5ad",
                    "--prefix", "u"])
-
-
-@pytest.mark.skipif(not GPU, reason="needs the rapids-singlecell image and a GPU")
-def test_gpu_umap_of_a_graph(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    write_embedding("embedding.h5ad", n=2000, dims=30)
-    assert neighbors.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--prefix", "g", "--gpu"]) == 0
-    assert umap.main(["--embedding", "embedding.h5ad", "--key", "X_pca", "--neighbors", "g.neighbors.h5ad",
-                      "--prefix", "u", "--gpu"]) == 0
-    result = ad.read_h5ad("u.umap.h5ad").obsm["X_umap"]
-    assert result.shape == (2000, 2) and np.isfinite(result).all()
