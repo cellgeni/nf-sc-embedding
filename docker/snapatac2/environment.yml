@@ -13,5 +13,5 @@ dependencies:
   - pip:
       - snapatac2==2.10.0
       - anndata==0.13.4
-      # snapATAC2 2.10 needs pandas < 3; anndata >= 0.12 with pandas 3 writes unreadable string indices (CLAUDE.md)
+      # snapATAC2 2.10 needs pandas < 3; anndata >= 0.12 with pandas 3 writes unreadable string indices (AGENTS.md)
       - pandas==2.3.3

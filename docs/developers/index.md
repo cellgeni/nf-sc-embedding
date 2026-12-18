@@ -7,7 +7,7 @@ has_children: true
 # Developers
 
 For changing the pipeline or its modules. The maintainer notes in
-[`CLAUDE.md`](https://github.com/cellgeni/nf-sc-embedding/blob/main/CLAUDE.md) hold the design rules, conventions
+[`AGENTS.md`](https://github.com/cellgeni/nf-sc-embedding/blob/main/AGENTS.md) hold the design rules, conventions
 and known gotchas in full; these pages explain the design and the tests.
 
 | Page | Read it when |

@@ -74,7 +74,7 @@ def main(argv=None):
     finally:
         if hasattr(store, "close"):
             store.close()
-    # snapATAC2's Rust backend takes CSR only (CLAUDE.md); real ATAC files are often stored CSC
+    # snapATAC2's Rust backend takes CSR only (AGENTS.md); real ATAC files are often stored CSC
     counts = sp.csr_matrix(counts) if not sp.issparse(counts) or counts.format != "csr" else counts
     adata = ad.AnnData(X=counts, var=pd.DataFrame(index=var_names))
     options = {

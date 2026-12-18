@@ -465,7 +465,7 @@ conf/base.config          labels process_single|low|medium|high|long|high_memory
 conf/modules.config       resources only; conf/sanger.config (profile); conf/test*.config
 assets/schema_input.json, assets/schema_runs.json, assets/schema_embeddings.json, nextflow_schema.json (flat params)
 docker/<image>/           Wave specs (CPU, pip) and Dockerfiles with lock files (CUDA)
-docs/                     the documentation site (Jekyll, Just the Docs); CITATIONS.md, CHANGELOG.md, README.md, CLAUDE.md
+docs/                     the documentation site (Jekyll, Just the Docs); CITATIONS.md, CHANGELOG.md, README.md, AGENTS.md
 tests/                    synthetic test data and its generator, Python tests of the module scripts; .github/workflows/ci.yml
 ```
 

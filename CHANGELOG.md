@@ -9,6 +9,9 @@ minor version, anything else the patch.
 - **Roadmap** page in the developer docs (docs/developers/roadmap.md): the phases after 0.1.0, what each must
   settle first, and the methods not yet scheduled.
 
+### Changed
+- The maintainer notes are `AGENTS.md` (was `CLAUDE.md`), which Claude Code and other coding agents read.
+
 ## 0.1.0 (2026-12-18)
 
 First release: the routes nf-metacells computed itself, and the infrastructure every later route builds on
