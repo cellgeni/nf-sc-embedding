@@ -11,7 +11,8 @@ accessibility programs) so embeddings and their scores have structure to find. R
 pandas is pinned below 3: with pandas 3, anndata >= 0.12 writes string indices as `nullable-string-array`,
 which older anndata versions (and the legacy images) cannot read.
 
-Outputs (all small enough to commit):
+Outputs. The sheets (samplesheet_*.csv, embeddings_gex.csv) are in git; the data files are in iRODS, listed in
+irods.csv and downloaded with tests/fetch_data.nf (tests/scripts/upload_test_data.sh uploads a new version):
     rna.h5ad              S1 RNA counts in X (int32), obs: celltype, leiden (digit labels), batch
     atac.h5ad             S1 ATAC peak counts, same barcodes as rna.h5ad (paired), 20 all-zero peaks
     rna_s2.h5ad           S2 RNA counts; shares 50 barcodes with S1 (tests barcode suffixing)

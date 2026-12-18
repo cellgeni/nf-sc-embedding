@@ -1,0 +1,46 @@
+---
+name: "cellgeni/irods/getfile"
+description: >
+  Downloads a file from iRODS to the local working directory and verifies its integrity
+  by comparing the local MD5 checksum against the iRODS-recorded checksum.
+keywords:
+  - iRODS
+  - download
+  - checksum
+  - md5
+tools:
+  - iget:
+      description: "Downloads a data object from iRODS to the local filesystem."
+      homepage: "https://docs.irods.org/master/icommands/user/#iget"
+      licence:
+        - "BSD-3-Clause"
+  - ichksum:
+      description: "Computes and retrieves the checksum of an iRODS data object."
+      homepage: "https://docs.irods.org/master/icommands/user/#ichksum"
+      licence:
+        - "BSD-3-Clause"
+input:
+- - meta:
+      type: "map"
+      description: "Map with sample-level metadata. Must contain key 'id'.\ne.g. [ id:'sample1' ]\n"
+  - irodsfile:
+      type: "string"
+      description: "Full iRODS path to the file to download (e.g. '/seq/illumina/runs/12345/12345_1#1.cram')."
+output:
+  file:
+  - - meta:
+        type: "map"
+        description: "Map with sample-level metadata, passed through from input.\ne.g. [ id:'sample1' ]\n"
+    - "*":
+        type: "file"
+        description: "The downloaded file, placed in the task working directory."
+  versions:
+  - path: "versions.yml"
+    type: "file"
+    description: "YAML file recording the versions of iRODS iCommands, awk, and md5sum used by this process."
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+version: "0.0.1"
+license: "MIT"
