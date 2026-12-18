@@ -296,8 +296,8 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 
 // Each point's selection reads what select_on gives it: hvg's seurat and cell_ranger flavours select on
 // log-normalised values, so they cannot select on the counts. Run names are unique, across modalities too: the
-// shared-cell folder of a multiome dataset holds the runs of both (embeddings/<run>.npy), and runs.csv has a row per
-// name.
+// shared-cell folder of a multiome dataset holds the runs of both (embeddings/runs/<run>.npy), and runs.csv has a
+// row per name.
 //   [run: pca, steps: [hvg, log1pnorm, pca], values: [hvg_flavor: seurat, ...]]
 //     ->  error: Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts ...
 //   [gex:pca, run: pca], [atac:lsi, run: lsi]                       ->  ok

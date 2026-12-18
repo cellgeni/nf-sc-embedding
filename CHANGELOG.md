@@ -55,7 +55,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   `test_steps`.
 - **Processed matrices:** the matrix each embedding read (its normalisation's or selection's output: `X` only,
   float32 CSR, with the selection's statistics) is published once per task that wrote it, in
-  `<dataset>/processed/<task>.h5ad`, listed with its steps and parameters in `processed/processed.csv` and in
+  `<dataset>/processed/tasks/<task>.h5ad`, listed with its steps and parameters in `processed/processed.csv` and in
   `index/processed.csv`. `embeddings/embeddings.csv` names each run's file in a `processed` column.
 - **Runs:**
   - a runs sheet (`--runs`, YAML/JSON, required) with hyperparameter grids and dataset filters. It and the
@@ -70,8 +70,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - **kNN graphs:** every embedding task gets an exact kNN graph (scanpy with scikit-learn's search, or
   rapids-singlecell's `brute`; `--neighbors_n_neighbors`, default 15, Euclidean; `--neighbors_engine`, `auto` = GPU),
   with or without `--umap`. Runs that share an embedding share its graph. It is published as two scipy sparse
-  matrices, `neighbors/<run>.connectivities.npz` and `.distances.npz`, for clustering. Exact search because on
-  PBMC10K scanpy's default, pynndescent, kept only 94% of the exact neighbours (cellgeni/rapids-comparison).
+  matrices, `neighbors/connectivities/<run>.npz` and `neighbors/distances/<run>.npz`, for clustering. Exact search
+  because on PBMC10K scanpy's default, pynndescent, kept only 94% of the exact neighbours
+  (cellgeni/rapids-comparison).
 - **Figures:** a UMAP of every run (`--umap`, on by default), drawn from its kNN graph, with figures coloured by obs
   columns and genes (`--plot_color_by`, scanpy's `color`; a gene by id or symbol), side by side (framed panels, with
   the legend on the last one) and per run, filed by colour: `plots/<colour>[.<page>].png` and
@@ -98,8 +99,9 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
     computed it, which runs that share an embedding have in common, and every parameter of the run),
     `neighbors/neighbors.csv` and `umap/umap.csv` (each run's embedding, task and parameters); the JSON adds every
     step's summary, in route order;
-  - every run's embedding and UMAP is also a numpy file, `embeddings/<run>.npy` and `umap/<run>.npy`, and its kNN
-    graph two npz files, with rows in the order of `embeddings/obs_names.txt`, so one run loads without the others;
+  - every run's embedding and UMAP is also a numpy file, `embeddings/runs/<run>.npy` and `umap/runs/<run>.npy`, and
+    its kNN graph two npz files, with rows in the order of the folder's `obs_names.txt`, so one run loads without
+    the others;
   - `index/` holds `datasets.csv`, `embeddings.csv` (each run's obsm key, its
     numpy and npz files and counts object, for nf-metacells, and its parameters in one `params` column,
     `key=value` pairs joined by `;`), `processed.csv` and `scib.csv`;
@@ -175,6 +177,12 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - Output folders put the dataset first: `<dataset>/` (and `<dataset>/gex/`, `<dataset>/atac/` for a multiome
   dataset's runs on each modality's own cells) in place of `gex/<dataset>/` and `atac/<dataset>/`. Figures, scib
   tables and listings are per folder.
+- `embeddings/`, `neighbors/`, `umap/` and `processed/` hold only their listings (CSV and JSON) at the top, and the
+  files in subfolders named by what they hold: `embeddings/runs/<run>.npy` (was `embeddings/<run>.npy`),
+  `neighbors/connectivities/<run>.npz` and `neighbors/distances/<run>.npz` (was
+  `neighbors/<run>.connectivities.npz` and `.distances.npz`), `umap/runs/<run>.npy` and
+  `processed/tasks/<task>.h5ad`. `obs_names.txt`, the row order of every array, is at the folder's top (was
+  `embeddings/obs_names.txt`).
 - Run names are unique across modalities (a shared folder holds the runs of both): two entries of different
   modalities that make the same name stop the launch.
 - `shared` is reserved as a dataset or sample name, and `shared`, `gex` and `atac` as `split_by` values.

@@ -426,15 +426,17 @@ output {
             header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'adata', 'summary'])
         }
     }
-    // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files:
-    // atlas/gex/embeddings/pca_grid-01.npy, atlas/gex/neighbors/pca_grid-01.connectivities.npz and .distances.npz,
-    // atlas/gex/umap/pca_grid-01.npy (none without --umap: a null path is not published)
+    // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files, in subfolders of what
+    // they hold (only the listings are at the top of embeddings/, neighbors/ and umap/):
+    // atlas/gex/embeddings/runs/pca_grid-01.npy, atlas/gex/neighbors/connectivities/pca_grid-01.npz and
+    // neighbors/distances/pca_grid-01.npz, atlas/gex/umap/runs/pca_grid-01.npy (none without --umap: a null path is
+    // not published)
     embeddings: Channel<EmbeddingRow> {
         path { e ->
-            e.embedding_npy >> "${e.dir}/embeddings/${e.run}.npy"
-            e.connectivities_npz >> "${e.dir}/neighbors/${e.run}.connectivities.npz"
-            e.distances_npz >> "${e.dir}/neighbors/${e.run}.distances.npz"
-            e.umap_npy >> "${e.dir}/umap/${e.run}.npy"
+            e.embedding_npy >> "${e.dir}/embeddings/runs/${e.run}.npy"
+            e.connectivities_npz >> "${e.dir}/neighbors/connectivities/${e.run}.npz"
+            e.distances_npz >> "${e.dir}/neighbors/distances/${e.run}.npz"
+            e.umap_npy >> "${e.dir}/umap/runs/${e.run}.npy"
         }
         index {
             path 'index/embeddings.csv'
@@ -472,7 +474,7 @@ output {
     // the obsm entries: a null path is not published); the listings of its embeddings, kNN graphs and UMAPs,
     // atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json and
     // atlas/gex/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
-    // file), atlas/gex/embeddings/obs_names.txt
+    // file), atlas/gex/obs_names.txt
     master: Channel<Master> {
         path { m ->
             m.embeddings >> "${m.dir}/${m.dataset}.embeddings.h5ad"
@@ -482,7 +484,7 @@ output {
             m.neighbors_listing >> "${m.dir}/neighbors/neighbors.json"
             m.umap_table >> "${m.dir}/umap/umap.csv"
             m.umap_listing >> "${m.dir}/umap/umap.json"
-            m.obs_names >> "${m.dir}/embeddings/obs_names.txt"
+            m.obs_names >> "${m.dir}/obs_names.txt"
         }
     }
     // with --assemble: index/assembled.csv, and atlas/gex/atlas.gex.assembled.h5ad
@@ -494,10 +496,10 @@ output {
             header true
         }
     }
-    // index/processed.csv, and each matrix an embedding read in its folder's processed/, named after the task that
-    // wrote it: atlas/gex/processed/hvg-01.h5ad
+    // index/processed.csv, and each matrix an embedding read in its folder's processed/tasks/, named after the task
+    // that wrote it: atlas/gex/processed/tasks/hvg-01.h5ad
     processed: Channel<ProcessedRow> {
-        path { p -> p.h5ad >> "${p.dir}/processed/${p.task}.h5ad" }
+        path { p -> p.h5ad >> "${p.dir}/processed/tasks/${p.task}.h5ad" }
         index {
             path 'index/processed.csv'
             header true

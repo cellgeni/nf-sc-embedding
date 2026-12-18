@@ -181,7 +181,7 @@
           "default": 15,
           "minimum": 2,
           "description": "Neighbours per cell in each embedding's kNN graph, the cell itself included.",
-          "help_text": "The graph is found by exact search on both engines and published as neighbors/<run>.connectivities.npz and .distances.npz; the UMAPs are drawn from it."
+          "help_text": "The graph is found by exact search on both engines and published as neighbors/connectivities/<run>.npz and neighbors/distances/<run>.npz; the UMAPs are drawn from it."
         }
       }
     },
