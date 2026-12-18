@@ -27,6 +27,11 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
     running, while `gpu` ran 41 and had 58 pending. The `gpu` queue's esub refuses an `sXXXX` group ("not an AI
     acceleration queue"), so it runs without a cost code: `examples/req85978.config` sets one, and only a config
     file can set it back to `null` (`.dev/req85978/gpu_queue.config`).
+  - Later on 2026-12-18, with 580 jobs pending on `gpu` (none of ours started in 30 min: "not enough processor
+    units") and 1,656 on `tiger22-inference`, `cub22-inference` ran nothing and started a probe job (`nvidia-smi`,
+    with the pipeline's `-gpu` request and `-G s4690`) within seconds on an NVIDIA L40S, `farm-gpu0401`. The
+    from-embeddings check's remaining 163 tasks then finished in 14 min with `--gpu_queue cub22-inference`. A
+    forwarding queue's state only shows once a job is forwarded, so a probe job is the quickest test.
   - On 2026-12-18 `gpu`-queue host `farm-gpu0203` (A100, driver 550.163.01) failed SNAPATAC2_SPECTRAL in 3 of 5
     runs of one input (twice CUDA_ERROR_ILLEGAL_ADDRESS, once no positive eigenvalue). Nine runs on other A100s, an
     H100 and tiger22's L40S never failed, and its successful runs matched them, but LSF shows no ECC errors.
