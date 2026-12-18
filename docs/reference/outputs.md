@@ -58,6 +58,14 @@ results/
 Under the default `--multiome_mode shared`, `atlas/` and the samples' folders have no `gex/` or `atac/`; under
 `independent`, they have only those.
 
+Two cases make folders that look different:
+
+- **A dataset with both modalities but no sample that has both** (its RNA and ATAC come from different rows) has no
+  shared runs: under `all` its folder holds only `gex/` and `atac/`, with a warning at launch, and under `shared` the
+  launch stops.
+- **A folder without `gex/` or `atac/`** holds one modality: its file names say which (`pbmc.D1.gex.h5ad`), and so
+  does `index/datasets.csv`'s `modality` column.
+
 ## A dataset's folder
 
 ```

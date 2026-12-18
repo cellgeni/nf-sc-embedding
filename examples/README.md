@@ -181,3 +181,18 @@ Then, from the repository root (the results go to `results/REQ-85978`):
 ```bash
 nextflow run . -profile sanger -c examples/req85978.config
 ```
+
+The results, with `--multiome_mode all` ([Outputs](../docs/reference/outputs.md#folders) has every file):
+
+```
+results/REQ-85978/
+  runs.csv  software_versions.yml  index/
+  samples/HCA_SkO15716945/             a sample with both modalities
+    HCA_SkO15716945.shared.gex.h5ad     the shared cells (all of them here), with the RNA runs
+    HCA_SkO15716945.shared.atac.h5ad    the same cells' ATAC, with the ATAC runs
+    embeddings/ neighbors/ umap/ plots/ processed/   the shared runs of both modalities
+    gex/  atac/                         the runs on each modality's own cells
+  samples/HCA_SkO15716948/ ...          and the 2 other samples, the same way
+  sko/gex/  sko/atac/                   no sample has both modalities in sko, so no shared runs; scib/ in each
+  sko_split/<sample_id>/                one modality (ATAC), so no atac/ level: sko_split.<sample_id>.atac.h5ad ...
+```
