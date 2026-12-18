@@ -27,6 +27,12 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
     running, while `gpu` ran 41 and had 58 pending. The `gpu` queue's esub refuses an `sXXXX` group ("not an AI
     acceleration queue"), so it runs without a cost code: `examples/req85978.config` sets one, and only a config
     file can set it back to `null` (`.dev/req85978/gpu_queue.config`).
+  - On 2026-12-18 `gpu`-queue host `farm-gpu0203` (A100, driver 550.163.01) failed SNAPATAC2_SPECTRAL in 3 of 5
+    runs of one input (twice CUDA_ERROR_ILLEGAL_ADDRESS, once no positive eigenvalue). Nine runs on other A100s, an
+    H100 and tiger22's L40S never failed, and its successful runs matched them, but LSF shows no ECC errors.
+    `.dev/req85978/gpu_queue.config` keeps GPU tasks off it with `-R "select[hname!='farm-gpu0203']"`, which LSF
+    merges with the executor's memory `-R`. A race in the port is not ruled out: the farm's newest
+    compute-sanitizer (module `cuda-12.1.1`) cannot attach to the image's CUDA 12.9 runtime (`.dev/p13/spectral_fail`).
 - **GitHub CLI:** `/software/cellgen/cellgeni/github-cli/2.93.0/bin/gh` (not on PATH).
 - **Scratch work** (spikes, test runs, image pulls) goes in `.dev/`: git-ignored, and on lustre, so compute nodes
   see it. Claude's sandbox cannot run commands in a git worktree under `.dev/` (bwrap: "Can't mkdir parents …
