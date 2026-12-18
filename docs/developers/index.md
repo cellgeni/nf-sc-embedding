@@ -70,5 +70,6 @@ are published to the `cellgeni` namespace of the Nextflow module registry; a pub
 
 - One branch per feature, merged into `dev`; `main` moves only at releases, by fast-forward.
 - Atomic commits with short one-line messages.
-- Pipeline releases use calendar versions, `YY-DDD`.
+- Pipeline releases use semantic versions at 0.x, as modules do: a breaking change bumps the minor version, anything
+  else the patch. A release fast-forwards `main` and tags it (`0.1.0`).
 - Every user-visible change goes in `CHANGELOG.md`.

@@ -375,8 +375,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 
 - **Branches:** one branch per phase or feature, merged into `dev`; `main` only moves at releases (fast-forward).
 - **Commits:** atomic (one concern each), with short one-line messages.
-- **Versions:** pipeline releases use calendar versions (`YY-DDD`). Modules use semver at 0.x (the user's rule): a
-  breaking change bumps the minor version (0.1.2 to 0.2.0), anything else the patch, and none goes to 1.0.0 until
-  the user says so. They are published from `modules/cellgeni/` to the `cellgeni` registry namespace (none is yet).
-  Published versions are never changed: bump them.
+- **Versions:** pipeline releases and modules use semver at 0.x (the user's rule): a breaking change bumps the minor
+  version (0.1.2 to 0.2.0), anything else the patch, and none goes to 1.0.0 until the user says so.
+  - A pipeline release sets `manifest.version`, heads its `CHANGELOG.md` section with the version and date,
+    fast-forwards `main` and tags it. The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
+    `26-342`) were never released.
+  - Modules are published from `modules/cellgeni/` to the `cellgeni` registry namespace (none is yet). Published
+    versions are never changed: bump them.
 - **Changelog:** record every user-visible change in `CHANGELOG.md`.

@@ -1,6 +1,7 @@
 # Changelog
 
-Pipeline versions are calendar versions (`YY-DDD`); modules have their own semver.
+Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
+minor version, anything else the patch.
 
 ## Unreleased
 
