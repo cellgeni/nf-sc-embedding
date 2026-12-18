@@ -544,22 +544,24 @@ Decided on 2026-12-08 from the changelog for 0.5.8 to 0.6.3.
 
 ## Testing
 
-How to run the tests today: [Testing](testing.md). The design:
+How to run the tests: [Testing](testing.md). The design:
 
 - **Synthetic test data:** gex, atac, paired multiome, a multi-sample object (for `split_by`), and spatial
-  coordinates over two slices.
-- **Test samplesheets:** per-sample rows only, pooled, and each sample listed in both.
-- **Module nf-tests** snapshot the summary JSON.
-- **CI:** every test profile runs on CPU with Docker (the grid as a stub run), and a check confirms that every
-  dataset got its embeddings. The test samplesheets hold paths relative to the repository root, which nf-test's
-  per-test launch directories cannot resolve, so pipeline runs are plain `nextflow run` steps rather than nf-tests.
-- **GPU checks:** a smoke and parity script per GPU tool, run on A100 and H100 through LSF. They compare outcomes
-  (variance ratios, kNN overlap, scib deltas), not exact values.
-- **scib image check:** before phase 2 relies on the new image, one known dataset is scored with both 0.5.7 and
-  0.6.x. The record shows how far iLISI, cLISI and graph connectivity move, so the results can be related to
-  tic-4101's.
-- **Phase 1 parity:** on nf-metacells' test data, `gex:pca`, `atac:lsi` and `atac:spectral` must match the
-  embeddings nf-metacells computes itself.
+  coordinates over two slices. The data files are in iRODS, one version per regeneration, never changed; the sheets
+  are in git.
+- **Module nf-tests** snapshot each step's summary JSON. The modules with a GPU path also have a GPU test, which
+  checks that the summary says `gpu` and that its engine-independent fields match the CPU snapshot.
+- **Pipeline nf-tests:** one per test profile. Each snapshots the published files and every dataset's folder and
+  cells, and runs the output checker (`tests/scripts/check_outputs.py`), which also checks real runs' results.
+  `test_multiome` also runs with `--engine gpu`.
+- **Where they run:** the nf-tests and the Python tests run on the Sanger farm, as LSF jobs (`tests/scripts/`);
+  GitHub runs lint and the CPU Python tests.
+- **Real data:** each phase ends with a resumed run on REQ-85978, checked with the output checker. GPU outputs are
+  compared by structure (variance ratios, kNN overlap, scib deltas), not exact values.
+- **scib image check:** before phase 2 relied on the new image, one known dataset was scored with both 0.5.7 and
+  0.6.x, so the results can be related to tic-4101's.
+- **Phase 1 parity:** on nf-metacells' test data, `gex:pca`, `atac:lsi` and `atac:spectral` matched the embeddings
+  nf-metacells computes itself.
 
 ## Roadmap
 
