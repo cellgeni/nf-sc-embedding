@@ -65,22 +65,30 @@ user can see what correction gains and what it costs.
 nf-tests (GPU included), and its page with a figure and scib scores; on REQ-85978, scib ranks the corrected runs
 against the unintegrated baselines.
 
-## Phase 17: report, and label-free scores to define
+## Phase 17: report, and scores for one-batch datasets
 
 **HTML report:** one page per results folder that shows, across runs, each dataset's figures, its scib table and
 each run's parameters (`runs.csv`), and, if wanted, runtime and memory per task from the trace. To settle first,
 with mock-ups: one report per results folder or per dataset, a self-contained HTML file or MultiQC, and what it
 shows by default.
 
-**Label-free scores: to define.** scib already scores every cell with the label-free metrics (iLISI, kBET over all
-cells, PCR comparison) when no cell has a label, so this item, as first listed, is done. What could be added:
+**Scores for datasets with one batch** (chosen on 2026-12-18). EVALUATE scores only datasets with two or more
+batches (`n_batches > 1`), so a single sample, or a pooled dataset whose batch column has one value, gets no
+scores, even with labels. A dataset with several batches already gets the label-free metrics (iLISI, kBET over all
+cells, PCR comparison) when no cell has a label. To settle first, with examples on PBMC10K and REQ-85978's samples:
 
-- the label-free metrics on every scored dataset, next to the labelled ones (today only when no cell has a label);
-- scores for datasets with one batch, which scib skips (single samples): for example the agreement between runs
-  (kNN overlap) or how well each run keeps the baseline's neighbourhoods;
-- nothing, and the phase is the report alone.
+- **With labels:** scib's bio-conservation metrics. SCIBMETRICS_BENCHMARK already gives only those when the
+  labelled cells are all in one batch; EVALUATE's filter is what leaves these datasets out.
+- **Without labels**, candidates:
+  - agreement between runs: the overlap of their kNN graphs, as a runs × runs table, which shows which parameters
+    change the neighbourhoods and which do not;
+  - neighbourhood preservation: how much of a reference's kNN graph each run keeps, against the dataset's baseline
+    run or the expression it read.
+- Where the scores go (the `scib/` folder or a folder of their own), their names, and whether they join the scib
+  table's figure.
 
-**Done when:** the report, and whatever is agreed for the scores, on the test profiles and on REQ-85978.
+**Done when:** the report and the one-batch scores on the test profiles and on REQ-85978, whose single samples
+then have scores.
 
 ## Phase 18: deep models
 
