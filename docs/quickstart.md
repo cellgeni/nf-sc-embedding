@@ -14,18 +14,20 @@ minutes), then PBMC10K, the public multiome dataset behind the method pages' fig
 
 ## A test profile
 
-The test profiles run on small synthetic objects shipped in `tests/data/`. Their samplesheets use paths relative to
-the repository, so clone it and run from its root:
+The test profiles run on small synthetic objects. Their samplesheets, in `tests/data/`, use paths relative to the
+repository, so clone it and run from its root. The data files themselves are in iRODS: download them first.
 
 ```bash
 git clone https://github.com/cellgeni/nf-sc-embedding.git
 cd nf-sc-embedding
 module load cellgen/nextflow/26.10.7
+nextflow run tests/fetch_data.nf
 nextflow run . -profile test,sanger
 ```
 
-`test` embeds two RNA samples on their own and pooled. Off the Sanger farm, use `-profile test,docker` (or
-`singularity`, `apptainer`). The results are in `results/`:
+`test` embeds two RNA samples on their own and pooled. Off the Sanger farm, write the data with
+`tests/data/make_test_data.py` (its header gives the command) and use `-profile test,docker` (or `singularity`,
+`apptainer`). The results are in `results/`:
 
 ```
 results/

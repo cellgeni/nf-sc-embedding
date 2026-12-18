@@ -141,6 +141,15 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
   SNAPATAC2_SELECTFEATURES 0.1.2 writes the selected features with `--subset`, and SCANPY_PCA 0.1.2 takes a matrix
   key and an optional feature mask. SCANPY_PREPROCESS is gone. ANNDATA_INTERSECT 0.1.0 is new: two objects cut to
   the cell names they share, both in the first one's order (adata-cli's `subset` keeps each object's own order).
+- **Testing on the Sanger farm:** `tests/scripts/run_tests.sh` submits every test as LSF jobs: the module nf-tests
+  and one pipeline test per test profile (`tests/main.nf.test`, snapshotting the published files and checked by
+  `tests/scripts/check_outputs.py`) in CPU shards, GPU tests for the six GPU-capable modules and for `test_multiome`
+  with `--engine gpu` (`gpu.nf.test`), and the Python tests in every image they need. Each job is a `.bsub` file in
+  `tests/scripts/` that also runs on its own. GitHub runs lint and the CPU Python tests.
+- **Test data in iRODS** (`/archive/cellgeni/tests/nf-sc-embedding/v1/`): `nextflow run tests/fetch_data.nf`
+  downloads it into `tests/data/` with `cellgeni/irods/getfile`, checking each file's MD5; `make_test_data.py` still
+  writes it anywhere else.
+- **`examples/run_pipeline.bsub`:** the pipeline as an LSF head job on the Sanger farm.
 
 ### Changed since the first builds on `dev` (breaks pipelines that include `main.nf`, such as nf-metacells)
 - RNA is `gex` everywhere: the samplesheet column, the routes (`gex:pca`), dataset ids (`S1.gex`), output folders
@@ -186,5 +195,7 @@ First version: the routes nf-metacells computed itself, and the infrastructure e
 - Run names are unique across modalities (a shared folder holds the runs of both): two entries of different
   modalities that make the same name stop the launch.
 - `shared` is reserved as a dataset or sample name, and `shared`, `gex` and `atac` as `split_by` values.
+- The test data files are no longer in git: fetch them (`nextflow run tests/fetch_data.nf`) or write them
+  (`tests/data/make_test_data.py`) before running a test profile.
 - The spectral embedding reads the TF-IDF by default, not the IDF-weighted counts inside snapATAC2, so its
   embeddings differ from earlier builds. LSI and PCA give the same embeddings as before on CPU.

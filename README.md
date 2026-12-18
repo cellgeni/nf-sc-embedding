@@ -43,7 +43,9 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 ```
 
 Elsewhere, use `-profile docker`, `singularity` or `apptainer` with your own executor settings. To see it run on
-synthetic data first, clone the repository and run `nextflow run . -profile test,docker` from its root.
+synthetic data first, clone the repository, get the test data (`nextflow run tests/fetch_data.nf` on the Sanger farm,
+`tests/data/make_test_data.py` elsewhere), and run `nextflow run . -profile test,docker` from its root.
 
-[`examples/`](examples/README.md) has an example of every input file, and
+[`examples/`](examples/README.md) has an example of every input file and an LSF job that runs the pipeline
+([`run_pipeline.bsub`](examples/run_pipeline.bsub)), and
 [Getting started](https://cellgeni.github.io/nf-sc-embedding/getting-started/) walks through a first run.

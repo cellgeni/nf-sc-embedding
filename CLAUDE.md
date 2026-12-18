@@ -59,24 +59,31 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 
 - **Lint:** `nextflow lint -o concise .` must report 0 errors. Locally, also exclude `.dev`; `-exclude` replaces the
   defaults, so give them all: `-exclude .git -exclude .lineage -exclude .nextflow -exclude .nf-test -exclude
-  nf-test.config -exclude work -exclude nf-work -exclude .dev`. Expected warnings: `collectFile` and `toList` (twice:
+  nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude .nf-test-shards`. Expected warnings: `collectFile` and `toList` (twice:
   the samplesheet and the embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed
   listings), the right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish`) needs `NXF_REGISTRY_TOKEN`.
-- **Module tests:** `nf-test test modules/cellgeni/<tool>/<step> --profile singularity` (on a compute node) or
-  `--profile docker` (CI). nf-test scans the whole repository and stops on the placeholder files Claude's sandbox
-  leaves in `.claude/`; `.dev/run_nftest_copy.sh <paths>` runs the tests from a copy without them.
-- **Python tests:** `python -m pytest tests/python` in the scanpy image and `tests/python/test_snapatac2.py` in the
-  snapatac2 one (CI runs both); the GPU ones (`-k gpu`) in the rapids-singlecell image on a GPU node. The images have
-  no pytest: `.dev/run_pytest*.sh` put a `pip install --target` copy (`.dev/pytest-lib`) on `PYTHONPATH`.
+- **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
+  `tests/scripts/` that also runs alone: the data fetch, the CPU nf-tests (every module's `main.nf.test`, tag
+  `modules`, and `tests/main.nf.test`, tag `pipeline`, one test per test profile) in 6 shards, the GPU job
+  (`gpu.nf.test` files, tag `gpu`, and `tests/python -k gpu`; `GPU_QUEUE`, default `cub22-inference` with `COSTCODE`
+  s4690) and the Python tests in the scanpy, snapatac2 and scib-metrics images. `UPDATE=1` updates snapshots and merges
+  the entries each job wrote back (`merge_snapshots.py`). Logs, JUnit reports and `summary.txt` go to `tests/logs/<date-time>/`. One module:
+  `bsub -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`.
+  GitHub runs only lint and the Python tests in the scanpy and snapatac2 images.
+- **Output checks:** `python3 tests/scripts/check_outputs.py <outdir>` (standard library only) checks the output
+  contract; the pipeline tests run it on every profile, and it checks REQ-85978's and PBMC10K's results.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
   `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_multiome`; add `-stub-run` for a wiring check,
   still with `sanger`: the modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test
-  samplesheets use paths relative to the repository root, so run from there. `.dev/run_tests.sh <profiles>` runs
-  several in a row.
-- **Test data:** `tests/data/make_test_data.py` (its header has the `uv run` command). Synthetic only; never commit
-  real data.
+  samplesheets use paths relative to the repository root, so run from there.
+- **Test data:** synthetic only; never commit or upload real data. The data files are in iRODS
+  (`/archive/cellgeni/tests/nf-sc-embedding/v1/`, listed with MD5s in `tests/data/irods.csv`) and git-ignored; the
+  sheets are in git. `nextflow run tests/fetch_data.nf` downloads them (cellgeni/irods/getfile, installed from the
+  registry); `tests/data/make_test_data.py` writes them anywhere (its header has the `uv run` command). A version is
+  never changed: `tests/scripts/upload_test_data.sh v2` uploads a new one, as `cellgeni-su`, the only account that
+  may write under `/archive/cellgeni` (ab76's iRODS home has no quota either).
 - **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
   `/docs`; parents in the nav are matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
   github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site> docs` checks pages,
@@ -273,6 +280,35 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   values in (the step `defaults`). `.dev/p4checks/compose/` includes `main.nf` from another script.
 - **Module scripts are part of the task hash:** editing a `resources/usr/bin` script reruns its module's tasks, and
   everything downstream, on `-resume`.
+- **nf-test 0.9.5** (the farm runner's notes, phase 15):
+  - it runs Nextflow with `-c nextflow.config -c tests/nextflow.config`, so `conf/base.config` applies in module
+    tests: a record with `meta: record(engine: 'gpu')` gets the accelerator, the RAPIDS container and `--nv`;
+  - it has no option to leave out a tag: the GPU tests live in `gpu.nf.test` files tagged `gpu` and not `modules`;
+  - on exit it deletes the scripts of every test it parsed, including those another shard is about to run, finds no
+    tests under a linked folder, and stops on Claude's `.claude` placeholders: each job runs in its own copy
+    (`tests/scripts/copy_repo.sh`, `.nf-test-shards/`);
+  - `tests/lib/*.groovy` classes (its default `libDir`) are available in `then` blocks (`Outputs.files`, `rows`,
+    `check`);
+  - it launches Nextflow in the test's own folder (`.nf-test/tests/<hash>`), where the sheets' relative paths fail
+    ("Input file 'tests/data/samplesheet_gex.csv' does not exist"). Its `stage { symlink ... }` block parses but
+    nothing calls the staging code, so each pipeline test links `tests/data` there itself (`Inputs.link`);
+  - `profile` is allowed only for a whole file, not in a `test()` (MissingMethodException): each pipeline test loads
+    its profile's file with `config "../conf/test_x.config"`;
+  - a shard's copy of a snapshot file holds every entry the file had when the job started: copying the whole file
+    back lost the entries other shards wrote (the ten pipeline tests share `tests/main.nf.test.snap`), so
+    `tests/scripts/merge_snapshots.py` copies back only the entries written since the job's start.
+- **LSF jobs submitted from a non-login shell have no `module` command** (Claude's shell): the `.bsub` files source
+  `/usr/share/modules/init/bash` and add `/software/modules` to `MODULEPATH` when it is missing.
+- **Outside Claude's sandbox `$TMPDIR` is `/tmp`,** shared with every user (another user's `/tmp/files.txt` was read
+  by mistake in phase 15): temporary files go in the session scratchpad or `.dev/`.
+- **The output block publishes an absolute `path` outside `outputDir`:** `tests/fetch_data.nf` writes into
+  `${projectDir}/data/` whatever `--outdir` says. Launched from the repository root, a script in `tests/` also loads
+  the root `nextflow.config` (the launch folder's), hence its "no process matching config selector" warnings.
+- **The rapids-singlecell image has no pip,** and every test image runs Python 3.12: `tests/scripts/pytest_in.sh`
+  installs pytest once with the scanpy image's pip, for all of them.
+- **iRODS:** only `cellgeni-su` may write under `/archive/cellgeni` (`cellgeni#archive` reads); getfile 0.0.1 passes
+  strict lint, but its `meta.yml` fails `nextflow module validate` (inputs without `type`/`description`, `output` an
+  object), so CI validates only modules without a `.module-info`.
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
   when no input has it, keeps theirs when every input has it, and fails on a mix.
 - **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
