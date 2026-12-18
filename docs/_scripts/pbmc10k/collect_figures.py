@@ -7,7 +7,7 @@ For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (
 (--multiome_mode independent or all), else those on the shared cells (shared, the default). Each modality's runs side
 by side go to <docs>/assets/pbmc10k/<modality>.compare.png: a folder's plots/celltype.png when the folder holds one
 modality, else drawn by the pipeline's own plot script (SCANPY_PLOTEMBEDDING's, with VISUALISE's arguments) from the
-folder's umap/<run>.npy, since a shared folder's figure has the runs of both. The embedding step's numbers (route,
+folder's umap/runs/<run>.npy, since a shared folder's figure has the runs of both. The embedding step's numbers (route,
 step, components, parameters, device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run,
 which the method pages read as site.data.pbmc10k.<modality>.<run>.
 """
@@ -34,12 +34,12 @@ def draw_compare(rows: list, outdir: Path, target: Path) -> None:
     import pandas as pd
 
     folder = outdir / rows[0]["dir"]
-    obs_names = pd.Index((folder / "embeddings" / "obs_names.txt").read_text().split())
+    obs_names = pd.Index((folder / "obs_names.txt").read_text().split())
     rows = sorted(rows, key=lambda r: r["run"])  # VISUALISE sorts a folder's runs by name
     with tempfile.TemporaryDirectory() as tmp:
         umaps = []
         for row in rows:
-            umap = np.load(folder / "umap" / f"{row['run']}.npy")
+            umap = np.load(folder / "umap" / "runs" / f"{row['run']}.npy")
             slim = ad.AnnData(obs=pd.DataFrame(index=obs_names), obsm={"X_umap": umap})
             umaps.append(f"{tmp}/{row['run']}.h5ad")
             slim.write_h5ad(umaps[-1])
