@@ -52,7 +52,7 @@ by them:
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `tfidf`, `accessible`, `counts` |
 
 - **`select_on: counts`** puts the selection first, on the counts; **`normalized`** puts it after the normalisation,
-  on its output ([Feature selection](../selection/index.md#before-or-after-the-normalisation)).
+  on its output ([Feature selection](../methods/selection/index.md#before-or-after-the-normalisation)).
 - **Without a normalisation** (`normalize: none`), `select_on` defaults to `counts`, and `normalized` is refused.
 - **With `select: none`**, `select_on` is not read: an entry that gives it is refused.
 - **`hvg`'s `seurat` and `cell_ranger` flavours** select on log-normalised values, so a run with either and

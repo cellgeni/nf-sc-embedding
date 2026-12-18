@@ -9,6 +9,7 @@ plugins:
   - jekyll-remote-theme
   - jekyll-include-cache   # needed by the theme
   - jekyll-relative-links  # links between pages are written as page.md
+  - jekyll-redirect-from   # moved pages keep their old URLs (redirect_from in their front matter)
 
 title: nf-sc-embedding
 description: Cell embeddings of scRNA-seq, scATAC-seq and multiome data, per sample or pooled, with grids, UMAPs and scib scores

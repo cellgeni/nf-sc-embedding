@@ -1,8 +1,11 @@
 ---
-title: Spectral (atac)
-parent: atac factorization
-grand_parent: atac embeddings
-nav_order: 2
+title: Spectral
+parent: Embedding
+grand_parent: Methods
+nav_order: 3
+redirect_from:
+  - /embedding/atac/factorization/spectral/
+  - /embedding/gex/factorization/spectral/
 ---
 
 # Spectral embedding of ATAC
@@ -11,8 +14,8 @@ nav_order: 2
 The spectral embedding connects every pair of cells by the cosine similarity of their rows, and embeds the cells by
 the leading eigenvectors of that graph, normalised by each cell's degree (Laplacian eigenmaps). It is snapATAC2's
 algorithm. It never builds the cells × cells graph: the products with it go through the sparse matrix, so it scales
-to hundreds of thousands of cells. By default it embeds the [TF-IDF](../../../normalisation/atac/tfidf.md) of the
-[most accessible peaks](../../../selection/atac/accessible.md), the matrix LSI factors.
+to hundreds of thousands of cells. By default it embeds the [TF-IDF](../normalisation/tfidf.md) of the
+[most accessible peaks](../selection/accessible.md), the matrix LSI factors.
 
 1. TOC
 {:toc}
@@ -71,7 +74,7 @@ cosine graph without forming it.
 | `atac_counts_key` | `X` | where the counts are, read when no step before normalises |
 
 The selection's and the TF-IDF's parameters (`accessible_*`, `tfidf_scale_factor`) are part of the run: see
-[Accessible features](../../../selection/atac/accessible.md) and [TF-IDF](../../../normalisation/atac/tfidf.md).
+[Accessible features](../selection/accessible.md) and [TF-IDF](../normalisation/tfidf.md).
 
 **Cells similar to no other cell** (most have no values in the selected features) have degree 0. Both engines embed
 them at the origin and the step's summary counts them (`n_isolated`). snapATAC2 on its own would give each one an

@@ -1,8 +1,10 @@
 ---
 title: log1p(total)
-parent: gex normalisation
-grand_parent: Normalisation
+parent: Normalisation
+grand_parent: Methods
 nav_order: 1
+redirect_from:
+  - /normalisation/gex/log1p/
 ---
 
 # log1p(total)
@@ -10,7 +12,7 @@ nav_order: 1
 
 The `log1pnorm` step: scale each cell's counts to the same total, then take $$\log(1 + x)$$. It is scanpy's and
 Seurat's default normalisation, and in benchmarks a shifted logarithm followed by PCA does as well as more elaborate
-transformations. `gex:pca` runs it by default, before its [highly variable genes](../../selection/gex/hvg.md).
+transformations. `gex:pca` runs it by default, before its [highly variable genes](../selection/hvg.md).
 
 1. TOC
 {:toc}
@@ -44,7 +46,7 @@ and Seurat's default.
 | `gex_counts_key` | `X` | where the counts are |
 
 - **Cell totals are over every gene**, wherever the selection is. By default (`select_on: normalized`) the step
-  normalises every gene and the [highly variable genes](../../selection/gex/hvg.md) are chosen from its output. With
+  normalises every gene and the [highly variable genes](../selection/hvg.md) are chosen from its output. With
   `select_on: counts` they are chosen first, and the step writes only those genes, with the values the whole matrix
   gives them.
 - **Counts are checked:** values that are not whole numbers are refused, and `X` is never assumed to hold counts.
@@ -53,8 +55,8 @@ and Seurat's default.
 
 ## On PBMC10K
 
-`gex:pca` at its defaults normalises with this step: see [PCA](../../embedding/gex/factorization/pca.md), and the
-comparison of gene selections on [Highly variable genes](../../selection/gex/hvg.md#on-pbmc10k).
+`gex:pca` at its defaults normalises with this step: see [PCA](../embedding/pca.md), and the
+comparison of gene selections on [Highly variable genes](../selection/hvg.md#on-pbmc10k).
 
 ## References
 

@@ -1,15 +1,17 @@
 ---
 title: scVI integration
-parent: gex batch correction
-grand_parent: Batch correction
+parent: Batch correction
+grand_parent: Methods
 nav_order: 3
+redirect_from:
+  - /batch-correction/gex/scvi/
 ---
 
 # scVI integration
 {: .no_toc }
 
 {: .planned }
-Not in the pipeline yet: route `gex:scvi`. The model is described on [scVI](../../embedding/gex/generative/scvi.md);
+Not in the pipeline yet: route `gex:scvi`. The model is described on [scVI](../embedding/scvi.md);
 this page is about its use for integration.
 
 scVI corrects batches inside the model rather than after it: its decoder is given each cell's batch, so the latent

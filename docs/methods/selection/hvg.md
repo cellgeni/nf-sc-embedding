@@ -1,7 +1,10 @@
 ---
 title: Highly variable genes
 parent: Feature selection
+grand_parent: Methods
 nav_order: 1
+redirect_from:
+  - /selection/gex/hvg/
 ---
 
 # Highly variable genes
@@ -19,7 +22,7 @@ default selection, and `gex:pca`'s.
 | Step | `hvg` (runs sheet: `select: hvg`) |
 |---|---|
 | Routes | `gex:pca` (default: `log1pnorm` → `hvg` → `pca`) |
-| Input | whole-number RNA counts (`--gex_counts_key`) and, with `select_on: normalized`, the [log-normalised](../../normalisation/gex/log1p.md) matrix |
+| Input | whole-number RNA counts (`--gex_counts_key`) and, with `select_on: normalized`, the [log-normalised](../normalisation/log1p.md) matrix |
 | CPU | scanpy `pp.highly_variable_genes` |
 | GPU | none |
 | Output | `select_on: normalized`: the selected genes of the normalised matrix, published in `processed/`; `select_on: counts`: a feature mask |

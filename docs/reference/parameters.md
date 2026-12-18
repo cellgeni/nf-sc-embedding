@@ -70,8 +70,8 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--pca_n_comps` | `50` | **Per run.** Principal components (at least 1; capped by the data). |
 | `--pca_scale` | `false` | **Per run.** Scale genes to unit variance, clipped at 10, before PCA. |
 
-[log1p(total)](../normalisation/gex/log1p.md), [Highly variable genes](../selection/gex/hvg.md) and
-[PCA](../embedding/gex/factorization/pca.md) explain them.
+[log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md) and
+[PCA](../methods/embedding/pca.md) explain them.
 
 ## ATAC: feature selection, TF-IDF, LSI, spectral embedding
 
@@ -87,8 +87,8 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--spectral_weighted_by_sd` | `true` | **Per run.** Keep positive eigenvalues only, and scale each eigenvector by its eigenvalue's square root. |
 | `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embedding, UMAP and scib's subsample. |
 
-[Accessible features](../selection/atac/accessible.md), [TF-IDF](../normalisation/atac/tfidf.md),
-[LSI](../embedding/atac/factorization/lsi.md) and [Spectral (atac)](../embedding/atac/factorization/spectral.md)
+[Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md),
+[LSI](../methods/embedding/lsi.md) and [Spectral (atac)](../methods/embedding/spectral.md)
 explain them.
 
 ## kNN graph

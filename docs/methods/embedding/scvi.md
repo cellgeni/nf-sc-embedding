@@ -1,8 +1,10 @@
 ---
 title: scVI
-parent: gex generative models
-grand_parent: gex embeddings
-nav_order: 1
+parent: Embedding
+grand_parent: Methods
+nav_order: 5
+redirect_from:
+  - /embedding/gex/generative/scvi/
 ---
 
 # scVI
@@ -11,7 +13,7 @@ nav_order: 1
 {: .planned }
 Not in the pipeline yet: route `gex:scvi`, in the phase after Harmony and NMF. This page describes the method; it
 gains its parameters, its PBMC10K figure and its differences from scvi-tools when it is implemented. Its use for
-integration is on [scVI integration](../../../batch-correction/gex/scvi.md).
+integration is on [scVI integration](../batch-correction/scvi.md).
 
 scVI (single-cell variational inference) is a variational autoencoder for RNA counts. An encoder maps each cell's
 counts to a distribution over a small latent space; a decoder maps a latent position, the cell's library size and

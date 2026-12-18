@@ -1,8 +1,10 @@
 ---
 title: Residual regression
-parent: gex batch correction
-grand_parent: Batch correction
+parent: Batch correction
+grand_parent: Methods
 nav_order: 2
+redirect_from:
+  - /batch-correction/gex/residuals/
 ---
 
 # Residual regression

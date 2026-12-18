@@ -1,7 +1,15 @@
 ---
 title: Embedding
-nav_order: 6
+parent: Methods
+nav_order: 3
 has_children: true
+redirect_from:
+  - /embedding/
+  - /embedding/atac/
+  - /embedding/atac/factorization/
+  - /embedding/gex/
+  - /embedding/gex/factorization/
+  - /embedding/gex/generative/
 ---
 
 # Embedding
@@ -19,12 +27,12 @@ Methods are sorted by modality, then by kind:
 
 | Modality | Kind | Method | Route | Status |
 |---|---|---|---|---|
-| gex | Factorization | [PCA](gex/factorization/pca.md) | `gex:pca` | in the pipeline |
-| gex | Factorization | [NMF](gex/factorization/nmf.md) | `gex:nmf` | planned |
-| gex | Factorization | [Spectral (gex)](gex/factorization/spectral.md) | | planned |
-| gex | Generative models | [scVI](gex/generative/scvi.md) | `gex:scvi` | planned |
-| atac | Factorization | [LSI](atac/factorization/lsi.md) | `atac:lsi` | in the pipeline |
-| atac | Factorization | [Spectral (atac)](atac/factorization/spectral.md) | `atac:spectral` | in the pipeline |
+| gex | Factorization | [PCA](pca.md) | `gex:pca` | in the pipeline |
+| gex | Factorization | [NMF](nmf.md) | `gex:nmf` | planned |
+| gex | Factorization | [Spectral (gex)](spectral.md) | | planned |
+| gex | Generative models | [scVI](scvi.md) | `gex:scvi` | planned |
+| atac | Factorization | [LSI](lsi.md) | `atac:lsi` | in the pipeline |
+| atac | Factorization | [Spectral (atac)](spectral.md) | `atac:spectral` | in the pipeline |
 
 The steps before the embedding have pages of their own: [Normalisation](../normalisation/index.md) and
 [Feature selection](../selection/index.md). Batch effects are

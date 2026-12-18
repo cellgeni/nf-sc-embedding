@@ -56,7 +56,7 @@ A route touches:
 3. a branch in `subworkflows/local/embed_<modality>`;
 4. the `params` block, `nextflow_schema.json` and `assets/schema_runs.json` (every runs-schema property carries
    nf-schema's `meta`);
-5. a method page under [Embedding](../embedding/index.md), and `CHANGELOG.md`.
+5. a method page under [Embedding](../methods/embedding/index.md), and `CHANGELOG.md`.
 
 ## Modules
 

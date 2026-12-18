@@ -123,8 +123,8 @@ user can see what correction gains and what it costs.
 
 | Method | Where it acts | CPU | GPU | Page |
 |---|---|---|---|---|
-| Harmony | on the PCA (gex) or LSI (atac): moves cells within soft clusters | harmonypy | rapids-singlecell `pp.harmony_integrate` | [Harmony](../batch-correction/gex/harmony.md) |
-| Residual regression | on the expression, before PCA: regresses obs covariates out of each gene | scanpy `pp.regress_out` | rapids-singlecell `pp.regress_out` | [Residual regression](../batch-correction/gex/residuals.md) |
+| Harmony | on the PCA (gex) or LSI (atac): moves cells within soft clusters | harmonypy | rapids-singlecell `pp.harmony_integrate` | [Harmony](../methods/batch-correction/harmony.md) |
+| Residual regression | on the expression, before PCA: regresses obs covariates out of each gene | scanpy `pp.regress_out` | rapids-singlecell `pp.regress_out` | [Residual regression](../methods/batch-correction/residuals.md) |
 
 Candidates to settle with them: ComBat (scanpy `pp.combat`), BBKNN (native in scanpy 1.13 as `pp.bbknn`: a
 neighbours step rather than an embedding) and Scanorama.

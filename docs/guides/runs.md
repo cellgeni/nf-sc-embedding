@@ -74,7 +74,7 @@ They can be grid axes, which expand before the parameters:
 
 `select_on: normalized` needs a normalisation, so a grid of `normalize: [tfidf, none]` and
 `select_on: [counts, normalized]` is refused: give the combination without a normalisation its own entry.
-[Feature selection](../selection/index.md) explains what each order computes, and the
+[Feature selection](../methods/selection/index.md) explains what each order computes, and the
 [Runs sheet](../reference/runs-sheet.md#steps) lists every rule.
 
 ## Shared tasks
@@ -103,7 +103,7 @@ Every problem is listed before any task runs ([Getting started](../getting-start
 
 ## Example: an HVG comparison
 
-From the [Highly variable genes](../selection/gex/hvg.md) page's PBMC10K run, the three highly variable gene
+From the [Highly variable genes](../methods/selection/hvg.md) page's PBMC10K run, the three highly variable gene
 flavours, each followed by the same PCA:
 
 ```yaml

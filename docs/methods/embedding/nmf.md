@@ -1,8 +1,10 @@
 ---
 title: NMF
-parent: gex factorization
-grand_parent: gex embeddings
-nav_order: 2
+parent: Embedding
+grand_parent: Methods
+nav_order: 4
+redirect_from:
+  - /embedding/gex/factorization/nmf/
 ---
 
 # NMF

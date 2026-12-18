@@ -379,7 +379,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   outputs on the same model, by structure rather than coordinates.
 - **CPU embeddings can differ between hosts too:** PBMC10K's `seurat_v3` PCA, on the same input, differed by up to
   4.7e-3 (of values up to 23) between a node-11 host and the node that ran phase 12's, and its UMAP placed the DC2
-  and non-classical monocytes differently (`docs/selection/gex/hvg.md` says so). Docs text describes structure that
+  and non-classical monocytes differently (`docs/methods/selection/hvg.md` says so). Docs text describes structure that
   survives that, or says it may not.
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **anndata 0.13 lists X among the layers,** under the key `None` (`layers: None (.X)`), though the file's `layers`

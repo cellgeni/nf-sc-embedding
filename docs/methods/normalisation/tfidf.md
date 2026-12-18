@@ -1,8 +1,10 @@
 ---
 title: TF-IDF
-parent: atac normalisation
-grand_parent: Normalisation
-nav_order: 1
+parent: Normalisation
+grand_parent: Methods
+nav_order: 2
+redirect_from:
+  - /normalisation/atac/tfidf/
 ---
 
 # TF-IDF
@@ -46,7 +48,7 @@ Let $$x_{ij}$$ be the counts of cell $$i$$ in peak $$j$$, for $$n$$ cells.
 | `atac_counts_key` | `X` | where the counts are |
 
 - **Cell totals are over every peak**, wherever the selection is. With `select_on: counts` (the default) the
-  [most accessible peaks](../../selection/atac/accessible.md) are chosen first and the step writes only those, as
+  [most accessible peaks](../selection/accessible.md) are chosen first and the step writes only those, as
   Signac does (`RunTFIDF` on every peak, then `RunSVD` on the top ones). With `select_on: normalized` it weights
   every peak, and the selection ranks peaks by their total TF-IDF.
 - **In place:** the stored values are scaled where they are, without muon's two products with diagonal matrices,
@@ -63,7 +65,7 @@ close but not identical.
 
 **snapATAC2's weighting.** snapATAC2's spectral embedding weights peaks by $$\log(n / d_j)$$ inside its similarity,
 where $$d_j$$ is the number of cells with the peak, without a term frequency. The pipeline's
-[spectral embedding](../../embedding/atac/factorization/spectral.md) weights nothing itself: it embeds the matrix
+[spectral embedding](../embedding/spectral.md) weights nothing itself: it embeds the matrix
 this step writes.
 
 ## References

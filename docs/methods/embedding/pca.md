@@ -1,8 +1,10 @@
 ---
 title: PCA
-parent: gex factorization
-grand_parent: gex embeddings
+parent: Embedding
+grand_parent: Methods
 nav_order: 1
+redirect_from:
+  - /embedding/gex/factorization/pca/
 ---
 
 # PCA
@@ -20,7 +22,7 @@ the trailing ones mostly noise.
 
 | Route | `gex:pca` = `log1pnorm` → `hvg` → `pca` (default steps) |
 |---|---|
-| Input | the matrix the run's steps write: by default the log-normalised expression ([log1p(total)](../../../normalisation/gex/log1p.md)) of the [highly variable genes](../../../selection/gex/hvg.md) |
+| Input | the matrix the run's steps write: by default the log-normalised expression ([log1p(total)](../normalisation/log1p.md)) of the [highly variable genes](../selection/hvg.md) |
 | CPU | scanpy `pp.pca`: scikit-learn's PCA with ARPACK, the sparse matrix centred implicitly |
 | GPU | rapids-singlecell `pp.pca` |
 | Output | `obsm['X_pca']`, cells × `pca_n_comps`; loadings in `varm['PCs']` |
@@ -60,8 +62,8 @@ shows how the UMAP and the scib scores depend on it.
 | `gex_counts_key` | `X` | where the counts are, read when no step before normalises |
 
 The normalisation's and the selection's parameters (`log1pnorm_target_sum`, `hvg_flavor`, `hvg_n_top_genes`,
-`hvg_batch_key`) are part of the run: see [log1p(total)](../../../normalisation/gex/log1p.md) and
-[Highly variable genes](../../../selection/gex/hvg.md). With `normalize: none` PCA reads the counts, and with
+`hvg_batch_key`) are part of the run: see [log1p(total)](../normalisation/log1p.md) and
+[Highly variable genes](../selection/hvg.md). With `normalize: none` PCA reads the counts, and with
 `select: none` every gene.
 
 - **On the GPU,** genes with no stored value are left out of the PCA (rapids-singlecell refuses them) and get zero

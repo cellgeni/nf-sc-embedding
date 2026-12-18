@@ -65,8 +65,8 @@ A YAML (or JSON) list of the embeddings to compute, one entry per route:
 
 An entry runs on every dataset of its modality. A parameter it leaves out takes the pipeline's value (`--pca_n_comps`
 and so on), and `datasets: [atlas]` limits it to some datasets. Each route normalises and selects features before its
-embedding, and `normalize`, `select` and `select_on` change those steps per entry. The [Embedding](embedding/index.md),
-[Normalisation](normalisation/index.md) and [Feature selection](selection/index.md) pages explain each step and its
+embedding, and `normalize`, `select` and `select_on` change those steps per entry. The [Embedding](methods/embedding/index.md),
+[Normalisation](methods/normalisation/index.md) and [Feature selection](methods/selection/index.md) pages explain each step and its
 parameters; [Runs and grids](guides/runs.md) shows how runs share their steps.
 
 ## 3. Run

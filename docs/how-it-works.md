@@ -64,13 +64,13 @@ and a normalisation, in either order, then the embedding. Each route has default
 
 | Route | Default steps | Pages |
 |---|---|---|
-| `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](normalisation/gex/log1p.md), [Highly variable genes](selection/gex/hvg.md), [PCA](embedding/gex/factorization/pca.md) |
-| `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](selection/atac/accessible.md), [TF-IDF](normalisation/atac/tfidf.md), [LSI](embedding/atac/factorization/lsi.md) |
-| `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral (atac)](embedding/atac/factorization/spectral.md) |
+| `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](methods/normalisation/log1p.md), [Highly variable genes](methods/selection/hvg.md), [PCA](methods/embedding/pca.md) |
+| `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](methods/selection/accessible.md), [TF-IDF](methods/normalisation/tfidf.md), [LSI](methods/embedding/lsi.md) |
+| `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral (atac)](methods/embedding/spectral.md) |
 
 A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
 `select_on` (`counts` puts the selection before the normalisation, `normalized` after it)
-([Feature selection](selection/index.md#before-or-after-the-normalisation)). Each step writes standard AnnData for
+([Feature selection](methods/selection/index.md#before-or-after-the-normalisation)). Each step writes standard AnnData for
 the next; the matrix an embedding reads is published in `processed/`.
 
 Routes are named for their method, not for a tool: `pca` runs scanpy on a CPU and rapids-singlecell on a GPU, and

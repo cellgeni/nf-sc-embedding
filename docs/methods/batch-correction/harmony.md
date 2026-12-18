@@ -1,8 +1,10 @@
 ---
 title: Harmony
-parent: gex batch correction
-grand_parent: Batch correction
+parent: Batch correction
+grand_parent: Methods
 nav_order: 1
+redirect_from:
+  - /batch-correction/gex/harmony/
 ---
 
 # Harmony

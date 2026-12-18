@@ -1,8 +1,10 @@
 ---
 title: LSI
-parent: atac factorization
-grand_parent: atac embeddings
-nav_order: 1
+parent: Embedding
+grand_parent: Methods
+nav_order: 2
+redirect_from:
+  - /embedding/atac/factorization/lsi/
 ---
 
 # LSI
@@ -11,7 +13,7 @@ nav_order: 1
 Latent semantic indexing treats cells as documents and peaks as words. It weights each count by how much of the
 cell's accessibility it is (term frequency) and by how rare the peak is (inverse document frequency), then keeps
 the leading singular vectors of that matrix. It is the standard embedding of scATAC-seq, in Signac, ArchR and muon.
-In the pipeline the weighting is the [TF-IDF](../../../normalisation/atac/tfidf.md) step, and the `lsi` step is the
+In the pipeline the weighting is the [TF-IDF](../normalisation/tfidf.md) step, and the `lsi` step is the
 SVD of the matrix it is given.
 
 1. TOC
@@ -21,7 +23,7 @@ SVD of the matrix it is given.
 
 | Route | `atac:lsi` = `accessible` → `tfidf` → `lsi` (default steps) |
 |---|---|
-| Input | the [TF-IDF](../../../normalisation/atac/tfidf.md) of the [most accessible peaks](../../../selection/atac/accessible.md), or the matrix the run's steps write (the counts with `normalize: none`) |
+| Input | the [TF-IDF](../normalisation/tfidf.md) of the [most accessible peaks](../selection/accessible.md), or the matrix the run's steps write (the counts with `normalize: none`) |
 | CPU | truncated SVD by ARPACK (SciPy's `svds`), with multi-threaded sparse products |
 | GPU | cupyx's `svds` |
 | Output | `obsm['X_lsi']`, cells × `lsi_n_comps`, z-scored per component |
@@ -30,7 +32,7 @@ SVD of the matrix it is given.
 ## How it works
 
 Let $$M$$ be the matrix the step reads, cells × selected peaks, for $$n$$ cells: by default the TF-IDF,
-$$M_{ij} = \log(1 + s \, x_{ij} / t_i) \cdot \log(1 + n / c_j)$$ ([TF-IDF](../../../normalisation/atac/tfidf.md)).
+$$M_{ij} = \log(1 + s \, x_{ij} / t_i) \cdot \log(1 + n / c_j)$$ ([TF-IDF](../normalisation/tfidf.md)).
 
 1. **Truncated SVD:** $$M \approx U_k \Sigma_k V_k^\top$$, the $$k$$ largest singular values, by ARPACK, without
    centring (centring would make $$M$$ dense).
@@ -56,7 +58,7 @@ correlation with depth). `lsi_drop_first: true` computes one more component and 
 | `atac_counts_key` | `X` | where the counts are, read when no step before normalises |
 
 The selection's and the TF-IDF's parameters (`accessible_*`, `tfidf_scale_factor`) are part of the run: see
-[Accessible features](../../../selection/atac/accessible.md) and [TF-IDF](../../../normalisation/atac/tfidf.md).
+[Accessible features](../selection/accessible.md) and [TF-IDF](../normalisation/tfidf.md).
 
 **Differences from muon.** The TF-IDF step and this one compute muon's `ac.pp.tfidf` (`log_tf`, `log_idf`) followed
 by `ac.tl.lsi`, with the cells' totals over every peak and the SVD of the selected ones, as Signac does (`RunTFIDF` on
@@ -66,7 +68,7 @@ steps give exactly the embedding of the single LSI step of earlier releases.
 **Speed.** ARPACK spends nearly all its time in sparse matrix–vector products, which SciPy computes on one thread.
 The CPU path computes them on every thread of the task (numba), summing each entry in SciPy's order, so the result
 is the same: on 115,503 cells × 2.3M peaks, 2 h with SciPy's products and 36–49 min on 8 threads (about 650 ARPACK
-iterations). cupyx's `svds` on an L40S took 76 s ([Large data](../../../guides/large-data.md)).
+iterations). cupyx's `svds` on an L40S took 76 s ([Large data](../../guides/large-data.md)).
 
 ## On PBMC10K
 

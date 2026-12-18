@@ -1,7 +1,10 @@
 ---
 title: Feature selection
-nav_order: 8
+parent: Methods
+nav_order: 1
 has_children: true
+redirect_from:
+  - /selection/
 ---
 
 # Feature selection
@@ -13,8 +16,8 @@ step of its own, which the runs sheet's `select` names (`none` keeps every featu
 
 | Modality | Method | `select:` | Status |
 |---|---|---|---|
-| gex | [Highly variable genes](gex/hvg.md): the genes that vary most for their mean | `hvg` | default of `gex:pca` |
-| atac | [Accessible features](atac/accessible.md): the most accessible peaks, after quantile filters | `accessible` | default of `atac:lsi` and `atac:spectral` |
+| gex | [Highly variable genes](hvg.md): the genes that vary most for their mean | `hvg` | default of `gex:pca` |
+| atac | [Accessible features](accessible.md): the most accessible peaks, after quantile filters | `accessible` | default of `atac:lsi` and `atac:spectral` |
 
 1. TOC
 {:toc}
@@ -44,7 +47,7 @@ either place, and give the same genes and the same matrix in both orders.
 ## In the runs sheet
 
 `normalize`, `select` and `select_on` are keys of a runs-sheet entry, and can be grid axes like any parameter
-([Runs sheet](../reference/runs-sheet.md#steps)):
+([Runs sheet](../../reference/runs-sheet.md#steps)):
 
 ```yaml
 - route: gex:pca
@@ -67,4 +70,4 @@ either place, and give the same genes and the same matrix in both orders.
   route follows. LSI and the spectral embedding at their defaults read one selection and one TF-IDF.
 
 The matrix an embedding reads is published in its dataset's `processed/` folder, named after the task that wrote it
-([Outputs](../reference/outputs.md#processed-matrices)).
+([Outputs](../../reference/outputs.md#processed-matrices)).

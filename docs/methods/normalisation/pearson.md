@@ -1,8 +1,10 @@
 ---
 title: Pearson residuals
-parent: gex normalisation
-grand_parent: Normalisation
-nav_order: 3
+parent: Normalisation
+grand_parent: Methods
+nav_order: 4
+redirect_from:
+  - /normalisation/gex/pearson/
 ---
 
 # Pearson residuals

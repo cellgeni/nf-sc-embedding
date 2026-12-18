@@ -73,7 +73,7 @@ and 168 hours (`resourceLimits` in `conf/base.config`).
 | `no positive eigenvalue among the 50 computed: the spectral embedding is empty` | With `--spectral_weighted_by_sd`, only positive eigenvalues are kept, and there were none. Usually the same cause as above |
 
 Cells that share no feature with any other cell are placed at the origin, not refused; the step's summary counts them
-(`n_isolated`, [Spectral (atac)](embedding/atac/factorization/spectral.md)).
+(`n_isolated`, [Spectral (atac)](methods/embedding/spectral.md)).
 
 ## GPU
 

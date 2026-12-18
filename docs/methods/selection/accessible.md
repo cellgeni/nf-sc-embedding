@@ -1,7 +1,10 @@
 ---
 title: Accessible features
 parent: Feature selection
+grand_parent: Methods
 nav_order: 2
+redirect_from:
+  - /selection/atac/accessible/
 ---
 
 # Accessible features
@@ -19,7 +22,7 @@ routes' default selection.
 | Step | `accessible` (runs sheet: `select: accessible`) |
 |---|---|
 | Routes | `atac:lsi` and `atac:spectral` (default: `accessible` → `tfidf` → the embedding) |
-| Input | ATAC counts (`--atac_counts_key`) or, with `select_on: normalized`, the [TF-IDF](../../normalisation/atac/tfidf.md) matrix |
+| Input | ATAC counts (`--atac_counts_key`) or, with `select_on: normalized`, the [TF-IDF](../normalisation/tfidf.md) matrix |
 | CPU | snapATAC2 `pp.select_features` |
 | GPU | none |
 | Output | `select_on: counts`: a feature mask; `select_on: normalized`: the selected features of the TF-IDF matrix, published in `processed/` |

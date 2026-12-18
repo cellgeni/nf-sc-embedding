@@ -1,8 +1,10 @@
 ---
-title: CLR
-parent: gex normalisation
-grand_parent: Normalisation
-nav_order: 2
+title: Shifted CLR
+parent: Normalisation
+grand_parent: Methods
+nav_order: 3
+redirect_from:
+  - /normalisation/gex/clr/
 ---
 
 # CLR
