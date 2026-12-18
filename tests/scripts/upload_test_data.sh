@@ -37,6 +37,7 @@ for f in "${files[@]}"; do
     fi
     echo "$f,$local_md5" >> "$manifest"
 done
+# -f: mv asks before replacing a file the account cannot write (another account's irods.csv)
 chmod 644 "$manifest"
-mv "$manifest" irods.csv
+mv -f "$manifest" irods.csv
 echo "uploaded ${#files[@]} files to $root and wrote tests/data/irods.csv"
