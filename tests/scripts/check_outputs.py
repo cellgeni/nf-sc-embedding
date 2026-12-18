@@ -209,11 +209,11 @@ def check_unit(results, folder, datasets, index_rows, scib):
         fail(f"{folder}/embeddings/embeddings.csv: routes of {routed}, objects of {modalities}")
     for d in mine:
         expected = folder / f"{d['id']}.h5ad"
-        if Path(d["adata"]) != expected or not expected.exists():
+        if Path(d["adata"]).resolve() != expected.resolve() or not expected.exists():
             fail(f"index/datasets.csv: {d['id']} adata {d['adata']}, not {expected}")
     for r in [r for r in index_rows if r["dir"] == rel]:
-        expected = str(folder / f"{r['dataset']}.h5ad")
-        if r["embeddings"] != expected or r["adata"] != expected:
+        expected = folder / f"{r['dataset']}.h5ad"
+        if any(Path(r[c]).resolve() != expected.resolve() for c in ("embeddings", "adata")):
             fail(f"index/embeddings.csv: {r['id']} embeddings {r['embeddings']}, adata {r['adata']}, not {expected}")
     tables = sorted((folder / "scib").glob("*.scib.csv")) if scib else []
     if tables:
