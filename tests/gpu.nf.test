@@ -19,12 +19,16 @@ nextflow_pipeline {
             def check = Outputs.check(baseDir, outputDir)
             def listings = []
             new File(outputDir).eachFileRecurse { f -> if (f.path.endsWith('/embeddings/embeddings.csv')) listings << f.path }
-            def devices = listings.collectMany { path -> Outputs.rows(path).collect { r -> r.device } }.unique()
+            // the multiome steps have no GPU module: they run on the CPU whatever the engine
+            def rows = listings.collectMany { path -> Outputs.rows(path) }
+            def devices = rows.findAll { r -> !r.route.startsWith('multiome:') }.collect { r -> r.device }.unique()
+            def joint = rows.findAll { r -> r.route.startsWith('multiome:') }.collect { r -> r.device }.unique()
             def scib = Outputs.rows("${outputDir}/index/scib.csv")
             assertAll(
                 { assert workflow.success },
                 { assert check.status == 0 : check.output },
                 { assert listings && devices == ['gpu'] },
+                { assert joint == ['cpu'] },
                 { assert scib },
                 // the same folders and cells as on the CPU (tests/main.nf.test)
                 { assert snapshot(Outputs.datasets(outputDir)).match() }

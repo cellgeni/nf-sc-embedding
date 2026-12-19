@@ -1,3 +1,13 @@
 # PCA of every gex dataset and LSI of every ATAC dataset, with the pipeline's parameters
 - route: gex:pca
 - route: atac:lsi
+# Every multiome route on each shared-cell folder (both, mixed, S1), from those two runs
+- route: multiome:wnn
+  gex_run: pca
+  atac_run: lsi
+- route: multiome:mofa
+  gex_run: pca
+  atac_run: lsi
+- route: multiome:spectral
+  gex_run: pca
+  atac_run: lsi

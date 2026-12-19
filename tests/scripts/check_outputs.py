@@ -6,13 +6,15 @@ For every folder with obs_names.txt and embeddings/ (a unit: a dataset's own cel
 - embeddings/, neighbors/, umap/ and processed/ hold only CSV and JSON files at their top, plus the subfolders runs/
   (embeddings, umap), connectivities/ and distances/ (neighbors) and tasks/ (processed);
 - a shared folder (one holding <name>.shared.<modality>.h5ad) has no slim object (*.embeddings.h5ad); its listing's
-  routes cover the modalities of its objects; its datasets' index/datasets.csv rows name those objects as adata, and
-  their index/embeddings.csv rows name them as embeddings and adata; with scib, scib/<name>.shared.scib.csv has a row
-  per listed run;
+  gex and atac routes cover the modalities of its objects; its datasets' index/datasets.csv rows name those objects as
+  adata, and their index/embeddings.csv rows name them as embeddings and adata; a multiome route's rows are only in
+  shared folders, and their index/embeddings.csv rows are the gex dataset's; with scib, scib/<name>.shared.scib.csv
+  has a row per listed run;
 - any other folder has exactly one slim object, <id>.embeddings.h5ad, and one counts object;
 - embeddings/embeddings.csv: header name,key,route,task,processed,...,n_dims,n_missing,device,runtime_s; no UMAP rows;
   each row's embeddings/runs/<name>.npy has obs_names.txt's number of rows; processed is empty exactly when the run
-  reads the counts object (normalize none), and otherwise names a file processed/tasks/<processed>.h5ad;
+  reads the counts object (normalize none) or is multiome (its inputs are other runs'), and otherwise names a file
+  processed/tasks/<processed>.h5ad;
 - processed/processed.csv: header name,steps,...; one row per processed/tasks/*.h5ad, the files the embeddings name;
 - embeddings/embeddings.json: each entry has its CSV row's fields, source, source_key and steps (a list);
 - neighbors/neighbors.csv: header name,embedding,task,...,n_missing,device,runtime_s; each row's
@@ -116,7 +118,9 @@ def check_dataset(folder, from_embeddings=False):
     named = set()
     for row in rows:
         # from an embeddings sheet, rows keep their route but have no steps, parameters or processed matrix
-        reads_counts = from_embeddings or row.get("normalize") == "none" or row["route"] == "external"
+        multiome = row["route"].startswith("multiome:")
+        reads_counts = (from_embeddings or row.get("normalize") == "none" or row["route"] == "external"
+                        or multiome)
         if row.get("normalize", "") == "" and not reads_counts:
             fail(f"{path}: {row['name']} has no normalize value")
         if reads_counts != (row["processed"] == ""):
@@ -231,12 +235,16 @@ def check_unit(results, folder, datasets, index_rows, scib, agreements):
             fail(f"{folder}: {len(slim)} slim objects")
         if len(mine) != 1:
             fail(f"{folder}: {len(mine)} datasets in index/datasets.csv")
+        _, listed = read_csv(folder / "embeddings" / "embeddings.csv")
+        joint = [r["name"] for r in listed if r["route"].startswith("multiome:")]
+        if joint:
+            fail(f"{folder}/embeddings/embeddings.csv: multiome runs {joint} in a folder of one dataset")
         return "own cells"
     if slim:
         fail(f"{folder}: a shared folder with a slim object {[p.name for p in slim]}")
     modalities = sorted(p.name.split(".")[-2] for p in objects)
     _, listed = read_csv(folder / "embeddings" / "embeddings.csv")
-    routed = sorted({r["route"].split(":")[0] for r in listed})
+    routed = sorted({r["route"].split(":")[0] for r in listed} - {"multiome"})
     if routed != modalities:
         fail(f"{folder}/embeddings/embeddings.csv: routes of {routed}, objects of {modalities}")
     for d in mine:
@@ -245,6 +253,8 @@ def check_unit(results, folder, datasets, index_rows, scib, agreements):
             fail(f"index/datasets.csv: {d['id']} adata {d['adata']}, not {expected}")
     for r in [r for r in index_rows if r["dir"] == rel]:
         expected = folder / f"{r['dataset']}.h5ad"
+        if r["route"].startswith("multiome:") and (r["modality"] != "gex" or not r["dataset"].endswith(".shared.gex")):
+            fail(f"index/embeddings.csv: multiome run {r['id']} in {r['dataset']} ({r['modality']}), not a gex dataset")
         if any(Path(r[c]).resolve() != expected.resolve() for c in ("embeddings", "adata")):
             fail(f"index/embeddings.csv: {r['id']} embeddings {r['embeddings']}, adata {r['adata']}, not {expected}")
     tables = sorted((folder / "scib").glob("*.scib.csv")) if scib else []

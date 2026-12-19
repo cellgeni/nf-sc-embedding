@@ -172,7 +172,7 @@ nextflow_pipeline {
         }
     }
 
-    test("test_multiome: multiome datasets in every mode, scored") {
+    test("test_multiome: multiome datasets in every mode, the multiome routes, scored") {
         config "../conf/test_multiome.config"
         when {
             Inputs.link(baseDir, launchDir)
@@ -183,12 +183,17 @@ nextflow_pipeline {
         then {
             def check = Outputs.check(baseDir, outputDir)
             def datasets = Outputs.rows("${outputDir}/index/datasets.csv").collectEntries { r -> [r.id, r] }
+            def joint = Outputs.rows("${outputDir}/index/embeddings.csv").findAll { r -> r.route.startsWith('multiome:') }
+            def scored = Outputs.rows("${outputDir}/both/scib/both.shared.scib.csv").collect { r -> r.run }
             assertAll(
                 { assert workflow.success },
                 { assert check.status == 0 : check.output },
                 // S3 has no atac: mixed's shared cells are S1's
                 { assert datasets['mixed.shared.gex'].n_obs == datasets['S1.gex'].n_obs },
-                { assert new File("${outputDir}/both/scib/both.shared.scib.csv").exists() },
+                // the three multiome runs in each shared folder, as runs of its gex dataset, scored with the others
+                { assert joint.collect { r -> r.id }.toSorted() ==
+                      ['both', 'mixed', 'S1'].collectMany { d -> ['mofa', 'multispectral', 'wnn'].collect { r -> "${d}.shared.gex.${r}".toString() } }.toSorted() },
+                { assert scored.containsAll(['wnn', 'mofa', 'multispectral']) },
                 { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
             )
         }
