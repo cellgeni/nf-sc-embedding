@@ -155,13 +155,14 @@ def jointInputs() -> List<String> {
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
 def autoGpuSteps() -> List<String> {
-    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva', 'neighbors', 'umap', 'scib']
+    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva', 'neighbors', 'umap', 'tsne',
+            'scib']
 }
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
     return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva',
-            'neighbors', 'umap', 'scib']
+            'neighbors', 'umap', 'tsne', 'scib']
 }
 
 // A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
@@ -749,13 +750,34 @@ def harmonyArgs(values: Map<String, String>) -> String {
     ].join(' ')
 }
 
-// The kNN graph and the UMAP take the pipeline's parameters, the same for every run (as main.nf passes them)
+// The kNN graph, the UMAP and the t-SNE take the pipeline's parameters, the same for every run (as main.nf passes
+// them)
 def neighborsArgs(values: Map<String, String>) -> String {
     return "--n-neighbors ${values['neighbors_n_neighbors']}"
 }
 
 def umapArgs(values: Map<String, String>) -> String {
     return "--min-dist ${values['umap_min_dist']} --seed ${values['seed']}"
+}
+
+def tsneArgs(values: Map<String, String>) -> String {
+    return "--perplexity ${values['tsne_perplexity']} --seed ${values['seed']}"
+}
+
+// The low-dimensional visualisations --lowdim asks for, in its order: umap, tsne, or none of them
+//   'umap,tsne'  ->  [umap, tsne]
+//   'tsne'       ->  [tsne]
+//   'none'       ->  []
+//   'umap,pca'   ->  error: --lowdim takes umap and tsne, separated by commas, or none
+def lowdimMethods(text: String) -> List<String> {
+    def methods = text.tokenize(',').collect { m -> m.trim() }.toList()
+    if (methods == ['none']) {
+        return []
+    }
+    if (!methods || methods.any { m -> !(m in ['umap', 'tsne']) } || methods.toUnique().size() != methods.size()) {
+        error("--lowdim '${text}': give umap and tsne, separated by commas, or none")
+    }
+    return methods
 }
 
 def pcaArgs(values: Map<String, String>) -> String {

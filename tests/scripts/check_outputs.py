@@ -3,15 +3,16 @@
 numpy). The pipeline tests (tests/main.nf.test) run it on every test profile; it also checks a real run's results.
 
 For every folder with obs_names.txt and embeddings/ (a unit: a dataset's own cells, or a shared folder):
-- embeddings/, neighbors/, umap/ and processed/ hold only CSV and JSON files at their top, plus the subfolders runs/
-  (embeddings, umap), connectivities/ and distances/ (neighbors) and tasks/ (processed);
+- embeddings/, neighbors/, lowdim/ and processed/ hold only CSV and JSON files at their top, plus the subfolders
+  runs/ (embeddings), connectivities/ and distances/ (neighbors), umap/ and tsne/ (lowdim) and tasks/ (processed);
 - a shared folder (one holding <name>.shared.<modality>.h5ad) has no slim object (*.embeddings.h5ad); its listing's
   gex and atac routes cover the modalities of its objects; its datasets' index/datasets.csv rows name those objects as
   adata, and their index/embeddings.csv rows name them as embeddings and adata; a multiome route's rows are only in
   shared folders, and their index/embeddings.csv rows are the gex dataset's; with scib, scib/<name>.shared.scib.csv
   has a row per listed run;
 - any other folder has exactly one slim object, <id>.embeddings.h5ad, and one counts object;
-- embeddings/embeddings.csv: header name,key,route,task,processed,...,n_dims,n_missing,device,runtime_s; no UMAP rows;
+- embeddings/embeddings.csv: header name,key,route,task,processed,...,n_dims,n_missing,device,runtime_s; no UMAP or
+  t-SNE rows;
   each row's embeddings/runs/<name>.npy has obs_names.txt's number of rows; processed is empty exactly when the run
   reads the counts object (normalize none) or is multiome (its inputs are other runs'), and otherwise names a file
   processed/tasks/<processed>.h5ad;
@@ -22,14 +23,17 @@ For every folder with obs_names.txt and embeddings/ (a unit: a dataset's own cel
 - embeddings/embeddings.json: each entry has its CSV row's fields, source, source_key and steps (a list);
 - neighbors/neighbors.csv: header name,embedding,task,...,n_missing,device,runtime_s; each row's
   neighbors/connectivities/<name>.npz and neighbors/distances/<name>.npz are n x n;
-- umap/umap.csv only with --umap (umap/runs/*.npy present), header name,key,embedding,task,...,n_dims,n_missing,...;
-  plots/spatial/ holds only PNG files, and with --umap a folder with a spatial route's run (gex:resolvi, gex:scviva,
-  gex:banksy: its cells have coordinates) has at least one;
+- for each --lowdim method (umap, tsne) with lowdim/<method>/*.npy, lowdim/<method>.csv, header
+  name,key,embedding,task,...,n_dims,n_missing,..., a row per numpy file, each of obs_names.txt's number of rows and 2
+  columns, and PNG figures in plots/<method>/; no lowdim/<method>.csv without them;
+- plots/ holds only the folders umap/, tsne/ and spatial/; plots/spatial/ holds only PNG files, and with --lowdim a
+  folder with a spatial route's run (gex:resolvi, gex:scviva, gex:banksy: its cells have coordinates) has at least
+  one;
 Across the results:
 - every dataset of index/datasets.csv has embeddings in index/embeddings.csv, its dir is a folder, and no folder is
   left without a dataset;
-- index/embeddings.csv's embedding_npy, connectivities_npz, distances_npz and umap_npy point at existing files in
-  those subfolders;
+- index/embeddings.csv's embedding_npy, connectivities_npz, distances_npz, umap_npy and tsne_npy point at existing
+  files in those subfolders;
 - index/processed.csv lists every processed file (h5ad pointing at existing files), and nothing else;
 - index/models.csv lists every published model folder (model pointing at it), and nothing else;
 - runs.csv, at the top: header run,route,datasets,steps,...; every run of index/embeddings.csv has a row whose
@@ -91,8 +95,9 @@ def check_header(path, header, first, last):
         fail(f"{path}: header {','.join(header)} is not {','.join(first)},...,{','.join(last)}")
 
 
-SUBFOLDERS = {"embeddings": {"runs"}, "neighbors": {"connectivities", "distances"}, "umap": {"runs"},
+SUBFOLDERS = {"embeddings": {"runs"}, "neighbors": {"connectivities", "distances"}, "lowdim": {"umap", "tsne"},
               "processed": {"tasks"}}
+LOWDIM = ("umap", "tsne")
 
 
 def check_layout(folder):
@@ -165,8 +170,8 @@ def check_dataset(folder, from_embeddings=False):
             named.add(row["processed"])
             if not (folder / "processed" / "tasks" / f"{row['processed']}.h5ad").exists():
                 fail(f"{folder}/processed/tasks/{row['processed']}.h5ad missing ({row['name']})")
-        if row["key"].startswith("X_umap"):
-            fail(f"{path}: UMAP row {row['name']}")
+        if row["key"].startswith(("X_umap", "X_tsne")):
+            fail(f"{path}: UMAP or t-SNE row {row['name']}")
         array = folder / "embeddings" / "runs" / f"{row['name']}.npy"
         with open(array, "rb") as f:
             shape = npy_shape(f)[1]
@@ -219,28 +224,48 @@ def check_dataset(folder, from_embeddings=False):
                 fail(f"{npz}: shape {tuple(shape)}, not ({n}, {n})")
     summary.append(f"{len(graphs)} graphs")
 
-    runs_dir = folder / "umap" / "runs"
-    umaps = sorted(runs_dir.glob("*.npy")) if runs_dir.is_dir() else []
-    spatial_dir = folder / "plots" / "spatial"
+    plots = folder / "plots"
+    for entry in sorted(plots.iterdir()) if plots.is_dir() else []:
+        if not entry.is_dir() or entry.name not in LOWDIM + ("spatial",):
+            fail(f"{entry}: plots/ holds only the folders umap/, tsne/ and spatial/")
+    visualised = False
+    for method in LOWDIM:
+        arrays = sorted((folder / "lowdim" / method).glob("*.npy"))
+        path = folder / "lowdim" / f"{method}.csv"
+        if arrays and not path.exists():
+            fail(f"{folder}: lowdim/{method}/*.npy without lowdim/{method}.csv")
+        if not arrays:
+            if path.exists():
+                fail(f"{path}: no lowdim/{method}/*.npy")
+            continue
+        visualised = True
+        if sorted(a.stem for a in arrays) != sorted(r["name"] for r in rows):
+            fail(f"{folder}/lowdim/{method}: {[a.stem for a in arrays]}, not the embeddings' {[r['name'] for r in rows]}")
+        for array in arrays:
+            with open(array, "rb") as f:
+                shape = npy_shape(f)[1]
+            if tuple(shape) != (n, 2):
+                fail(f"{array}: shape {tuple(shape)}, not ({n}, 2)")
+        if path.exists():
+            header, listed = read_csv(path)
+            check_header(path, header, ["name", "key", "embedding", "task"],
+                         ["n_dims", "n_missing", "device", "runtime_s"])
+            if sorted(r["name"] for r in listed) != sorted(a.stem for a in arrays):
+                fail(f"{path}: rows {sorted(r['name'] for r in listed)}, numpy files {[a.stem for a in arrays]}")
+        if not list((plots / method).rglob("*.png")):
+            fail(f"{folder}: lowdim/{method}/ but no figures in plots/{method}/")
+        summary.append(f"{len(arrays)} {'UMAPs' if method == 'umap' else 't-SNEs'}")
+    if not visualised:
+        summary.append("no UMAPs or t-SNEs")
+    spatial_dir = plots / "spatial"
     figures = sorted(spatial_dir.iterdir()) if spatial_dir.is_dir() else []
     for figure in figures:
         if figure.suffix != ".png" or not figure.is_file():
             fail(f"{figure}: not a PNG file in plots/spatial/")
-    if umaps and not figures and any(r["route"] in SPATIAL_ROUTES for r in rows):
+    if visualised and not figures and any(r["route"] in SPATIAL_ROUTES for r in rows):
         fail(f"{folder}: spatial runs, but no figures on the coordinates in plots/spatial/")
     if figures:
         summary.append(f"{len(figures)} spatial figures")
-    path = folder / "umap" / "umap.csv"
-    if umaps and not path.exists():
-        fail(f"{folder}: umap/runs/*.npy without umap/umap.csv")
-    if path.exists():
-        header, rows = read_csv(path)
-        check_header(path, header, ["name", "key", "embedding", "task"], ["n_dims", "n_missing", "device", "runtime_s"])
-        if len(rows) != len(umaps):
-            fail(f"{path}: {len(rows)} rows but {len(umaps)} numpy files")
-        summary.append(f"{len(rows)} UMAPs")
-    else:
-        summary.append("no UMAPs")
     print(", ".join(summary))
 
 
@@ -384,13 +409,13 @@ def main(results):
         elif {k: v for k, v in mine[0].items() if k not in runs_header[:4] and v} != {k: v for k, v in pairs.items() if v}:
             fail(f"runs.csv: {r['run']}'s parameters differ from {r['id']}'s params")
     where = {"embedding_npy": "embeddings/runs", "connectivities_npz": "neighbors/connectivities",
-             "distances_npz": "neighbors/distances", "umap_npy": "umap/runs"}
+             "distances_npz": "neighbors/distances", "umap_npy": "lowdim/umap", "tsne_npy": "lowdim/tsne"}
     for column, sub in where.items():
         if column not in header:
             fail(f"index/embeddings.csv has no {column} column")
             continue
         given = [r for r in rows if r[column]]
-        if column != "umap_npy" and len(given) != len(rows):
+        if column not in ("umap_npy", "tsne_npy") and len(given) != len(rows):
             fail(f"index/embeddings.csv: {len(rows) - len(given)} rows without {column}")
         absent = [r[column] for r in given if not Path(r[column]).exists()]
         if absent:

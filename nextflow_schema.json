@@ -139,7 +139,7 @@
           "default": "auto",
           "enum": ["cpu", "gpu", "auto"],
           "description": "Where GPU-capable steps run: cpu, gpu, or auto (per tool, the measured winner).",
-          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU, and pca, the residual regression and Harmony on the CPU. Normalisation and feature selection always run on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
+          "help_text": "auto puts lsi, spectral, neighbors, umap, tsne and scib on the GPU, and pca, the residual regression and Harmony on the CPU. Normalisation and feature selection always run on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
         },
         "pca_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PCA." },
         "lsi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ATAC LSI." },
@@ -153,7 +153,8 @@
         "resolvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ResolVI (gex:resolvi): auto trains on the GPU." },
         "scviva_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scVIVA (gex:scviva): auto trains on the GPU." },
         "neighbors_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the kNN graphs (exact search on both)." },
-        "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
+        "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs (scanpy on the CPU, rapids-singlecell on the GPU)." },
+        "tsne_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the t-SNEs (openTSNE on the CPU, cuML on the GPU)." },
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
       }
     },
@@ -192,7 +193,7 @@
         "lsi_drop_first": { "type": "boolean", "description": "Drop the first LSI component, which mostly tracks depth." },
         "spectral_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Spectral components." },
         "spectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots." },
-        "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
+        "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP, t-SNE and the scib subsample." }
       }
     },
     "integration_options": {
@@ -325,18 +326,32 @@
       }
     },
     "figure_options": {
-      "title": "UMAPs and figures",
+      "title": "Low-dimensional visualisation and figures",
       "type": "object",
       "fa_icon": "fas fa-chart-area",
       "properties": {
-        "umap": { "type": "boolean", "default": true, "description": "Compute a UMAP of every run and draw its figures." },
+        "lowdim": {
+          "type": "string",
+          "default": "umap,tsne",
+          "pattern": "^(none|(umap|tsne)(,(umap|tsne))?)$",
+          "description": "The low-dimensional visualisations of every run, with their figures: umap, tsne, both (comma-separated) or none.",
+          "help_text": "Each is computed once per embedding task and published as lowdim/<method>/<run>.npy, listed in lowdim/<method>.csv, put in the slim object as obsm X_<method>_<run> and drawn in plots/<method>/. A UMAP is drawn from the run's kNN graph; a t-SNE reads the embedding itself. The figures on the cells' coordinates (plots/spatial/) come with the first method. none draws no figures."
+        },
         "plot_color_by": {
           "type": "string",
           "description": "Comma-separated obs columns and genes to colour cells by (scanpy's color).",
           "help_text": "Replaces the default colours (the batch column when a dataset has two or more batches, and --label_key). Genes are drawn as log-normalised expression. A key a dataset lacks is skipped with a warning."
         },
         "plot_dpi": { "type": "integer", "default": 150, "minimum": 50, "description": "Resolution of the PNG figures." },
-        "umap_min_dist": { "type": "number", "default": 0.5, "description": "UMAP min_dist." }
+        "umap_min_dist": { "type": "number", "default": 0.5, "description": "UMAP min_dist." },
+        "tsne_perplexity": {
+          "type": "number",
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "maximum": 341,
+          "description": "t-SNE perplexity, on 3 × perplexity neighbours per cell.",
+          "help_text": "Both engines start from the embedding's PCA and follow openTSNE's schedule: 250 iterations at early exaggeration 12, then 500. A dataset of 3 × perplexity cells or fewer gets the largest perplexity it allows, (n − 1) / 3. cuML takes at most 1,023 neighbours, hence the maximum."
+        }
       }
     },
     "scib_options": {

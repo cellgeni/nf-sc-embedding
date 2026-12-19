@@ -6,8 +6,8 @@ include { Dataset; Embedding; Imported } from '../../../workflows/types'
 
 /*
  * FROM_EMBEDDINGS: the datasets and embeddings of a launch that starts from existing embeddings (--embeddings), as
- * DATASETS and the EMBED_* subworkflows give them in a full run, so the UMAPs, figures, scores (against a baseline
- * computed from the counts objects) and slim objects follow in the same way. The counts objects are read where the
+ * DATASETS and the EMBED_* subworkflows give them in a full run, so the UMAPs, t-SNEs, figures, scores (against a
+ * baseline computed from the counts objects) and slim objects follow in the same way. The counts objects are read where the
  * sheet points, never copied.
  *
  *   STEP 1   each dataset's rows, gathered
@@ -51,8 +51,8 @@ workflow FROM_EMBEDDINGS {
     // STEP 3: ANNDATA_ASSEMBLE_IMPORTED, once per dataset
     // slim: record(id, assembled, listings, tables, arrays), 2, e.g. S2.gex (S2.gex.imported.h5ad: obs and
     // obsm X_pca and X_scvi; S2.gex.imported.csv lists them). An embedding holding a cell the dataset lacks fails the
-    // task; one lacking a cell of the dataset (NaN in the slim object, which UMAP and scib cannot use) stops the run
-    // here. (The check is a map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
+    // task; one lacking a cell of the dataset (NaN in the slim object, which UMAP, t-SNE and scib cannot use) stops the
+    // run here. (The check is a map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
     slim = ANNDATA_ASSEMBLE_IMPORTED(
         per_dataset.map { d -> record(id: d.id, adata: d.adata, embeddings: d.files, names: d.names,
                                       keys: d.keys, targets: null, fields: null, groups: null, summaries: null,

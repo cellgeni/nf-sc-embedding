@@ -2,7 +2,7 @@ nextflow.enable.types = true
 
 /*
  * nf-sc-embedding: cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, per sample or pooled, with
- * hyperparameter grids, UMAP figures and scib-metrics scores.
+ * hyperparameter grids, UMAP and t-SNE figures and scib-metrics scores.
  * Design, contracts and roadmap: docs/developers/architecture.md
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
@@ -17,7 +17,8 @@ nextflow.enable.types = true
  *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run; INTEGRATE corrects those of the runs that integrate;
  *            EMBED_MULTIOME embeds both modalities of a shared folder together, from a gex and an atac run of it
  *   STEP 6   NEIGHBORS         the kNN graph of every embedding
- *   STEP 7   VISUALISE (--umap), EVALUATE (--scib: scib-metrics and the kNN agreement of each folder's runs),
+ *   STEP 7   VISUALISE (--lowdim: UMAPs, t-SNEs and figures), EVALUATE (--scib: scib-metrics and the kNN agreement
+ *            of each folder's runs),
  *            ASSEMBLE (the slim objects, listings and arrays, per folder; the objects of the shared cells; copies of
  *            the other counts objects with --assemble)
  *   STEP 8   REPORT_HTML (--report): one page with every folder's figures and scores, and the runs
@@ -29,8 +30,9 @@ nextflow.enable.types = true
  * Running example: examples/samplesheet.csv with examples/runs.yml, run with --multiome_mode all and --scib, where
  * pbmc has two donors (D1, D2) and S3 has no ATAC (so it is left out of atlas's shared cells): 7 rows -> 11 members ->
  * 6 assays -> 9 datasets on their own cells and 6 on shared cells (S1, S2, atlas) -> 55 runs (47 gex, 8 atac) and 4
- * scib baselines -> 55 embeddings -> 55 kNN graphs -> 55 UMAPs, 12 folders (units) with their figure sets and
- * listings, 14 scored runs and 3 score tables, 9 slim objects of embeddings and 6 objects of shared cells.
+ * scib baselines -> 55 embeddings -> 55 kNN graphs -> 55 UMAPs and 55 t-SNEs, 12 folders (units) with their figure
+ * sets (one per method) and listings, 14 scored runs and 3 score tables, 9 slim objects of embeddings and 6 objects of
+ * shared cells.
  *
  *   dataset                          folder           batches  runs                                       scored
  *   S1.gex, S2.gex                   samples/S1/gex   1        pca, pca_grid-01 ... pca_grid-04 (5 each)  no: a single
@@ -61,7 +63,7 @@ include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
 include { REPORT_HTML } from './modules/cellgeni/report/html'
-include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs; spatialSteps } from './workflows/routes'
+include { baselineRuns; baselineSpecs; lowdimMethods; matchesAny; resolveEngine; runSpecs; spatialSteps } from './workflows/routes'
 include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Model; Plots } from './workflows/types'
 include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
@@ -104,6 +106,7 @@ params {
     scviva_engine: String?
     neighbors_engine: String?
     umap_engine: String?
+    tsne_engine: String?
     scib_engine: String?
 
     // gex: normalisation, highly variable genes, scaling (runs-sheet scale), PCA
@@ -194,11 +197,12 @@ params {
     // kNN graph of every embedding
     neighbors_n_neighbors: Integer = 15
 
-    // UMAPs and figures
-    umap: Boolean = true
+    // Low-dimensional visualisation (UMAP, t-SNE) of every embedding, and figures
+    lowdim: String = 'umap,tsne'
     plot_color_by: String?
     plot_dpi: Integer = 150
     umap_min_dist: Float = 0.5
+    tsne_perplexity: Float = 30.0
 
     // scib-metrics
     scib: Boolean = false
@@ -346,7 +350,8 @@ workflow {
     //                                   names, with --barcode_delimiter)
     //   concat_args   '--join outer'    ADATA_CONCAT
     //   inspect_args  "--batch-key 'sample' --label-key 'celltype' --spatial-key 'spatial'"   ANNDATA_INSPECT
-    //   plot_args     "--dpi 150 --counts-key 'X' --spatial-key 'spatial' --slice-key 'sample'"   SCANPY_PLOTEMBEDDING
+    //   plot_args     "--dpi 150 --counts-key 'X'"   SCANPY_PLOTEMBEDDING
+    //   spatial_args  "--spatial-key 'spatial' --slice-key 'sample'"   SCANPY_PLOTEMBEDDING, the first --lowdim method's
     //   scib_args     "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def name_args = params.barcode_delimiter
         ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names '${params.original_names_key}'"
@@ -358,20 +363,24 @@ workflow {
     def concat_args = "--join ${params.concat_join}"
     def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--spatial-key '${params.spatial_key}'"
-    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}' " +
-        "--spatial-key '${params.spatial_key}' --slice-key '${params.slice_key}'"
+    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}'"
+    def spatial_args = "--spatial-key '${params.spatial_key}' --slice-key '${params.slice_key}'"
     def scib_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--fraction ${params.scib_fraction} --seed ${params.seed}"
-    // Engines of the kNN graph, UMAP and scib-metrics (a route step's engine is a run parameter, resolved in
+    // Engines of the kNN graph, UMAP, t-SNE and scib-metrics (a route step's engine is a run parameter, resolved in
     // runSpecs); with --engine auto (the default), all 'gpu'
     def neighbors_engine = resolveEngine('neighbors', params.neighbors_engine ?: params.engine)
     def umap_engine = resolveEngine('umap', params.umap_engine ?: params.engine)
+    def tsne_engine = resolveEngine('tsne', params.tsne_engine ?: params.engine)
     def scib_engine = resolveEngine('scib', params.scib_engine ?: params.engine)
-    // The parameters of the kNN graph and the UMAP, the same for every run (routes.nf builds their arguments, and the
-    // listings show them): [neighbors_engine: 'gpu', neighbors_n_neighbors: '15'] and
-    // [seed: '4', umap_engine: 'gpu', umap_min_dist: '0.5']
+    // The low-dimensional visualisations to compute, in --lowdim's order: [umap, tsne]
+    def lowdim = lowdimMethods(params.lowdim)
+    // The parameters of the kNN graph, the UMAP and the t-SNE, the same for every run (routes.nf builds their
+    // arguments, and the listings show them): [neighbors_engine: 'gpu', neighbors_n_neighbors: '15'],
+    // [seed: '4', umap_engine: 'gpu', umap_min_dist: '0.5'] and [seed: '4', tsne_engine: 'gpu', tsne_perplexity: '30.0']
     def neighbors_params = [neighbors_engine: neighbors_engine, neighbors_n_neighbors: "${params.neighbors_n_neighbors}"]
     def umap_params = [seed: "${params.seed}", umap_engine: umap_engine, umap_min_dist: "${params.umap_min_dist}"]
+    def tsne_params = [seed: "${params.seed}", tsne_engine: tsne_engine, tsne_perplexity: "${params.tsne_perplexity}"]
 
     // STEP 1: members
     // rows: List<Row>, once: the samplesheet's 7 rows, gathered in samplesheet order (toList: collect's Bag does not
@@ -504,14 +513,14 @@ workflow {
     // STEP 6: the kNN graph of every embedding. graphs: Neighbors, 55, e.g. atlas.gex.pca_grid-01
     graphs = NEIGHBORS(embeddings, neighbors_params)
 
-    // STEP 7: figures and scores, each turned on by its flag (`filter { _g -> params.umap }` passes every graph or
-    // none, so no task of that subworkflow starts when the flag is off), and each folder's listings and slim object
-    // of embeddings (a shared folder's objects of its two datasets instead), with a copy of the counts object of the
+    // STEP 7: figures and scores, each turned on by its parameter (`filter { _g -> !lowdim.isEmpty() }` passes every
+    // graph or none, so no task of that subworkflow starts with --lowdim none), and each folder's listings and slim
+    // object of embeddings (a shared folder's objects of its two datasets instead), with a copy of the counts object of the
     // other folders with --assemble. Each gathers the runs of a unit: a dataset, or a shared folder's two.
-    // vis.umaps: Umap, 55, e.g. atlas.gex.pca_grid-01; vis.plots: Plots, 12, e.g. atlas.shared
+    // vis.lowdims: Lowdim, 110, e.g. atlas.gex.pca_grid-01.tsne; vis.plots: Plots, 24, e.g. atlas.shared.tsne
     vis = VISUALISE(
-        graphs.filter { _g -> params.umap }, umap_params, params.plot_color_by, params.batch_key, params.label_key,
-        plot_args
+        graphs.filter { _g -> !lowdim.isEmpty() }, lowdim, umap_params, tsne_params, params.plot_color_by,
+        params.batch_key, params.label_key, plot_args, spatial_args
     )
     // ev.scores: Scores, 14, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 3, e.g. atlas.shared
     ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine,
@@ -521,8 +530,8 @@ workflow {
     // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.shared: Assembled, 6, e.g. atlas.shared.gex
     // (atlas.shared.gex.h5ad); asm.processed: ProcessedRow, 24, e.g. atlas.gex.hvg-01 (the matrix pca-01 and pca-04
     // read); asm.processed_listings: ProcessedListing, 12, e.g. atlas.gex
-    asm = ASSEMBLE(embeddings, graphs, vis.umaps, params.umap, params.assemble)
-    // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 55, e.g.
+    asm = ASSEMBLE(embeddings, graphs, vis.lowdims, lowdim, params.assemble)
+    // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz, umap_npy and tsne_npy, 55, e.g.
     // atlas.gex.pca_grid-01: each run with its numpy and npz files (asm.arrays, joined back by id)
     with_arrays = embeddings.join(asm.arrays, by: 'id')
     // run_rows: Map, 10, e.g. pca_grid-01, the rows of runs.csv: one per run name, with every resolved parameter
@@ -532,15 +541,17 @@ workflow {
         .mix(sheet.flatMap { list -> importedRunRows(importedOf(list)) })
 
     // STEP 8: REPORT_HTML, once, when every folder's figures and scores are in
-    // report_items: record(unit, dir, kind, name, file), e.g. atlas.gex's comparison figure celltype.png: a line per
-    // folder (kind unit, no file), its comparison figures and figures on the cells' coordinates (plots/spatial/), its
-    // scib table and figure and its kNN agreement table and figure (with --umap and --scib)
+    // report_items: record(unit, dir, kind, name, file), e.g. atlas.gex's comparison figure tsne/celltype.png: a line
+    // per folder (kind unit, no file), its comparison figures on each method's coordinates (umap_figure, tsne_figure)
+    // and figures on the cells' coordinates (plots/spatial/, spatial_figure), its scib table and figure and its kNN
+    // agreement table and figure (with --lowdim and --scib)
     report_items = asm.master.map { m -> record(unit: m.id, dir: m.dir, kind: 'unit', name: m.id, file: null) }
         .mix(vis.plots.flatMap { p ->
             p.plots
-                .findAll { f -> f.parent.name == 'plots' || (f.parent.name == 'spatial' && f.parent.parent.name == 'plots') }
+                .findAll { f -> f.parent.parent.name == 'plots' && f.parent.name in [p.method, 'spatial'] }
                 .collect { f ->
-                    record(unit: p.id, dir: p.dir, kind: f.parent.name == 'plots' ? 'figure' : 'spatial_figure',
+                    record(unit: p.dataset, dir: p.dir,
+                           kind: f.parent.name == 'spatial' ? 'spatial_figure' : "${p.method}_figure",
                            name: f.baseName, file: f)
                 }.toList()
         })
@@ -601,7 +612,8 @@ workflow {
                 }
         )
     // embeddings: EmbeddingRow, 55, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
-    // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01), where that object is published
+    // in its dataset's slim object (X_pca_grid-01, X_umap_pca_grid-01, X_tsne_pca_grid-01), where that object is
+    // published
     // ('<outdir>/atlas/gex/atlas.gex.embeddings.h5ad'; in a shared folder, its dataset's object with counts,
     // '<outdir>/atlas/atlas.shared.gex.h5ad'), its numpy and npz files (published with this row, so the index names
     // their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points), and the
@@ -611,10 +623,11 @@ workflow {
         def object = "${workflow.outputDir}/${e.dir}/${e.dataset}.h5ad"
         def own = e.unit == e.dataset
         record(id: e.id, run: e.run, dataset: e.dataset, modality: e.dataset.substring(e.dataset.lastIndexOf('.') + 1),
-               route: e.route, dir: e.dir, key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
+               route: e.route, dir: e.dir, key: "X_${e.run}", umap_key: 'umap' in lowdim ? "X_umap_${e.run}" : null,
+               tsne_key: 'tsne' in lowdim ? "X_tsne_${e.run}" : null,
                embeddings: own ? "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad" : object,
                embedding_npy: e.embedding_npy, connectivities_npz: e.connectivities_npz,
-               distances_npz: e.distances_npz, umap_npy: e.umap_npy,
+               distances_npz: e.distances_npz, umap_npy: e.umap_npy, tsne_npy: e.tsne_npy,
                adata: !own
                    ? object
                    : (params.embeddings != null
@@ -624,7 +637,7 @@ workflow {
     }
     // runs: Map, 10, e.g. pca_grid-01, the rows of runs.csv (run_rows)
     runs = run_rows
-    // The subworkflows' channels as they are: plots (12), scores (14), scib (the score tables, 3), master (12) and
+    // The subworkflows' channels as they are: plots (24), scores (14), scib (the score tables, 3), master (12) and
     // assembled (9 with --assemble)
     plots = vis.plots
     scores = ev.scores
@@ -656,7 +669,7 @@ workflow {
 }
 
 // OUTPUTS: where each publish channel's files land under --outdir, and its index file in index/ (docs/reference/outputs.md).
-// The outputs of a step that is off (--umap, --scib, --assemble) are off too, so no empty index file is written.
+// The outputs of a step that is off (--lowdim none, --scib, --assemble) are off too, so no empty index file is written.
 // A dataset's files go in its folder (`dir`), e.g. atlas/gex for atlas.gex, samples/S1/gex for S1.gex, samples/S3 for
 // S3.gex (S3 has no ATAC), pbmc/D1 for the split part pbmc.D1.gex, and atlas for the shared datasets atlas.shared.gex
 // and atlas.shared.atac, whose runs share the folder's files (listings, figures, scores). Example paths are for
@@ -676,17 +689,18 @@ output {
             header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'n_labels', 'adata', 'summary'])
         }
     }
-    // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files, in subfolders of what
-    // they hold (only the listings are at the top of embeddings/, neighbors/ and umap/):
+    // index/embeddings.csv, and each run's embedding, kNN graph, UMAP and t-SNE as numpy and npz files, in subfolders
+    // of what they hold (only the listings are at the top of embeddings/, neighbors/ and lowdim/):
     // atlas/gex/embeddings/runs/pca_grid-01.npy, atlas/gex/neighbors/connectivities/pca_grid-01.npz and
-    // neighbors/distances/pca_grid-01.npz, atlas/gex/umap/runs/pca_grid-01.npy (none without --umap: a null path is
-    // not published)
+    // neighbors/distances/pca_grid-01.npz, atlas/gex/lowdim/umap/pca_grid-01.npy and lowdim/tsne/pca_grid-01.npy (none
+    // when --lowdim leaves the method out: a null path is not published)
     embeddings: Channel<EmbeddingRow> {
         path { e ->
             e.embedding_npy >> "${e.dir}/embeddings/runs/${e.run}.npy"
             e.connectivities_npz >> "${e.dir}/neighbors/connectivities/${e.run}.npz"
             e.distances_npz >> "${e.dir}/neighbors/distances/${e.run}.npz"
-            e.umap_npy >> "${e.dir}/umap/runs/${e.run}.npy"
+            e.umap_npy >> "${e.dir}/lowdim/umap/${e.run}.npy"
+            e.tsne_npy >> "${e.dir}/lowdim/tsne/${e.run}.npy"
         }
         index {
             path 'index/embeddings.csv'
@@ -700,10 +714,11 @@ output {
             header true
         }
     }
-    // every figure of a dataset, in its folder's plots/: a comparison per colour, atlas/gex/plots/celltype.png, and a
-    // folder per colour with a figure per run, atlas/gex/plots/celltype/pca_grid-01.png, ...
+    // every figure of a dataset, in its folder's plots/, a folder per method: a comparison per colour,
+    // atlas/gex/plots/tsne/celltype.png, and a folder per colour with a figure per run,
+    // atlas/gex/plots/tsne/celltype/pca_grid-01.png, ...; and the cells at their coordinates, plots/spatial/
     plots: Channel<Plots> {
-        enabled params.umap
+        enabled params.lowdim != 'none'
         path { p -> "${p.dir}/" }
     }
     // atlas/gex/scib/runs/pca_grid-01.csv: the scores of the run's embedding task, whose id is in the run column
@@ -721,10 +736,10 @@ output {
         }
     }
     // each folder's slim object, atlas/gex/atlas.gex.embeddings.h5ad (none in a shared folder, whose two objects hold
-    // the obsm entries: a null path is not published); the listings of its embeddings, kNN graphs and UMAPs,
-    // atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json and
-    // atlas/gex/umap/umap.csv and .json (none without --umap); and its cells in order (the rows of every numpy and npz
-    // file), atlas/gex/obs_names.txt
+    // the obsm entries: a null path is not published); the listings of its embeddings, kNN graphs, UMAPs and t-SNEs,
+    // atlas/gex/embeddings/embeddings.csv and .json, atlas/gex/neighbors/neighbors.csv and .json,
+    // atlas/gex/lowdim/umap.csv and .json and atlas/gex/lowdim/tsne.csv and .json (each none when --lowdim leaves its
+    // method out); and its cells in order (the rows of every numpy and npz file), atlas/gex/obs_names.txt
     master: Channel<Master> {
         path { m ->
             m.embeddings >> "${m.dir}/${m.dataset}.embeddings.h5ad"
@@ -732,8 +747,10 @@ output {
             m.listing >> "${m.dir}/embeddings/embeddings.json"
             m.neighbors_table >> "${m.dir}/neighbors/neighbors.csv"
             m.neighbors_listing >> "${m.dir}/neighbors/neighbors.json"
-            m.umap_table >> "${m.dir}/umap/umap.csv"
-            m.umap_listing >> "${m.dir}/umap/umap.json"
+            m.umap_table >> "${m.dir}/lowdim/umap.csv"
+            m.umap_listing >> "${m.dir}/lowdim/umap.json"
+            m.tsne_table >> "${m.dir}/lowdim/tsne.csv"
+            m.tsne_listing >> "${m.dir}/lowdim/tsne.json"
             m.obs_names >> "${m.dir}/obs_names.txt"
         }
     }
@@ -1235,8 +1252,8 @@ def helpBefore() -> String {
     ================
     nf-sc-embedding
     ================
-    Cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, per sample or pooled, with UMAP figures and
-    scib-metrics scores.
+    Cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, per sample or pooled, with UMAP and t-SNE figures
+    and scib-metrics scores.
 
     == samplesheet (comma-separated) ==
     id,dataset,gex,atac,metadata,split_by
@@ -1263,8 +1280,8 @@ def helpBefore() -> String {
     atlas.gex,gex,scvi,X_scvi,/path/atlas_scvi.h5ad,/path/atlas.h5ad
 
     Each row is obsm[key] of an .h5ad or .zarr, an embedding of the dataset <name>.<modality> whose counts object
-    is adata. A previous run's index/embeddings.csv works as it is. UMAPs, figures and scib scores follow as in a
-    full run.
+    is adata. A previous run's index/embeddings.csv works as it is. UMAPs, t-SNEs, figures and scib scores follow as
+    in a full run.
 
     Documentation: https://cellgeni.github.io/nf-sc-embedding/
     '''.stripIndent()

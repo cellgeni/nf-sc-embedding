@@ -189,7 +189,8 @@ record Embedding {
 // The kNN graph of one run's embedding: graph is a slim object with the cell names, obsp connectivities and
 // distances and uns['neighbors'], computed once per embedding task (task: <embedding_task>.neighbors, shared by the
 // runs of that task) with params (neighbors_n_neighbors, and neighbors_engine resolved to cpu or gpu); summary is its
-// step summary. It carries the run's embedding (embedding_task, key, embedding), which UMAP reads with it, and what
+// step summary. It carries the run's embedding (embedding_task, key, embedding), which UMAP reads with it (t-SNE
+// reads the embedding alone), and what
 // later steps need from the run's dataset (unit, modality, adata, nnz, n_batches, n_runs).
 record Neighbors {
     id: String
@@ -211,20 +212,23 @@ record Neighbors {
     n_runs: Integer
 }
 
-// A two-dimensional UMAP of one run's embedding, drawn from its kNN graph once per embedding task (task:
-// <embedding_task>.umap) with params (umap_min_dist, seed, and umap_engine resolved to cpu or gpu), and its step
-// summary, with what ASSEMBLE and the figures need from the run (key, the embedding's obsm key; unit; modality, as a
-// shared folder's figures take their colours from its gex object; adata; nnz; n_batches; n_runs)
-record Umap {
+// A low-dimensional visualisation of one run's embedding (method umap or tsne; id <run id>.<method>), computed once
+// per embedding task (task: <embedding_task>.<method>): coords is a slim object with obsm['X_<method>'], a UMAP drawn
+// from the run's kNN graph with params (umap_min_dist, seed, and umap_engine resolved to cpu or gpu) or a t-SNE of the
+// embedding (tsne_perplexity, seed, tsne_engine), and summary its step summary, with what ASSEMBLE and the figures
+// need from the run (run; key, the embedding's obsm key; unit; modality, as a shared folder's figures take their
+// colours from its gex object; adata; nnz; n_batches; n_runs)
+record Lowdim {
     id: String
     run: String
+    method: String
     dataset: String
     unit: String
     modality: String
     dir: String
     key: String
     task: String
-    umap: Path
+    coords: Path
     summary: Path
     params: Map<String, String>
     adata: Path
@@ -233,10 +237,13 @@ record Umap {
     n_runs: Integer
 }
 
-// The figures of one unit (dataset: the unit's id): per run and colour, and one comparison per colour
+// The figures of one unit (dataset: the unit's id) on one method's coordinates (id <unit>.<method>), in plots/<method>/:
+// per run and colour, and one comparison per colour; the unit's figures on the cells' coordinates (plots/spatial/) come
+// with its first method's
 record Plots {
     id: String
     dataset: String
+    method: String
     dir: String
     plots: Set<Path>
 }
@@ -260,11 +267,11 @@ record ScoreTable {
     figure: Path
 }
 
-// The slim object of one unit (dataset: the unit's id; its obs, and every run's embedding and UMAP in obsm, X_<run>
-// and X_umap_<run>; null for a shared folder, whose two objects with counts hold them), its listings, a CSV (table)
-// and a JSON (listing) for each kind of entry: embeddings, kNN graphs (neighbors_) and UMAPs (umap_, null without
-// --umap), and the cell names in its order (obs_names), which is the row order of every numpy and npz file of the
-// folder
+// The slim object of one unit (dataset: the unit's id; its obs, and every run's embedding, UMAP and t-SNE in obsm,
+// X_<run>, X_umap_<run> and X_tsne_<run>; null for a shared folder, whose two objects with counts hold them), its
+// listings, a CSV (table) and a JSON (listing) for each kind of entry: embeddings, kNN graphs (neighbors_), UMAPs
+// (umap_) and t-SNEs (tsne_; each null when --lowdim leaves it out), and the cell names in its order (obs_names), which
+// is the row order of every numpy and npz file of the folder
 record Master {
     id: String
     dataset: String
@@ -276,20 +283,23 @@ record Master {
     neighbors_listing: Path
     umap_table: Path?
     umap_listing: Path?
+    tsne_table: Path?
+    tsne_listing: Path?
     obs_names: Path
 }
 
-// One run's embedding (embedding_npy), kNN graph (connectivities_npz, distances_npz) and UMAP (umap_npy, without
-// --umap null) as numpy and npz files, written from its dataset's slim object
+// One run's embedding (embedding_npy), kNN graph (connectivities_npz, distances_npz), UMAP and t-SNE (umap_npy,
+// tsne_npy, each null when --lowdim leaves it out) as numpy and npz files, written from its dataset's slim object
 record Arrays {
     id: String
     embedding_npy: Path
     connectivities_npz: Path
     distances_npz: Path
     umap_npy: Path?
+    tsne_npy: Path?
 }
 
-// One object per dataset holding its counts and every run's embedding and UMAP (--assemble)
+// One object per dataset holding its counts and every run's embedding, UMAP and t-SNE (--assemble)
 record Assembled {
     id: String
     dataset: String
@@ -299,7 +309,8 @@ record Assembled {
 
 // One row of datasets.csv: a dataset, its samples (;-separated), its folder, its cells, batches and labels (counted
 // as in Dataset), and its counts object and summary. copy is the counts object to publish into the folder (the same
-// file as adata, so the index names the copy): a shared dataset's is its counts with its runs' embeddings and UMAPs
+// file as adata, so the index names the copy): a shared dataset's is its counts with its runs' embeddings, UMAPs and
+// t-SNEs
 // (ASSEMBLE). It is null for a launch from the embeddings sheet, whose counts objects stay where the sheet points (the
 // index names them there). The index leaves copy out.
 record DatasetRow {
@@ -349,10 +360,11 @@ record ProcessedListing {
     table: Path
 }
 
-// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key, null without --umap) in its
-// dataset's slim object (embeddings; in a shared folder, its dataset's object with counts) and as numpy and npz
-// files, published with the row (embedding_npy, its kNN graph as connectivities_npz and distances_npz, and umap_npy,
-// null without --umap), where its dataset's counts object is published (adata, for nf-metacells, which reads the
+// One row of embeddings.csv: a run's embedding, as an obsm key (key, and umap_key and tsne_key, each null when
+// --lowdim leaves it out) in its dataset's slim object (embeddings; in a shared folder, its dataset's object with
+// counts) and as numpy and npz files, published with the row (embedding_npy, its kNN graph as connectivities_npz and
+// distances_npz, umap_npy and tsne_npy, null likewise), where its dataset's counts object is published (adata, for
+// nf-metacells, which reads the
 // counts from there), and the run's parameters as key=value pairs joined by ';', sorted (params, which a launch from
 // this sheet reads back)
 record EmbeddingRow {
@@ -364,11 +376,13 @@ record EmbeddingRow {
     dir: String
     key: String
     umap_key: String?
+    tsne_key: String?
     embeddings: String
     embedding_npy: Path
     connectivities_npz: Path
     distances_npz: Path
     umap_npy: Path?
+    tsne_npy: Path?
     adata: String
     params: String
 }

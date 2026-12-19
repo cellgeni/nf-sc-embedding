@@ -3,19 +3,20 @@ nextflow.enable.types = true
 include { ANNDATA_ASSEMBLE } from '../../../modules/cellgeni/anndata/assemble'
 include { ANNDATA_ASSEMBLE as ANNDATA_ASSEMBLE_EMBEDDINGS } from '../../../modules/cellgeni/anndata/assemble'
 include { ANNDATA_ASSEMBLE as ANNDATA_ASSEMBLE_SHARED } from '../../../modules/cellgeni/anndata/assemble'
-include { Embedding; Neighbors; Umap; Master; Arrays; Assembled; ProcessedRow; ProcessedListing } from '../../../workflows/types'
+include { Embedding; Neighbors; Lowdim; Master; Arrays; Assembled; ProcessedRow; ProcessedListing } from '../../../workflows/types'
 include { routeEmbedding; stepParams } from '../../../workflows/routes'
 
 /*
- * ASSEMBLE: each unit's embeddings, kNN graphs and UMAPs, with a listing of each. A unit is a folder: a dataset, or
- * the two datasets of a shared folder (their runs together). Every unit gets a slim object, its obs with every run's
- * embedding (obsm X_<run>) and, with --umap, its UMAP (obsm X_umap_<run>); a CSV and JSON listing per kind
- * (embeddings, neighbors, umap), whose rows give each run's route, task and parameters (and for an embedding, the
- * processed matrix it read); each embedding and UMAP as a numpy file and each graph as two npz files (rows in the slim
- * object's cell order, which obs_names.txt gives); and the processed matrices its embeddings read, with a listing of
- * them. A shared folder's slim object is not published: each of its datasets instead gets its counts object with its
- * own runs' obsm entries and the folder's multiome runs'. With --assemble, every other unit also gets a copy of its counts object with the obsm
- * entries. Graphs are never put in an object.
+ * ASSEMBLE: each unit's embeddings, kNN graphs, UMAPs and t-SNEs, with a listing of each. A unit is a folder: a
+ * dataset, or the two datasets of a shared folder (their runs together). Every unit gets a slim object, its obs with
+ * every run's embedding (obsm X_<run>) and the low-dimensional visualisations --lowdim asks for (obsm X_umap_<run>,
+ * X_tsne_<run>); a CSV and JSON listing per kind (embeddings, neighbors, umap, tsne), whose rows give each run's route,
+ * task and parameters (and for an embedding, the processed matrix it read); each embedding, UMAP and t-SNE as a numpy
+ * file and each graph as two npz files (rows in the slim object's cell order, which obs_names.txt gives); and the
+ * processed matrices its embeddings read, with a listing of them. A shared folder's slim object is not published:
+ * each of its datasets instead gets its counts object with its own runs' obsm entries and the folder's multiome runs'.
+ * With --assemble, every other unit also gets a copy of its counts object with the obsm entries. Graphs are never put
+ * in an object.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
@@ -31,29 +32,31 @@ include { routeEmbedding; stepParams } from '../../../workflows/routes'
  *                                          one, and their listing
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib. On atlas.gex, 5
- * runs give 5 embeddings, 5 graphs and 5 UMAPs, so 10 obsm entries in atlas.gex.embeddings.h5ad and 5 rows in each
- * listing; their PCAs read 2 processed matrices (hvg-01 and hvg-02). The shared folder atlas has 7 runs (5 gex, 2
- * atac), so 7 rows in each listing, 10 obsm entries in atlas.shared.gex.h5ad and 4 in atlas.shared.atac.h5ad, and 3
- * processed matrices (hvg-01, hvg-02 and tfidf).
+ * runs give 5 embeddings, 5 graphs, 5 UMAPs and 5 t-SNEs, so 15 obsm entries in atlas.gex.embeddings.h5ad and 5 rows
+ * in each listing; their PCAs read 2 processed matrices (hvg-01 and hvg-02). The shared folder atlas has 7 runs (5
+ * gex, 2 atac), so 7 rows in each listing, 15 obsm entries in atlas.shared.gex.h5ad and 6 in atlas.shared.atac.h5ad,
+ * and 3 processed matrices (hvg-01, hvg-02 and tfidf).
  */
 workflow ASSEMBLE {
     take:
     embeddings: Channel<Embedding>  // 55: one per run and dataset, e.g. atlas.gex.pca_grid-01
     graphs: Channel<Neighbors>      // 55: the runs' kNN graphs, e.g. atlas.gex.pca_grid-01
-    umaps: Channel<Umap>            // 55: the runs' UMAPs, e.g. atlas.gex.pca_grid-01; none with --umap false
-    with_umaps: Boolean             // true (--umap): every run also gives a UMAP
+    lowdims: Channel<Lowdim>        // 110: the runs' UMAPs and t-SNEs, e.g. atlas.gex.pca_grid-01.tsne; none with
+                                    // --lowdim none
+    methods: List<String>           // [umap, tsne] (--lowdim): every run also gives one of each
     assemble: Boolean               // false (--assemble): also copy each counts object of a unit of one dataset with
                                     // the obsm entries
 
     main:
     // STEP 1: gather per unit
-    // per_unit: record(unit, dir, adata, own, parts), 12, e.g. atlas.gex with 15 parts, atlas.shared with 21. Each
+    // per_unit: record(unit, dir, adata, own, parts), 12, e.g. atlas.gex with 20 parts, atlas.shared with 28. Each
     // run gives its embedding (listing embeddings, obsm X_<run>), its graph (listing neighbors, key obsp: the npz pair
-    // only) and, with --umap, its UMAP (listing umap, obsm X_umap_<run>), each named after the run, so groupBy emits a
-    // unit as soon as it has n_runs times 2, or 3, parts. A part's fields are its listing's columns: route, task and
-    // processed (the task that wrote the matrix it read, empty when it read the counts) for an embedding, the
-    // embedding's obsm key and task for a graph or UMAP (task ids within the dataset: pca-01, hvg-01,
-    // pca-01.neighbors), then every parameter any run of that listing has, sorted, empty where the run has none. Its
+    // only) and one part per --lowdim method (listing umap, obsm X_umap_<run>; listing tsne, obsm X_tsne_<run>), each
+    // named after the run, so groupBy emits a unit as soon as it has n_runs times 2 plus the methods parts. A part's
+    // fields are its listing's columns: route, task and processed (the task that wrote the matrix it read, empty when
+    // it read the counts) for an embedding, the embedding's obsm key and task for a graph, UMAP or t-SNE (task ids
+    // within the dataset: pca-01, hvg-01, pca-01.neighbors), then every parameter any run of that listing has, sorted,
+    // empty where the run has none. Its
     // summaries are its step summaries, in route order (none from the embeddings sheet); dataset and adata are its
     // run's. The parts are in listing order, each listing's by run name. The unit's adata is its gex object when it
     // has one (a shared folder's two objects hold the same cells); own is whether it is a dataset of its own.
@@ -70,16 +73,17 @@ workflow ASSEMBLE {
                                       file: g.graph, key: 'obsp', target: '-',
                                       fixed: "embedding=X_${g.run};task=${localTask(g.task, g.dataset)}",
                                       params: g.params, summaries: [g.summary]) })
-        .mix(umaps.map { u -> record(unit: u.unit, dataset: u.dataset, modality: u.modality, dir: u.dir,
-                                     adata: u.adata, n_runs: u.n_runs, order: 2, group: 'umap', name: u.run,
-                                     file: u.umap, key: 'X_umap', target: "X_umap_${u.run}",
-                                     fixed: "embedding=X_${u.run};task=${localTask(u.task, u.dataset)}",
-                                     params: u.params, summaries: [u.summary]) })
-        .map { p -> tuple(p.unit, p.n_runs * (with_umaps ? 3 : 2), p) }
+        .mix(lowdims.map { u -> record(unit: u.unit, dataset: u.dataset, modality: u.modality, dir: u.dir,
+                                       adata: u.adata, n_runs: u.n_runs, order: u.method == 'umap' ? 2 : 3,
+                                       group: u.method, name: u.run, file: u.coords, key: "X_${u.method}",
+                                       target: "X_${u.method}_${u.run}",
+                                       fixed: "embedding=X_${u.run};task=${localTask(u.task, u.dataset)}",
+                                       params: u.params, summaries: [u.summary]) })
+        .map { p -> tuple(p.unit, p.n_runs * (2 + methods.size()), p) }
         .groupBy()
         .map { group ->
             def by_name = group[1].toSorted { p -> p.name }
-            def sorted = [0, 1, 2].collectMany { o -> by_name.findAll { p -> p.order == o } }.toList()
+            def sorted = [0, 1, 2, 3].collectMany { o -> by_name.findAll { p -> p.order == o } }.toList()
             def parts = sorted.collect { p ->
                 def columns = sorted.findAll { q -> q.group == p.group }.collectMany { q -> q.params.keySet() }
                     .toUnique().toSorted()
@@ -94,9 +98,10 @@ workflow ASSEMBLE {
 
     // STEP 2: ANNDATA_ASSEMBLE_EMBEDDINGS, once per unit
     // slim: record(id, assembled, listings, tables, arrays), 12, e.g. atlas.gex (atlas.gex.embeddings.h5ad: obs
-    // and 10 obsm entries; atlas.gex.embeddings.embeddings.csv, .neighbors.csv and .umap.csv, with their JSON;
-    // atlas.gex.embeddings.arrays/: obs_names.txt, embeddings/pca_grid-01.npy, ...,
-    // neighbors/pca_grid-01.connectivities.npz, neighbors/pca_grid-01.distances.npz, ..., umap/pca_grid-01.npy, ...)
+    // and 15 obsm entries; atlas.gex.embeddings.embeddings.csv, .neighbors.csv, .umap.csv and .tsne.csv, with their
+    // JSON; atlas.gex.embeddings.arrays/: obs_names.txt, embeddings/pca_grid-01.npy, ...,
+    // neighbors/pca_grid-01.connectivities.npz, neighbors/pca_grid-01.distances.npz, ..., umap/pca_grid-01.npy, ...,
+    // tsne/pca_grid-01.npy, ...)
     slim = ANNDATA_ASSEMBLE_EMBEDDINGS(
         per_unit.map { d ->
             record(id: d.unit, adata: d.adata, embeddings: d.parts.collect { p -> p.file }.toList(),
@@ -113,7 +118,7 @@ workflow ASSEMBLE {
 
     // STEP 3: ANNDATA_ASSEMBLE, once per unit of one dataset, with --assemble
     // full: record(id, assembled, listings, tables, arrays), 9 with --assemble, else none, e.g. atlas.gex
-    // (atlas.gex.assembled.h5ad: the counts object with 10 more obsm entries; graphs are left out)
+    // (atlas.gex.assembled.h5ad: the counts object with 15 more obsm entries; graphs are left out)
     full = ANNDATA_ASSEMBLE(
         per_unit.filter { d -> assemble && d.own }
             .map { d ->
@@ -154,14 +159,15 @@ workflow ASSEMBLE {
 
     // STEP 4: back to runs
     // arrays: Arrays, 55, e.g. atlas.gex.pca_grid-01 (embeddings/pca_grid-01.npy,
-    // neighbors/pca_grid-01.connectivities.npz and .distances.npz, umap/pca_grid-01.npy): each run with its entries'
-    // files in its unit's arrays folder, joined by unit (many runs to one)
+    // neighbors/pca_grid-01.connectivities.npz and .distances.npz, umap/pca_grid-01.npy, tsne/pca_grid-01.npy): each
+    // run with its entries' files in its unit's arrays folder, joined by unit (many runs to one)
     arrays = embeddings.map { e -> record(id: e.id, run: e.run, unit: e.unit) }
         .join(slim.map { s -> record(unit: s.id, folder: s.arrays) }, by: 'unit')
         .map { r -> record(id: r.id, embedding_npy: r.folder.resolve("embeddings/${r.run}.npy"),
                            connectivities_npz: r.folder.resolve("neighbors/${r.run}.connectivities.npz"),
                            distances_npz: r.folder.resolve("neighbors/${r.run}.distances.npz"),
-                           umap_npy: with_umaps ? r.folder.resolve("umap/${r.run}.npy") : null) }
+                           umap_npy: 'umap' in methods ? r.folder.resolve("umap/${r.run}.npy") : null,
+                           tsne_npy: 'tsne' in methods ? r.folder.resolve("tsne/${r.run}.npy") : null) }
 
     // STEP 5: processed matrices, once per unit
     // processed_sets: record(unit, dir, rows, table), 12, e.g. atlas.gex with 2 rows: a unit's embeddings, gathered as
@@ -197,8 +203,8 @@ workflow ASSEMBLE {
         .map { f -> record(id: f.name.substring(0, f.name.length() - '.processed.csv'.length()), table: f) }
 
     emit:
-    // master: Master, 12, e.g. atlas.gex: the slim object (null for a shared folder), its listings (umap's null without
-    // --umap) and its cells
+    // master: Master, 12, e.g. atlas.gex: the slim object (null for a shared folder), its listings (umap's and tsne's
+    // null when --lowdim leaves them out) and its cells
     master: Channel<Master> = folders.join(slim, by: 'id')
         .map { m ->
             def stem = "${m.id}.embeddings"
@@ -208,6 +214,7 @@ workflow ASSEMBLE {
                    neighbors_table: named(m.tables, "${stem}.neighbors.csv"),
                    neighbors_listing: named(m.listings, "${stem}.neighbors.json"),
                    umap_table: named(m.tables, "${stem}.umap.csv"), umap_listing: named(m.listings, "${stem}.umap.json"),
+                   tsne_table: named(m.tables, "${stem}.tsne.csv"), tsne_listing: named(m.listings, "${stem}.tsne.json"),
                    obs_names: m.arrays.resolve('obs_names.txt'))
         }
     // arrays: Arrays, 55, e.g. atlas.gex.pca_grid-01
