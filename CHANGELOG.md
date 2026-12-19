@@ -6,7 +6,7 @@ minor version, anything else the patch.
 ## Unreleased
 
 Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap),
-classic modality integration (0.3.0) and the deep generative models (0.4.0).
+classic modality integration (0.3.0), the deep generative models (0.4.0) and spatial embeddings (0.5.0).
 
 ### Added
 - **Harmony** (`integrate: harmony` in a runs-sheet entry, on any route): corrects the run's embedding for the obs
@@ -86,6 +86,45 @@ classic modality integration (0.3.0) and the deep generative models (0.4.0).
   the GPU.
 - **Docs:** scVI, scANVI, PeakVI and MultiVI pages, and the scVI integration page, with PBMC10K's and the PBMC pair's
   figures; the outputs reference describes `models/`.
+- **Spatial routes** read the cells' coordinates, `obsm[--spatial_key]` (default `spatial`), and find neighbours
+  within each tissue section, the obs column `--slice_key` (default `sample`; pooling adds it, and a dataset without
+  it is one section). Each reads every gene by default and reports `cross_slice_neighbours` (0) in its summary:
+  - `gex:resolvi`: ResolVI (`SCVITOOLS_RESOLVI`, `scvi.external.RESOLVI`), which models each cell's counts as its
+    own expression plus what its spatial neighbours and the background leaked into it. `--resolvi_batch_key`
+    (default `--batch_key`), `--resolvi_n_neighbors` (10), `--resolvi_n_latent` (10), `--resolvi_n_hidden` (32),
+    `--resolvi_n_layers` (2), `--resolvi_dropout_rate` (0.05), `--resolvi_dispersion` (`gene`),
+    `--resolvi_gene_likelihood` (`nb`), `--resolvi_max_epochs` (50), `--resolvi_batch_size` (512) and `--resolvi_lr`
+    (0.003): scvi-tools' defaults. Cells without counts are left out of training and placed at the origin, with a
+    warning;
+  - `gex:scviva`: scVIVA (`SCVITOOLS_SCVIVA`, `scvi.external.SCVIVA`), which models each cell with its niche: the
+    cell types of its `--scviva_k_nn` (20) nearest cells and their expression in the embedding of the run's scVI
+    step, which a `gex:scvi` run with the same steps and values shares. Labels `--scviva_label_key` (default
+    `--label_key`; cells without one form their own type, `unlabelled`), `--scviva_batch_key`, `--scviva_n_latent`
+    (10), `--scviva_n_hidden` (128), `--scviva_n_layers` (1), `--scviva_gene_likelihood` (`poisson`) and
+    `--scviva_max_epochs` (scvi-tools' heuristic);
+  - `gex:banksy`: BANKSY (`PYBANKSY_BANKSY`, pybanksy 1.3.5 on CPU) of the log-normalised expression: each cell's
+    expression beside its neighbours' mean and gradient, weighted by `--banksy_lambda` (0.2), then a PCA.
+    `--banksy_k_geom` (15), `--banksy_max_m` (1) and `--banksy_n_comps` (20). pybanksy finds neighbours among all the
+    cells it is given, so each section is moved clear of the others first;
+  - engines `--resolvi_engine` and `--scviva_engine` (`auto`: GPU); BANKSY has no GPU path.
+
+  A dataset that a spatial run applies to must have coordinates: the launch stops after the datasets are inspected,
+  naming it and the runs (`ANNDATA_INSPECT` counts the coordinates' columns, `n_spatial_dims`). ResolVI's and
+  scVIVA's models are published in `models/tasks/` like the other scvi-tools models.
+- **Figures on the coordinates:** with `--umap`, every folder whose dataset has coordinates gets
+  `plots/spatial/<colour>.png`, the cells at their coordinates with a panel per section, one figure per colour (one
+  colour scale across the sections), and the report shows them under "Coordinates". A colour named `spatial` is
+  refused, as it would share that folder.
+- The pybanksy image (`docker/pybanksy/environment.yml`, conda only: pybanksy is on bioconda only) and modules
+  `scvitools/resolvi`, `scvitools/scviva` and `pybanksy/banksy`, at 0.1.0. `anndata/inspect` counts the coordinates'
+  columns (`--spatial-key`), `scanpy/plotembedding` draws the cells at them (`--spatial-key`, `--slice-key`) and
+  `report/html` takes `spatial_figure` items; all stay at 0.1.0, since no module is published yet.
+- Test profile `test_spatial`: two synthetic tissue sections, one alone and both pooled, with every spatial route,
+  scored, and a test that the spatial runs stop a launch on objects without coordinates; `tests/gpu.nf.test` runs it
+  on the GPU. The synthetic data adds `spatial.h5ad` and `spatial_s2.h5ad` (`tests/data/make_test_data.py`).
+- `examples/runs_resolvi_grid.yml`: tic-3970's 96 ResolVI runs as a runs sheet.
+- **Docs:** a Spatial embedding step in Methods, with ResolVI, scVIVA and BANKSY pages; the references describe the
+  spatial routes, parameters and figures.
 
 ### Changed
 - **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only

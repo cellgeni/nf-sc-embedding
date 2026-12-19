@@ -1,7 +1,7 @@
 # nf-sc-embedding — maintainer notes
 
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral, the scvi-tools models; multiome WNN, MOFA+,
-joint spectral and MultiVI; spatial methods planned) of scRNA-seq, scATAC-seq and multiome AnnData, per sample or
+joint spectral and MultiVI; spatial ResolVI, scVIVA and BANKSY) of scRNA-seq, scATAC-seq and multiome AnnData, per sample or
 pooled, with hyperparameter grids, batch integration (Harmony, residual regression), UMAP figures, scib-metrics
 scores and an HTML report. It took
 over the representation layer of cellgeni/nf-metacells. Design and contracts:
@@ -66,7 +66,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and six `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and seven `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -84,7 +84,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **Output checks:** `python3 tests/scripts/check_outputs.py <outdir>` (standard library only) checks the output
   contract; the pipeline tests run it on every profile, and it checks REQ-85978's and PBMC10K's results.
 - **Pipeline:** `nextflow run . -profile test,sanger` (also `test_atac`, `test_paired`, `test_10x`, `test_split`,
-  `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_multiome`; add `-stub-run` for a wiring check,
+  `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_multiome`, `test_integrate`, `test_models`,
+  `test_spatial`; add `-stub-run` for a wiring check,
   still with `sanger`: the modules' `eval()` version outputs run in stubs too, so stubs need the containers). Test
   samplesheets use paths relative to the repository root, so run from there.
 - **Test data:** synthetic only; never commit or upload real data. The data files are in iRODS
@@ -146,11 +147,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (37 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
+- **Modules** (40 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
   the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
-    four `scvitools/*` models);
+    six `scvitools/*` models);
   - everything else goes around the process and is joined back by `id` after the call: an input is part of the task
     hash, so anything carried through reruns the task on `-resume` when it changes
     ([docs/developers/architecture.md](docs/developers/architecture.md), "Records");
@@ -223,6 +224,13 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   values trains. Each emits its model as a `Model` record (the embed workflows' second emit), published in
   `<dir>/models/tasks/<task>/` and listed in `index/models.csv`.
 
+  The spatial routes (`gex:resolvi`, `gex:scviva`, `gex:banksy`; `spatialSteps()`) also read the coordinates,
+  `obsm[--spatial_key]`, and find neighbours within each `--slice_key` section; they select no gene by default.
+  ANNDATA_INSPECT counts the coordinates' columns (`Dataset.n_spatial_dims`; its stub says 2), and `main.nf`
+  (`located`, a `map`) stops the launch on a dataset a spatial run applies to that has none. `gex:scviva` puts an
+  `scvi` step before its embedding, as `gex:scanvi` does, and reads that step's embedding as the neighbours'
+  expression. `spatial_key` and `slice_key` are in `stepParams` (task signatures) but not in the runs schema.
+
   A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi`) has one step and no
   chain keys. Its entry
   names a gex run and an atac run of the sheet (`gex_run`, `atac_run`: `jointInputs()`, checked in `checkPoints`),
@@ -245,7 +253,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
     (pip packages), pinned by tag. Wave builds pip packages only for a signed-in user (`TOWER_ACCESS_TOKEN`) since
-    December 2026, so the harmonypy, muon and scvi-tools images are conda only (scvi-tools' Wave build reported exit
+    December 2026, so the harmonypy, muon, scvi-tools and pybanksy images are conda only (scvi-tools' Wave build reported exit
     137 in its cache export, after the push: check the registry before rebuilding);
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
@@ -433,6 +441,12 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **pandas 3** makes anndata ≥ 0.12 write strings older readers cannot open: images pin `pandas<3`.
 - **anndata 0.13 lists X among the layers,** under the key `None` (`layers: None (.X)`), though the file's `layers`
   group is empty: a check for "no layers" leaves that key out.
+- **Spatial neighbour searches span every cell they are given:** pybanksy's `initialize_banksy` has no section
+  argument, so PYBANKSY_BANKSY translates each section to the origin and offsets it along x by more than twice the
+  largest section's diagonal (`apart()`), which `tests/python/test_pybanksy.py` shows gives exactly each section's
+  own graph. ResolVI takes the section as `prepare_data_kwargs={"slice_key": ...}` and scVIVA as `sample_key`.
+- **ResolVI trains through Pyro's mixin,** whose argument is `device`, not `devices` ("TrainRunner() got multiple
+  values for keyword argument 'devices'"), and asserts that every cell has counts; scVIVA trains like scVI.
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
   gave 0.462 and 0.489. The other metrics agree to within 1e-4 between runs and between CPU and GPU.

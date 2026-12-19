@@ -318,6 +318,54 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 **Done when:** the tic-3970 grid (96 ResolVI runs) reproduces as a runs sheet, and the three methods have pages.
 
+### As built (2026-12-19), for the maintainer's review
+
+Built under the same instruction as 0.2.0's list; these wait for review before the release:
+
+1. **Routes:** `gex:resolvi` and `gex:scviva` (scvi-tools 1.5.3, `scvi.external`, in the deep models' image, GPU by
+   default) and `gex:banksy` (pybanksy 1.3.5, CPU only, in an image of its own: pybanksy is on bioconda only, and
+   GPL-3.0). Default run names: `resolvi`, `scviva`, `banksy`.
+2. **Parameters:** `--spatial_key` (default `spatial`, Squidpy's key) and `--slice_key` (default `sample`, the column
+   pooling adds, so a pooled dataset's sections are its samples). They are pipeline parameters only, not runs-sheet
+   keys: they name the same things in every dataset. A dataset without the slice column is one section.
+3. **Coordinates are checked before any run:** ANNDATA_INSPECT counts the columns of `obsm[--spatial_key]`
+   (`n_spatial_dims`, carried by `Dataset`), and the launch stops on a dataset that a spatial run applies to and that
+   has fewer than two, naming the dataset and the runs. (INSPECT's stub reports two, so stub runs of spatial routes
+   pass.)
+4. **Neighbours per section,** in each tool's own way: ResolVI through its `slice_key`, scVIVA through its
+   `sample_key`, and BANKSY, which finds neighbours among all the cells it is given, by moving each section clear of
+   the others first (exact: `tests/python/test_pybanksy.py`). Each summary reports `cross_slice_neighbours` (0), and
+   a section too small for the neighbourhood stops the task.
+5. **Every gene by default:** the spatial routes select nothing (`select: none`); ResolVI and scVIVA read the counts
+   (`normalize: none`), BANKSY the log-normalised expression (`log1pnorm`). Spatial panels are chosen in advance and
+   small; a runs sheet can still select.
+6. **scVIVA continues scVI:** a `gex:scviva` run has the steps `scvi → scviva` (`routeModels`), so a `gex:scvi` run with
+   the same steps and `scvi_*` values shares the model, whose embedding scVIVA reads as the neighbours' expression.
+   Its labels are `--scviva_label_key` (default `--label_key`); cells without one form their own type,
+   `unlabelled`, with a warning.
+7. **ResolVI's cells without counts** (which it cannot model) are left out of training and placed at the origin, with
+   a warning, as the LSI and spectral embeddings place such cells.
+8. **Exposed hyperparameters,** at the tools' defaults: ResolVI's `n_neighbors` (10), `n_latent` (10), `n_hidden` (32),
+   `n_layers` (2), `dropout_rate` (0.05), `dispersion` (`gene`), `gene_likelihood` (`nb`), `max_epochs` (50),
+   `batch_size` (512) and `lr` (0.003), which cover tic-3970's axes; scVIVA's `k_nn` (20), `n_latent`, `n_hidden`,
+   `n_layers`, `gene_likelihood` (`poisson`) and `max_epochs`; BANKSY's `lambda` (0.2, the authors' value for cell
+   types), `k_geom` (15), `max_m` (1) and `n_comps` (20). `examples/runs_resolvi_grid.yml` is tic-3970's grid, 96
+   runs; a preview launch plans all 96.
+9. **Figures on the coordinates:** one per colour and folder, not per run, since the coordinates do not depend on the
+   run: `plots/spatial/<colour>.png` (`cells.png` without colours), a panel per section, one colour scale across the
+   sections. The report shows them under "Coordinates". A colour named `spatial` is refused (it would share the
+   folder).
+10. **Memory:** ResolVI and scVIVA share scVI's request (8 GB plus 24 bytes per stored value) and its 10000 MB GPU
+    request; BANKSY asks 8 GB plus 64 bytes per stored value, a guess for its dense float64 matrices (cells × three
+    times the genes, with copies), to be measured on real spatial data.
+11. **Test data:** two synthetic sections (480 cells, 360 genes, three domains in bands, mirrored in the second, with
+    spillover from neighbours), `spatial.h5ad` and `spatial_s2.h5ad`. They are not in iRODS yet: version 2 of the
+    test data needs `tests/scripts/upload_test_data.sh v2` as `cellgeni-su`, then `tests/fetch_data.nf`'s
+    `irods_root` and `tests/data/irods.csv` moved to v2.
+12. **No real-data figures:** PBMC10K has no coordinates, so the method pages have no PBMC10K section. REQ-85978 is
+    not spatial either: its check covers the reruns this release causes (INSPECT, the figures, the report), not the
+    spatial routes.
+
 ## Not scheduled
 
 **Upkeep**, to fit in between releases:
