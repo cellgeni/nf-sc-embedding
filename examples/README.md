@@ -165,6 +165,10 @@ sequencing batch. They are checked at the end of every development phase, on top
 | `sko.atac` | the 4 samples' cells of nfatac_screen's combined object | an AnnData input used as it is (one peak set for every sample) |
 | `sko_split.<sample_id>.atac` | the same object, split by `sample_id` | `split_by` |
 
+Every gex dataset gets `pca`, the `pca_grid` runs and `pca_regress` (depth regressed out before the PCA), every ATAC
+dataset `lsi` and `spectral`, and `sko`, the only dataset with several samples, Harmony on its PCA (`pca_harmony` on
+the CPU, `pca_harmony_gpu` on the GPU) and on its LSI (`lsi_harmony`).
+
 `sko` is multiome too, but its RNA and ATAC come from different rows (`sko4` gives its ATAC), so no sample is paired
 in it: `--multiome_mode all` leaves it out of the shared runs, with a warning, and the default `shared` would stop the
 launch.
