@@ -214,7 +214,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - `routeEmbedding`, `routeDefaults`, `stepParams`, and the `defaults` map in `main.nf`;
   - an `*Args` builder;
   - a branch in `embed_<modality>`;
-  - the params block, `nextflow_schema.json` and `assets/schema_runs.json`.
+  - the params block, `nextflow_schema.json` and `assets/schema_runs.json`;
+  - the diagram on the README and the docs home: `LANES` in `docs/_scripts/diagram/pipeline.py`, which redraws
+    `docs/assets/pipeline.svg`.
 
   A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
