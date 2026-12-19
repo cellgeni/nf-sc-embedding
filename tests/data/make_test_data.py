@@ -29,6 +29,12 @@ irods.csv and downloaded with tests/fetch_data.nf (tests/scripts/upload_test_dat
     embeddings_s2.zarr    the same for S2's cells, as a .zarr store
     samplesheet_*.csv     inputs for the test profiles (paths relative to the repository root)
     embeddings_gex.csv    the embeddings sheet of test_embeddings: both embeddings of S1 (with parameters) and of S2
+    spatial.h5ad          P1, a 480-cell slice of a spatial panel (360 genes): counts in X (int32), the cells'
+                          coordinates in obsm['spatial'] (micrometres), obs: celltype, domain. Three domains in bands
+                          across x, each with its own mix of cell types and 20 genes of its own; every cell also holds
+                          some of its neighbours' counts (segmentation spillover)
+    spatial_s2.h5ad       P2, another slice in the same coordinate frame, its domains in the reverse order: a
+                          neighbour graph that spanned both slices would join cells of different domains
 """
 
 import gzip
@@ -136,6 +142,36 @@ def embeddings_of(counts: sp.csr_matrix, types: np.ndarray, obs: pd.DataFrame, r
     )
 
 
+def spatial_slice(rng: np.random.Generator, name: str, order: list[int]) -> ad.AnnData:
+    """One slice of a spatial panel: a jittered 24 x 20 grid of cells, 10 um apart, in three domains (bands across x,
+    in the given order), each with its own mix of cell types and 20 genes of its own. Every cell also holds 15% of the
+    mean counts of its four nearest neighbours, as segmentation spillover does."""
+    n_panel, per_domain = 360, 20
+    mixes = np.array([[0.45, 0.45, 0.05, 0.025, 0.025], [0.05, 0.05, 0.45, 0.4, 0.05], [0.3, 0.05, 0.05, 0.3, 0.3]])
+    gx, gy = np.meshgrid(np.arange(24), np.arange(20))
+    xy = np.column_stack([gx.ravel(), gy.ravel()]) * 10.0 + rng.uniform(-3, 3, size=(gx.size, 2))
+    band = np.minimum((xy[:, 0] // 80).astype(int), 2)
+    domains = np.array(order)[band]
+    types = np.array([rng.choice(N_TYPES, p=mixes[d]) for d in domains])
+    counts = rna_counts(rng, types)[:, :n_panel].toarray().astype(np.float64)
+    for d in range(3):
+        genes = np.arange(300 + d * per_domain, 300 + (d + 1) * per_domain)
+        cells = np.flatnonzero(domains == d)
+        counts[np.ix_(cells, genes)] += rng.poisson(1.5, size=(cells.size, genes.size))
+    distances = ((xy[:, None, :] - xy[None, :, :]) ** 2).sum(axis=2)
+    nearest = np.argsort(distances, axis=1)[:, 1:5]
+    spill = rng.poisson(0.15 * counts[nearest].mean(axis=1))
+    x = sp.csr_matrix((counts + spill).astype(np.int32))
+    obs = pd.DataFrame(
+        {"celltype": pd.Categorical(TYPE_NAMES[types]), "domain": pd.Categorical(np.array(["A", "B", "C"])[domains])},
+        index=pd.Index([f"{name}-{i:04d}" for i in range(gx.size)], name=None),
+    )
+    var = pd.DataFrame({"gene_ids": [f"ENSG{i:011d}" for i in range(n_panel)]},
+                       index=pd.Index(gene_names()[:n_panel], name=None))
+    var.index = ad.utils.make_index_unique(var.index.astype(str))
+    return ad.AnnData(x, obs=obs, var=var, obsm={"spatial": xy.astype(np.float32)})
+
+
 def make_obs(obs_names, types: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -209,6 +245,12 @@ def main(out: Path) -> None:
     meta.to_csv(out / "metadata.csv", index=False)
     meta[meta.sample_id == "S2"].drop(columns="sample_id").to_csv(out / "metadata_S2.csv", index=False)
 
+    # Two slices of a spatial panel, in the same coordinate frame (their own generator, so the files above stay as they
+    # were)
+    srng = np.random.default_rng(4)
+    spatial_slice(srng, "P1", [0, 1, 2]).write_h5ad(out / "spatial.h5ad", compression="gzip")
+    spatial_slice(srng, "P2", [2, 1, 0]).write_h5ad(out / "spatial_s2.h5ad", compression="gzip")
+
     rel = Path("tests/data")
     sheets = {
         # Each sample on its own, and both pooled into one dataset `all`
@@ -230,6 +272,8 @@ def main(out: Path) -> None:
         "samplesheet_metadata.csv": "id,gex,metadata\nS1,{d}/rna.h5ad,\nS2,{d}/rna_s2.h5ad,{d}/metadata_S2.csv\n",
         # One object cut into one dataset per value of its `batch` column
         "samplesheet_split.csv": "id,gex,split_by\nS1,{d}/rna.h5ad,batch\n",
+        # Spatial: P1 on its own (no sample column: one slice), and P1 and P2 pooled into `tissue`, one slice each
+        "samplesheet_spatial.csv": "id,dataset,gex\nP1,,{d}/spatial.h5ad\nP1,tissue,{d}/spatial.h5ad\nP2,tissue,{d}/spatial_s2.h5ad\n",
         # Existing embeddings: S1's from an .h5ad, with its PCA's route and both runs' parameters given; S2's from a
         # .zarr, in a folder of its own
         "embeddings_gex.csv": (

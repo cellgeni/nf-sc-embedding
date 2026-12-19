@@ -1,0 +1,4 @@
+id,dataset,gex
+P1,,tests/data/spatial.h5ad
+P1,tissue,tests/data/spatial.h5ad
+P2,tissue,tests/data/spatial_s2.h5ad
