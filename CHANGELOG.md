@@ -10,6 +10,9 @@ minor version, anything else the patch.
   on `gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva` and `atac:peakvi`, which correct for batches themselves
   through their batch key, so Harmony would correct them twice. It stays on `gex:pca`, `gex:banksy`, `atac:lsi` and
   `atac:spectral`.
+- **README and docs home:** a diagram of the routes and their steps, with batch correction marked before, inside
+  or after the embedding (`docs/assets/pipeline.svg`, drawn by `docs/_scripts/diagram/pipeline.py`), and a README
+  that covers 0.5.0: every route with its default steps, batch correction, the report, the models, the registry.
 - **Docs:** the site is built from the `dev` branch, so it shows a change as soon as it is merged, before a release
   has it.
 

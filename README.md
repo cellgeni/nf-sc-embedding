@@ -1,24 +1,37 @@
 # nf-sc-embedding
 
-Cell embeddings of scRNA-seq, scATAC-seq, multiome and spatial AnnData, for single samples or pooled datasets, with
-hyperparameter grids, batch correction, UMAP figures, [scib-metrics](https://scib-metrics.readthedocs.io/) scores and
-an HTML report. Every GPU-capable step runs on CPU or GPU, chosen per step.
+Cell embeddings of scRNA-seq, scATAC-seq, multiome and spatial AnnData, for single samples, pooled datasets or both,
+with grids of each method's parameters. Every embedding gets a low-dimensional visualisation (a UMAP, with figures)
+and embedding metrics ([scib-metrics](https://scib-metrics.readthedocs.io/) scores when a dataset has batches, and how
+far the runs' kNN graphs agree), gathered in one `report.html`. Steps that can use a GPU run on CPU or GPU, chosen per
+step.
 
-It serves [nf-metacells](https://github.com/cellgeni/nf-metacells): `index/embeddings.csv` gives, for every run, a
-counts object and an embedding of the same cells.
+![The routes and their steps](docs/assets/pipeline.svg)
 
-| Modality | Routes | Planned |
+A runs sheet lists the embeddings to compute. A **route** is an embedding method (`gex:pca`, `atac:lsi`, ...), and
+each of its runs chains a normalisation and a feature selection before the embedding, which the runs sheet can change,
+reorder or leave out. Batch correction comes before the embedding (`regress`, or `scale` within each batch), inside it
+(the generative models take the batch as a covariate) or after it (`integrate: harmony`, on PCA, BANKSY, LSI and
+spectral embeddings). Runs that agree on a step share its task, so a grid computes each normalisation and selection
+once.
+
+| Modality | Routes | Default steps |
 |---|---|---|
-| gex | `pca` (log-normalise → highly variable genes → PCA), `scvi`, `scanvi` | NMF, spectral |
-| gex, spatial | `resolvi`, `scviva`, `banksy` (with the cells' coordinates, per tissue section) | |
-| atac | `lsi` (most accessible peaks → TF-IDF → SVD), `spectral` (the same → spectral embedding), `peakvi` | |
-| multiome | `wnn`, `mofa`, `spectral` (joint), `multivi`, from a gex run and an atac run | |
+| gex | `gex:pca` | log1p(total) → highly variable genes → PCA; Pearson residuals or PFlog in place of log1p |
+| gex | `gex:scvi`, `gex:scanvi` | log1p(total) → highly variable genes → scVI (→ scANVI), on those genes' counts |
+| gex, spatial | `gex:resolvi`, `gex:scviva`, `gex:banksy` | every gene, with the cells' coordinates, per tissue section |
+| atac | `atac:lsi`, `atac:spectral` | most accessible peaks → TF-IDF → LSI or spectral embedding |
+| atac | `atac:peakvi` | most accessible peaks → PeakVI, on their counts |
+| multiome | `multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi` | a gex run and an atac run of the same cells, embedded together |
 
-Any run's embedding can be corrected with Harmony (`integrate: harmony`), and a PCA can follow a residual
-regression (`regress`).
+Each dataset gets a folder with its embeddings (numpy files, and one slim AnnData), kNN graphs, UMAPs, figures, scores,
+trained models and the matrix each embedding read; `index/` lists them all. The pipeline serves
+[nf-metacells](https://github.com/cellgeni/nf-metacells): `index/embeddings.csv` gives, for every run, a counts object
+and an embedding of the same cells. It also starts from embeddings computed elsewhere (`--embeddings`) and makes their
+graphs, UMAPs, figures and scores.
 
-Each run's normalisation and feature selection are steps of their own, which the runs sheet can reorder or leave
-out, and the matrix each embedding read is published with it.
+Its modules are published in the Nextflow registry, in the `cellgeni` namespace
+(`nextflow module install cellgeni/scanpy/pca`).
 
 **Documentation: <https://cellgeni.github.io/nf-sc-embedding/>**: a quickstart, getting started, guides, how each
 method works with examples on PBMC10K, and the reference. The same pages are in [`docs/`](docs/).
@@ -44,6 +57,9 @@ S2,atlas,/path/S2/filtered_feature_bc_matrix.h5,,,
 ```yaml
 - route: gex:pca
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis: two runs
+- route: gex:pca
+  integrate: harmony              # Harmony on the PCA, for --batch_key
+- route: gex:scvi                 # corrects for --batch_key in the model
 - route: atac:lsi
 ```
 
