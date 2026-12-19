@@ -1,8 +1,9 @@
 # Runs sheet of the REQ-85978 example (req85978.config): PCA with the pipeline's parameters and a 2 x 2 grid on every
 # gex dataset, LSI and spectral on every ATAC dataset, a residual regression of depth before the PCA, Harmony on the
 # four pooled samples (sko), on each engine for PCA, each gene scaled within each sample before the PCA (z-scores and
-# robust scores) on sko, and the generative models on sko, on the GPU: scVI, scANVI with the cell types (sharing
-# scVI's model) and PeakVI. --scib adds pca_baseline and lsi_baseline.
+# robust scores) on sko, the dense normalisations on sko (Pearson residuals and PFlog of the genes selected by their
+# Pearson residuals on the counts), and the generative models on sko, on the GPU: scVI, scANVI with the cell types
+# (sharing scVI's model) and PeakVI. --scib adds pca_baseline and lsi_baseline.
 - route: gex:pca
 
 - route: gex:pca
@@ -35,6 +36,12 @@
   name: pca_scale_sample
   scale: [zscore, robust]
   scale_by: sample_id
+  datasets: [sko]
+
+- route: gex:pca
+  name: pca_dense
+  normalize: [pearson_residuals, pflog]
+  hvg_flavor: pearson_residuals
   datasets: [sko]
 
 - route: gex:scvi
