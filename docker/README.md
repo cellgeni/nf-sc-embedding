@@ -1,12 +1,13 @@
 # Container images
 
 Every module pins its image by tag; nothing uses `latest`. Images built from this repository are Seqera Containers
-(Wave) builds of a conda environment, whose Python packages come from pip in all but the harmonypy, muon, scvi-tools
-and pybanksy ones:
+(Wave) builds of a conda environment, whose Python packages come from pip in all but the harmonypy, muon, scvi-tools,
+pybanksy and scanpy 1.13 ones:
 
 | Image | Built from | Used by |
 |---|---|---|
 | `community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90` | `scanpy/environment.yml` | log1pnorm, HVG, TF-IDF, CPU residual regression, CPU PCA, CPU LSI, UMAP, figures, inspect, assemble, kNN agreement, report |
+| `community.wave.seqera.io/library/python_scanpy_anndata_pandas:68d62fe75d1f2755` | `scanpy-1.13/environment.yml` | PFlog (scanpy ≥ 1.13, Python 3.13) |
 | `community.wave.seqera.io/library/python_harmonypy_anndata_pandas:9d58285399213438` | `harmonypy/environment.yml` | CPU Harmony |
 | `community.wave.seqera.io/library/python_muon_mudata_mofapy2_pruned:f1639873f9bbbdff` | `muon/environment.yml` | WNN, MOFA+ |
 | `community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81` | `snapatac2/environment.yml` | accessible-peak selection, CPU spectral, joint spectral |
@@ -26,6 +27,8 @@ and pybanksy ones:
   pushed: check the registry before rebuilding.
 - **The pybanksy image:** pybanksy is on bioconda only (1.3.5, GPL-3.0), not on PyPI, so the environment is conda
   only and builds without a Wave token.
+- **The scanpy 1.13 image:** scanpy 1.13 needs Python 3.13, so PFlog's `pp.normalize_shifted_clr` has an image of its
+  own (conda only) until `scanpy/environment.yml` moves to 1.13.
 - **CUDA 12 only:** the farm's driver is 550 (CUDA 12.4).
 - **Pip packages need a signed-in Wave build** (since December 2026: "Missing user access token - pip packages
   require an authenticated user"). The harmonypy and pybanksy environments are conda only, so they build without a token; an image

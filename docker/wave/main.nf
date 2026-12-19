@@ -42,6 +42,13 @@ process PYBANKSY_IMAGE {
     'true'
 }
 
+process SCANPY_1_13_IMAGE {
+    conda "${projectDir}/../scanpy-1.13/environment.yml"
+
+    script:
+    'true'
+}
+
 process SCIB_METRICS_IMAGE {
     conda "${projectDir}/../scib-metrics/environment.yml"
 
@@ -56,5 +63,6 @@ workflow {
     MUON_IMAGE()
     SCVI_TOOLS_IMAGE()
     PYBANKSY_IMAGE()
+    SCANPY_1_13_IMAGE()
     SCIB_METRICS_IMAGE()
 }

@@ -1,0 +1,11 @@
+# PFlog / shifted CLR (scanpy/pflog), built by Seqera Containers (Wave): see docker/README.md. scanpy >= 1.13 has
+# pp.normalize_shifted_clr and needs Python >= 3.13, so it is an image of its own until docker/scanpy moves to 1.13.
+# anndata and pandas as in docker/scanpy (pandas < 3: AGENTS.md). Conda packages only: Wave builds pip packages for
+# signed-in users only.
+channels:
+  - conda-forge
+dependencies:
+  - conda-forge::python=3.13
+  - conda-forge::scanpy=1.13.1
+  - conda-forge::anndata=0.13.4
+  - conda-forge::pandas=2.3.3
