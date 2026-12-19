@@ -66,7 +66,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and seven `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and eight `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -364,8 +364,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **The output block publishes an absolute `path` outside `outputDir`:** `tests/fetch_data.nf` writes into
   `${projectDir}/data/` whatever `--outdir` says. Launched from the repository root, a script in `tests/` also loads
   the root `nextflow.config` (the launch folder's), hence its "no process matching config selector" warnings.
-- **The rapids-singlecell image has no pip,** and every test image runs Python 3.12: `tests/scripts/pytest_in.sh`
-  installs pytest once with the scanpy image's pip, for all of them.
+- **The rapids-singlecell image has no pip:** `tests/scripts/pytest_in.sh` installs pytest once with the scanpy
+  image's pip (Python 3.12), for all of them. pytest is pure Python, so the same copy serves the scanpy 1.13.1 image's
+  Python 3.13.
 - **iRODS:** only `cellgeni-su` may write under `/archive/cellgeni` (`cellgeni#archive` reads). Run as that account
   in ab76's checkout, git refuses the repository ("dubious ownership": `git -c safe.directory='*'`), `mktemp` makes
   0600 files (chmod them before others read them), and `mv` asks before replacing a file the account cannot write
