@@ -294,7 +294,13 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 8. **GPU by default** (`auto`), one image for both engines (`docker/scvi-tools`, conda only, PyTorch 2.12 for CUDA
    12.9, with V100 kernels): on the farm a GPU task asks for 10000 MB of GPU memory, so V100s take them too. Label
    `process_high` (16 h, doubled on a time-limit retry). Default run names: `scvi`, `scanvi`, `peakvi`, `multivi`.
-9. **Not done yet:** GPU timings on REQ-85978, and the memory factors, which are guesses until a real run's trace.
+9. **On REQ-85978** (pooled `sko`, `cub22-inference`'s L40S, 2026-12-19): scVI took 5 min (15,555 cells, 5,000
+   genes, 400 epochs), scANVI 35 s (10 epochs) and PeakVI 4 min (17,888 cells, 100,000 peaks), at 1.6–5.6 GB peak
+   memory, well inside the requests (8 GB plus 24 bytes per stored value, not re-measured). scib's totals: scANVI
+   0.596 and scVI 0.580, above every PCA run (Harmony's best 0.534); PeakVI 0.443, beside LSI (0.455). **PeakVI
+   stopped at epoch 51:** its validation ELBO was lowest after the first epoch while the training loss kept falling,
+   so scvi-tools' early stopping (patience 50) ended it there. That is scvi-tools' default; a run can set
+   `peakvi_max_epochs`, but no early-stopping switch is exposed.
 
 ## 0.5.0: spatial
 
