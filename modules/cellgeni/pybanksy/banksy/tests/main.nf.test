@@ -1,0 +1,81 @@
+nextflow_process {
+
+    name "Test Process PYBANKSY_BANKSY"
+    script "../main.nf"
+    process "PYBANKSY_BANKSY"
+
+    tag "modules"
+    tag "pybanksy/banksy"
+
+    test("P1's spatial slice, log-normalised") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'P1.gex.log1pnorm',
+                                      adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                    record(id: 'P1.gex.banksy', nnz: null, adata: n.normalized, selected: null,
+                           coordinates: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                           pybanksy_banksy_args: '--slice-key sample --n-comps 10 --seed 4', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'P1.gex.banksy.banksy.h5ad' },
+                // no sample column in a single sample: one slice
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_banksy_features', 'n_slices',
+                                                  'n_dims', 'cross_slice_neighbours', 'finite', 'params'])).match() }
+            )
+        }
+    }
+
+    test("an object without coordinates") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.gex.banksy', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), selected: null,
+                                  coordinates: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  pybanksy_banksy_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains("no obsm['spatial']") }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'P1.gex.banksy', nnz: null,
+                                  adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true), selected: null,
+                                  coordinates: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                  pybanksy_banksy_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'P1.gex.banksy.banksy.h5ad'
+        }
+    }
+}

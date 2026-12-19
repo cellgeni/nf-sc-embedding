@@ -1,0 +1,76 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/pybanksy/banksy
+version: 0.1.0
+kind: Process
+description: >
+  BANKSY with pybanksy, on CPU: each cell's expression beside its spatial neighbours' mean and a gradient of it,
+  z-scored and weighted by the neighbourhood's share, then principal components of the whole, obsm['X_banksy'].
+  A cell's neighbours are cells of its own slice.
+keywords:
+  - banksy
+  - pybanksy
+  - spatial
+  - neighbourhood
+  - pca
+  - rna
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - pybanksy:
+      description: BANKSY, spatial clustering that unifies cell typing and tissue domain segmentation (Python).
+      homepage: https://github.com/prabhakarlab/Banksy_py
+      license:
+        - GPL-3.0-only
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional stored values of the matrix, for memory config.
+    - name: adata
+      type: file
+      description: The matrix object, normally the log-normalised genes of the step before it (X or the element --matrix-key names).
+      pattern: "*.{h5ad,zarr}"
+    - name: selected
+      type: file
+      description: Optional gene mask of adata (var['selected']).
+      pattern: "*.h5ad"
+    - name: coordinates
+      type: file
+      description: The counts object, with the cells' coordinates in obsm and their slices in obs.
+      pattern: "*.{h5ad,zarr}"
+    - name: pybanksy_banksy_args
+      type: string
+      description: Per-item options (--matrix-key, --spatial-key, --slice-key, --lambda, --k-geom, --max-m, --nbr-weight-decay, --n-comps, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_banksy'] (float32).
+      pattern: "*.banksy.h5ad"
+    - name: summary
+      type: file
+      description: The step summary (JSON).
+      pattern: "*.banksy.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `pybanksy`.
+    - name: version
+      type: string
+      description: versions topic, the pybanksy version.

@@ -1,0 +1,32 @@
+{
+    "P1's spatial slice, log-normalised": {
+        "content": [
+            {
+                "key": "X_banksy",
+                "n_obs": 480,
+                "n_features": 360,
+                "n_banksy_features": 1080,
+                "n_slices": 1,
+                "n_dims": 10,
+                "cross_slice_neighbours": 0,
+                "finite": true,
+                "params": {
+                    "matrix_key": "X",
+                    "spatial_key": "spatial",
+                    "slice_key": null,
+                    "lambda": 0.2,
+                    "k_geom": 15,
+                    "max_m": 1,
+                    "nbr_weight_decay": "scaled_gaussian",
+                    "n_comps": 10,
+                    "seed": 4
+                }
+            }
+        ],
+        "timestamp": "2026-12-19T05:38:32.346761342",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
