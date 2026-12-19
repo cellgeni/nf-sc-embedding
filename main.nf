@@ -62,7 +62,7 @@ include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
 include { REPORT_HTML } from './modules/cellgeni/report/html'
 include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
-include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Plots } from './workflows/types'
+include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Model; Plots } from './workflows/types'
 include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
 // PARAMETERS: documented in nextflow_schema.json. Parameters that only configuration uses (`outdir`, `publish_mode`
@@ -92,6 +92,10 @@ params {
     spectral_engine: String?
     regress_engine: String?
     harmony_engine: String?
+    scvi_engine: String?
+    scanvi_engine: String?
+    peakvi_engine: String?
+    multivi_engine: String?
     neighbors_engine: String?
     umap_engine: String?
     scib_engine: String?
@@ -126,6 +130,30 @@ params {
     mofa_n_factors: Integer = 10
     multispectral_n_comps: Integer = 30
     multispectral_weighted_by_sd: Boolean = true
+
+    // Generative models (scvi-tools): scVI and scANVI (gex), PeakVI (atac), MultiVI (multiome). Their batch columns
+    // default to --batch_key, scANVI's labels to --label_key; unset sizes and epochs are scvi-tools' defaults.
+    scvi_batch_key: String?
+    scvi_categorical_covariate_keys: String?
+    scvi_continuous_covariate_keys: String?
+    scvi_n_latent: Integer = 10
+    scvi_n_hidden: Integer = 128
+    scvi_n_layers: Integer = 1
+    scvi_dropout_rate: Float = 0.1
+    scvi_gene_likelihood: String = 'zinb'
+    scvi_max_epochs: Integer?
+    scvi_batch_size: Integer = 128
+    scvi_lr: Float = 0.001
+    scanvi_label_key: String?
+    scanvi_max_epochs: Integer?
+    peakvi_batch_key: String?
+    peakvi_n_hidden: Integer?
+    peakvi_n_latent: Integer?
+    peakvi_max_epochs: Integer = 500
+    multivi_batch_key: String?
+    multivi_n_hidden: Integer?
+    multivi_n_latent: Integer?
+    multivi_max_epochs: Integer = 500
 
     // kNN graph of every embedding
     neighbors_n_neighbors: Integer = 15
@@ -210,6 +238,31 @@ workflow {
         mofa_n_factors: params.mofa_n_factors,
         multispectral_n_comps: params.multispectral_n_comps,
         multispectral_weighted_by_sd: params.multispectral_weighted_by_sd,
+        scvi_batch_key: params.scvi_batch_key ?: params.batch_key,
+        scvi_categorical_covariate_keys: params.scvi_categorical_covariate_keys,
+        scvi_continuous_covariate_keys: params.scvi_continuous_covariate_keys,
+        scvi_n_latent: params.scvi_n_latent,
+        scvi_n_hidden: params.scvi_n_hidden,
+        scvi_n_layers: params.scvi_n_layers,
+        scvi_dropout_rate: params.scvi_dropout_rate,
+        scvi_gene_likelihood: params.scvi_gene_likelihood,
+        scvi_max_epochs: params.scvi_max_epochs,
+        scvi_batch_size: params.scvi_batch_size,
+        scvi_lr: params.scvi_lr,
+        scvi_engine: params.scvi_engine,
+        scanvi_label_key: params.scanvi_label_key ?: params.label_key,
+        scanvi_max_epochs: params.scanvi_max_epochs,
+        scanvi_engine: params.scanvi_engine,
+        peakvi_batch_key: params.peakvi_batch_key ?: params.batch_key,
+        peakvi_n_hidden: params.peakvi_n_hidden,
+        peakvi_n_latent: params.peakvi_n_latent,
+        peakvi_max_epochs: params.peakvi_max_epochs,
+        peakvi_engine: params.peakvi_engine,
+        multivi_batch_key: params.multivi_batch_key ?: params.batch_key,
+        multivi_n_hidden: params.multivi_n_hidden,
+        multivi_n_latent: params.multivi_n_latent,
+        multivi_max_epochs: params.multivi_max_epochs,
+        multivi_engine: params.multivi_engine,
         seed: params.seed,
     ]
     def specs = params.runs != null
@@ -344,13 +397,17 @@ workflow {
     // STEP 5: the embeddings. single: Embedding, 59 (49 gex, 10 atac), e.g. atlas.gex.pca_grid-01. A baseline
     // shares its task with a run of the same parameters (atlas.gex's pca_baseline is pca's PCA), so it costs nothing
     // more then.
-    single = INTEGRATE(
-        EMBED_GEX(runs.filter { r -> r.modality == 'gex' }).mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
-    )
+    gex = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
+    atac = EMBED_ATAC(runs.filter { r -> r.modality == 'atac' })
+    single = INTEGRATE(gex.embeddings.mix(atac.embeddings))
     // computed: Embedding, those and the multiome runs' (none on the running example), each from the embeddings of the
     // two runs it names in its shared folder, e.g. atlas.shared.gex.wnn from atlas.shared.gex.pca and
     // atlas.shared.atac.lsi
-    computed = single.mix(EMBED_MULTIOME(runs.filter { r -> r.modality == 'multiome' }, single, neighbors_params))
+    multiome = EMBED_MULTIOME(runs.filter { r -> r.modality == 'multiome' }, single, neighbors_params)
+    computed = single.mix(multiome.embeddings)
+    // trained: Model, none on the running example, e.g. atlas.gex.scvi: the generative models, once per task that
+    // trained one
+    trained = gex.models.mix(atac.models).mix(multiome.models)
     // embeddings: Embedding, 55, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
     // the embeddings sheet, given.embeddings)
     embeddings = computed.filter { e -> e.run != baselines[e.modality] }.mix(given.embeddings)
@@ -490,6 +547,9 @@ workflow {
     // processed_listings: ProcessedListing, 12, e.g. atlas.gex, each folder's listing of them
     processed = asm.processed
     processed_listings = asm.processed_listings
+    // models: Model, none on the running example, e.g. atlas.gex.scvi, the rows of index/models.csv: each trained
+    // model, once per task (trained)
+    models = trained
     // versions: software_versions.yml, nf-core's collated versions file: every module sends record(process, tool,
     // version) to the 'versions' topic once per task, e.g. record(process: 'EMBED_GEX:SCANPY_PCA', tool: 'scanpy',
     // version: '1.12.6'); they are gathered once the run ends and written by process (versionsYaml, below)
@@ -622,6 +682,15 @@ output {
     // each dataset's listing of its processed matrices: atlas/gex/processed/processed.csv
     processed_listings: Channel<ProcessedListing> {
         path { l -> l.table >> "${l.dir}/processed/processed.csv" }
+    }
+    // index/models.csv, and each trained model in its folder's models/tasks/, named after the task that trained it:
+    // atlas/gex/models/tasks/scvi/ (model.pt and history.csv)
+    models: Channel<Model> {
+        path { m -> m.model >> "${m.dir}/models/tasks/${m.task}" }
+        index {
+            path 'index/models.csv'
+            header true
+        }
     }
     // software_versions.yml, at the top
     versions: Channel<Path> {

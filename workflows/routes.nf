@@ -22,12 +22,28 @@ include { RunSpec } from './types'
 def routeEmbedding() -> Map<String, String> {
     return [
         'gex:pca': 'pca',
+        'gex:scvi': 'scvi',
+        'gex:scanvi': 'scanvi',
         'atac:lsi': 'lsi',
         'atac:spectral': 'spectral',
+        'atac:peakvi': 'peakvi',
         'multiome:wnn': 'wnn',
         'multiome:mofa': 'mofa',
         'multiome:spectral': 'multispectral',
+        'multiome:multivi': 'multivi',
     ]
+}
+
+// The steps a route's embedding builds on, between the steps before it and the embedding: scANVI continues a
+// trained scVI model
+def routeModels() -> Map<String, List<String>> {
+    return ['gex:scanvi': ['scvi']]
+}
+
+// The steps that read the counts, in the features of the step before them (or its mask): the generative models. A
+// normalisation before one of them only serves a selection on its values (checkPoints).
+def countSteps() -> List<String> {
+    return ['scvi', 'scanvi', 'peakvi']
 }
 
 // The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
@@ -45,16 +61,22 @@ def chainKeys() -> List<String> {
     return ['normalize', 'select', 'select_on', 'regress', 'integrate']
 }
 
-// Each route's normalize, select, select_on, regress (gex) and integrate when the runs sheet leaves them out. Without
-// a normalize step, select_on defaults to counts, its only order.
+// Each route's normalize, select, select_on, regress (gex:pca) and integrate when the runs sheet leaves them out.
+// Without a normalize step, select_on defaults to counts, its only order. scVI and scANVI select the PCA's genes by
+// default (the HVG of the log-normalised values, shared with gex:pca runs of the same parameters) and read their
+// counts; PeakVI selects on the counts and reads them.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
         'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', integrate: 'none'],
+        'gex:scvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
+        'gex:scanvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
         'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
+        'atac:peakvi': [normalize: 'none', select: 'accessible', select_on: 'counts', integrate: 'none'],
         'multiome:wnn': [:],
         'multiome:mofa': [:],
         'multiome:spectral': [:],
+        'multiome:multivi': [:],
     ]
 }
 
@@ -78,6 +100,15 @@ def stepParams() -> Map<String, List<String>> {
         mofa: ['gex_run', 'atac_run', 'mofa_n_factors', 'seed'],
         multispectral: ['gex_run', 'atac_run', 'gex_counts_key', 'atac_counts_key', 'multispectral_n_comps',
                         'multispectral_weighted_by_sd', 'seed'],
+        // The generative models (scvi-tools) read the counts; scANVI continues its run's scVI model
+        scvi: ['gex_counts_key', 'scvi_batch_key', 'scvi_categorical_covariate_keys', 'scvi_continuous_covariate_keys',
+               'scvi_n_latent', 'scvi_n_hidden', 'scvi_n_layers', 'scvi_dropout_rate', 'scvi_gene_likelihood',
+               'scvi_max_epochs', 'scvi_batch_size', 'scvi_lr', 'seed', 'scvi_engine'],
+        scanvi: ['scanvi_label_key', 'scanvi_max_epochs', 'seed', 'scanvi_engine'],
+        peakvi: ['atac_counts_key', 'peakvi_batch_key', 'peakvi_n_hidden', 'peakvi_n_latent', 'peakvi_max_epochs', 'seed',
+                 'peakvi_engine'],
+        multivi: ['gex_run', 'atac_run', 'gex_counts_key', 'atac_counts_key', 'multivi_batch_key', 'multivi_n_hidden',
+                  'multivi_n_latent', 'multivi_max_epochs', 'seed', 'multivi_engine'],
     ]
 }
 
@@ -89,22 +120,24 @@ def jointInputs() -> List<String> {
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
 def autoGpuSteps() -> List<String> {
-    return ['lsi', 'spectral', 'neighbors', 'umap', 'scib']
+    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'neighbors', 'umap', 'scib']
 }
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'neighbors', 'umap', 'scib']
+    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'peakvi', 'multivi', 'neighbors', 'umap',
+            'scib']
 }
 
 // A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
-// residual regression (gex), the route's embedding, then its integration. `none` leaves a step out, and select_on
-// places the selection.
+// residual regression (gex), the models the route's embedding builds on (routeModels), the embedding, then its
+// integration. `none` leaves a step out, and select_on places the selection.
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: normalized]         ->  [log1pnorm, hvg, pca]
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: counts]             ->  [hvg, log1pnorm, pca]
 //   'atac:spectral', [normalize: none, select: accessible, select_on: counts]     ->  [accessible, spectral]
 //   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
 //   'gex:pca', [..., regress: total_counts, integrate: harmony]  ->  [log1pnorm, hvg, regress, pca, harmony]
+//   'gex:scanvi', [normalize: log1pnorm, select: hvg, select_on: normalized]      ->  [log1pnorm, hvg, scvi, scanvi]
 //   'multiome:wnn', [:]                                           ->  [wnn]
 def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     if (route.tokenize(':')[0] == 'multiome') {
@@ -124,7 +157,7 @@ def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     if ((chain['regress'] ?: 'none') != 'none') {
         steps = steps + ['regress']
     }
-    steps = steps + [routeEmbedding()[route]]
+    steps = steps + (routeModels()[route] ?: []) + [routeEmbedding()[route]]
     if ((chain['integrate'] ?: 'none') != 'none') {
         steps = steps + [chain['integrate']]
     }
@@ -230,7 +263,7 @@ def given(row: Map) -> Map {
 //   [route: gex:pca, lsi_n_comps: 30]                      ->  error: Route gex:pca does not read lsi_n_comps
 //   [route: gex:pca, normalize: tfidf]                     ->  error: ... normalize takes log1pnorm or none ...
 //   [route: gex:pca, normalize: none, log1pnorm_target_sum: 1e4]  ->  error: ... does not read log1pnorm_target_sum
-//   [route: atac:lsi, regress: total_counts]               ->  error: ... regress is for gex routes ...
+//   [route: atac:lsi, regress: total_counts]               ->  error: ... regress is for gex:pca ...
 //   [route: gex:pca, integrate: harmony, harmony_theta: 1] ->  ok
 //   [route: multiome:wnn, gex_run: pca, atac_run: lsi]     ->  ok
 //   [route: multiome:wnn, gex_run: pca]                    ->  error: Route multiome:wnn needs atac_run ...
@@ -272,7 +305,7 @@ def checkEntry(entry: Map) {
     ]
     def regresses = valuesOf(entry, 'regress')
     if (regresses && !routeDefaults()[route].containsKey('regress')) {
-        error("Route ${route}: regress is for gex routes (it regresses obs columns out of each gene before the PCA)")
+        error("Route ${route}: regress is for gex:pca (it regresses obs columns out of each gene before the PCA)")
     }
     def badRegress = regresses.findAll { v -> v.contains("'") || v.tokenize(',').any { k -> !k.trim() } }.toList()
     if (badRegress) {
@@ -396,11 +429,14 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 }
 
 // Each point's selection reads what select_on gives it: hvg's seurat and cell_ranger flavours select on
-// log-normalised values, so they cannot select on the counts. Run names are unique, across modalities too: the
+// log-normalised values, so they cannot select on the counts. A model that reads the counts (countSteps) uses a
+// normalisation only through the selection on its values: one it would not read is refused. Run names are unique,
+// across modalities too: the
 // shared-cell folder of a multiome dataset holds the runs of both (embeddings/runs/<run>.npy), and runs.csv has a
 // row per name.
 //   [run: pca, steps: [hvg, log1pnorm, pca], values: [hvg_flavor: seurat, ...]]
 //     ->  error: Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts ...
+//   [run: peakvi, steps: [accessible, tfidf, peakvi], ...]     ->  error: Run peakvi: peakvi reads the counts ...
 //   [gex:pca, run: pca], [atac:lsi, run: lsi]                       ->  ok
 //   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name pca
 //   [gex:pca, run: x], [atac:lsi, run: x]                           ->  error: Two runs share the name x
@@ -413,6 +449,14 @@ def checkPoints(points: List<Map>) {
         if ('hvg' in steps && stepBefore(steps, 'hvg') == null && values['hvg_flavor'] in ['seurat', 'cell_ranger']) {
             error("Run ${p['run']}: hvg_flavor ${values['hvg_flavor']} selects on log-normalised values, but select_on" +
                   " counts selects on the counts: use seurat_v3 or seurat_v3_paper, or select_on normalized")
+        }
+        def model = steps.find { s -> s in countSteps() }
+        def normalizes = (values['normalize'] ?: 'none') != 'none'
+        def selectsAfter = (values['select'] ?: 'none') != 'none' && values['select_on'] == 'normalized'
+        if (model && normalizes && !selectsAfter) {
+            error("Run ${p['run']}: ${model} reads the counts, so normalize ${values['normalize']} would only serve a" +
+                  ' selection on its values (select_on normalized): use normalize none, or select on the normalised' +
+                  ' values')
         }
     }
     def modalities = points.inject([:]) { acc, p -> acc + [(p['run'].toString()): p['route'].toString().tokenize(':')[0]] }
@@ -640,6 +684,61 @@ def multispectralArgs(values: Map<String, String>) -> String {
         "--atac-key '${values['atac_counts_key']}'",
         "--n-comps ${values['multispectral_n_comps']}",
         values['multispectral_weighted_by_sd'] == 'false' ? '--no-weighted-by-sd' : '',
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// scVI reads the counts in its run's genes; covariate keys and max_epochs only when the run sets them
+def scviArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        "--batch-key '${values['scvi_batch_key']}'",
+        values['scvi_categorical_covariate_keys']
+            ? "--categorical-covariate-keys '${values['scvi_categorical_covariate_keys']}'" : '',
+        values['scvi_continuous_covariate_keys']
+            ? "--continuous-covariate-keys '${values['scvi_continuous_covariate_keys']}'" : '',
+        "--n-latent ${values['scvi_n_latent']}",
+        "--n-hidden ${values['scvi_n_hidden']}",
+        "--n-layers ${values['scvi_n_layers']}",
+        "--dropout-rate ${values['scvi_dropout_rate']}",
+        "--gene-likelihood ${values['scvi_gene_likelihood']}",
+        values['scvi_max_epochs'] ? "--max-epochs ${values['scvi_max_epochs']}" : '',
+        "--batch-size ${values['scvi_batch_size']}",
+        "--lr ${values['scvi_lr']}",
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// scANVI reads the same counts as its run's scVI model
+def scanviArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        "--label-key '${values['scanvi_label_key']}'",
+        values['scanvi_max_epochs'] ? "--max-epochs ${values['scanvi_max_epochs']}" : '',
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+def peakviArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['atac_counts_key']}'",
+        "--batch-key '${values['peakvi_batch_key']}'",
+        values['peakvi_n_hidden'] ? "--n-hidden ${values['peakvi_n_hidden']}" : '',
+        values['peakvi_n_latent'] ? "--n-latent ${values['peakvi_n_latent']}" : '',
+        "--max-epochs ${values['peakvi_max_epochs']}",
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// MultiVI reads each modality's counts, in the features of the matrix its run's embedding read (or its mask)
+def multiviArgs(values: Map<String, String>) -> String {
+    return [
+        "--gex-key '${values['gex_counts_key']}'",
+        "--atac-key '${values['atac_counts_key']}'",
+        "--batch-key '${values['multivi_batch_key']}'",
+        values['multivi_n_hidden'] ? "--n-hidden ${values['multivi_n_hidden']}" : '',
+        values['multivi_n_latent'] ? "--n-latent ${values['multivi_n_latent']}" : '',
+        "--max-epochs ${values['multivi_max_epochs']}",
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }

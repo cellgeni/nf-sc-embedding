@@ -134,6 +134,10 @@
         "spectral_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the ATAC spectral embedding." },
         "regress_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the residual regression (runs-sheet regress)." },
         "harmony_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of Harmony (runs-sheet integrate: harmony)." },
+        "scvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scVI (gex:scvi, and gex:scanvi's scVI model): auto trains on the GPU." },
+        "scanvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scANVI (gex:scanvi): auto trains on the GPU." },
+        "peakvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PeakVI (atac:peakvi): auto trains on the GPU." },
+        "multivi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of MultiVI (multiome:multivi): auto trains on the GPU." },
         "neighbors_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the kNN graphs (exact search on both)." },
         "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
@@ -211,6 +215,48 @@
         "multispectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots (multiome:spectral)." }
       }
     },
+    "model_options": {
+      "title": "Generative models",
+      "type": "object",
+      "fa_icon": "fas fa-brain",
+      "description": "scvi-tools models of the counts: scVI and scANVI (gex), PeakVI (atac) and MultiVI (multiome). Each trains on the GPU by default (--engine auto) and publishes its model.",
+      "properties": {
+        "scvi_batch_key": {
+          "type": "string",
+          "description": "obs column scVI models as the batch (default: --batch_key; none: no batch).",
+          "help_text": "scVI's decoder is given each cell's batch, so its latent space need not encode it. A runs-sheet entry can name another column (a concatenation of covariates, as tic-4101 did), or none for a model without batches; a cell without a value fails the task."
+        },
+        "scvi_categorical_covariate_keys": { "type": "string", "description": "obs columns scVI models as further categorical covariates, joined by commas." },
+        "scvi_continuous_covariate_keys": { "type": "string", "description": "obs columns scVI models as continuous covariates, joined by commas." },
+        "scvi_n_latent": { "type": "integer", "default": 10, "minimum": 1, "description": "scVI latent dimensions (gex:scvi, gex:scanvi)." },
+        "scvi_n_hidden": { "type": "integer", "default": 128, "minimum": 1, "description": "Hidden units per layer of scVI's encoder and decoder." },
+        "scvi_n_layers": { "type": "integer", "default": 1, "minimum": 1, "description": "Hidden layers of scVI's encoder and decoder." },
+        "scvi_dropout_rate": { "type": "number", "default": 0.1, "minimum": 0, "maximum": 1, "description": "Dropout rate of scVI's networks." },
+        "scvi_gene_likelihood": { "type": "string", "default": "zinb", "enum": ["zinb", "nb", "poisson"], "description": "scVI's count distribution: zero-inflated negative binomial, negative binomial or Poisson." },
+        "scvi_max_epochs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "scVI training epochs (default: scvi-tools' heuristic, 400 up to 20,000 cells and fewer above).",
+          "help_text": "scvi-tools' heuristic gives min(400, 20,000 / cells x 400) epochs: 6 for 1.3M cells. tic-4101 trained its 36 models for 100."
+        },
+        "scvi_batch_size": { "type": "integer", "default": 128, "minimum": 2, "description": "Cells per scVI minibatch." },
+        "scvi_lr": { "type": "number", "default": 0.001, "minimum": 0, "description": "scVI's learning rate (Adam)." },
+        "scanvi_label_key": {
+          "type": "string",
+          "description": "obs column of the labels scANVI trains with (default: --label_key).",
+          "help_text": "Cells without a value there are kept, unlabelled, and their labels predicted; the run fails when no cell has one."
+        },
+        "scanvi_max_epochs": { "type": "integer", "minimum": 1, "description": "scANVI training epochs after its scVI model (default: scvi-tools', its heuristic over 3, from 2 to 10)." },
+        "peakvi_batch_key": { "type": "string", "description": "obs column PeakVI models as the batch (default: --batch_key; none: no batch)." },
+        "peakvi_n_hidden": { "type": "integer", "minimum": 1, "description": "Hidden units of PeakVI's networks (default: the square root of the peaks)." },
+        "peakvi_n_latent": { "type": "integer", "minimum": 1, "description": "PeakVI latent dimensions (default: the square root of its hidden units)." },
+        "peakvi_max_epochs": { "type": "integer", "default": 500, "minimum": 1, "description": "Most PeakVI training epochs; training stops earlier when the validation loss stops improving." },
+        "multivi_batch_key": { "type": "string", "description": "obs column MultiVI models as the batch (default: --batch_key; none: no batch)." },
+        "multivi_n_hidden": { "type": "integer", "minimum": 1, "description": "Hidden units of MultiVI's networks (default: the square root of the peaks)." },
+        "multivi_n_latent": { "type": "integer", "minimum": 1, "description": "MultiVI latent dimensions (default: the square root of its hidden units)." },
+        "multivi_max_epochs": { "type": "integer", "default": 500, "minimum": 1, "description": "Most MultiVI training epochs; training stops earlier when the validation loss stops improving." }
+      }
+    },
     "neighbors_options": {
       "title": "kNN graph",
       "type": "object",
@@ -282,7 +328,7 @@
       "fa_icon": "fas fa-server",
       "properties": {
         "gpu_queue": { "type": "string", "default": "gpu", "description": "LSF queue of GPU tasks: gpu, tiger22-inference or cub22-inference (the last two with --costcode s4690)." },
-        "gpu_gmem": { "type": "integer", "default": 40000, "description": "GPU memory (MB) requested per GPU task; 8000 more on each retry. >= 40000 keeps RAPIDS jobs off V100s." },
+        "gpu_gmem": { "type": "integer", "default": 40000, "description": "GPU memory (MB) requested per GPU task, except the scvi-tools models (10000); 8000 more on each retry. >= 40000 keeps RAPIDS jobs off V100s." },
         "costcode": { "type": "string", "description": "LSF cost code (-G) for GPU queues that need one: s4690 for tiger22-inference and cub22-inference." }
       }
     },
@@ -304,6 +350,7 @@
     { "$ref": "#/$defs/atac_options" },
     { "$ref": "#/$defs/integration_options" },
     { "$ref": "#/$defs/multiome_options" },
+    { "$ref": "#/$defs/model_options" },
     { "$ref": "#/$defs/neighbors_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },

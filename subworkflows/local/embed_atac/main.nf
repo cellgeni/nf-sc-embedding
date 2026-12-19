@@ -7,15 +7,17 @@ include { ATAC_LSI } from '../../../modules/cellgeni/atac/lsi'
 include { CUPY_LSI } from '../../../modules/cellgeni/cupy/lsi'
 include { SNAPATAC2_SPECTRAL } from '../../../modules/cellgeni/snapatac2/spectral'
 include { CUPY_SPECTRAL } from '../../../modules/cellgeni/cupy/spectral'
-include { Run; Embedding } from '../../../workflows/types'
-include { accessibleArgs; lsiArgs; routeEmbedding; spectralArgs; stepBefore; tfidfArgs } from '../../../workflows/routes'
+include { SCVITOOLS_PEAKVI } from '../../../modules/cellgeni/scvitools/peakvi'
+include { Run; Embedding; Model } from '../../../workflows/types'
+include { accessibleArgs; lsiArgs; peakviArgs; routeEmbedding; spectralArgs; stepBefore; tfidfArgs } from '../../../workflows/routes'
 
 /*
  * EMBED_ATAC: the ATAC routes, from runs to embeddings. A run's steps (workflows/routes.nf, runSteps) are
  *   atac:lsi       [accessible on the counts] [tfidf] [accessible on TF-IDF] lsi
  *   atac:spectral  [accessible on the counts] [tfidf] [accessible on TF-IDF] spectral
+ *   atac:peakvi    [accessible on the counts] [tfidf] [accessible on TF-IDF] peakvi
  * where normalize: and select: leave steps out and select_on places the selection; the default is
- * accessible > tfidf > lsi (or spectral).
+ * accessible > tfidf > lsi (or spectral), and accessible > peakvi, which reads the counts of the selected peaks.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
@@ -29,7 +31,11 @@ include { accessibleArgs; lsiArgs; routeEmbedding; spectralArgs; stepBefore; tfi
  *                                             a slim object with X_lsi; CUPY_LSI for the tasks whose engine is gpu
  *   STEP 5   SNAPATAC2_SPECTRAL               once per spectral task, likewise: a slim object with X_spectral;
  *                                             CUPY_SPECTRAL for the tasks whose engine is gpu
- *   STEP 6   back to runs                     each run picks up the files of its embedding task
+ *   STEP 6   SCVITOOLS_PEAKVI                 once per PeakVI task, on the counts in the peaks of the step before
+ *                                             it, on its engine (peakvi_engine): a slim object with X_peakvi and the
+ *                                             trained model
+ *   STEP 7   back to runs                     each run picks up the files of its embedding task; each trained model
+ *                                             goes out once
  *
  * Runs share tasks, as in EMBED_GEX: each step turns the runs into tasks and drops the duplicates, and a task joins
  * the product of the step before it by that task's id (many tasks to one), or reads the counts object when it is its
@@ -175,6 +181,31 @@ workflow EMBED_ATAC {
     )
     spectral = spectral_cpu.mix(spectral_gpu)
 
+    // STEP 6: SCVITOOLS_PEAKVI, once per PeakVI task, on its engine
+    // peakvi_tasks: record(id, name, dir, dataset, upstream, adata, nnz, args, engine), none on atlas.atac; an entry
+    // `route: atac:peakvi` would give one, atlas.atac.peakvi, whose upstream is atlas.atac.accessible (a peak mask)
+    peakvi_tasks = runs.filter { r -> 'peakvi' in r.steps }
+        .map { r -> record(id: taskId(r, 'peakvi'), name: r.tasks['peakvi'], dir: r.dir, dataset: r.dataset,
+                           upstream: upstreamId(r, 'peakvi'), adata: r.adata, nnz: r.nnz, args: peakviArgs(r.params),
+                           engine: r.params['peakvi_engine']) }
+        .unique()
+    // peakvi_inputs: as lsi_inputs: a mask, or a matrix whose peaks it reads the counts of
+    peakvi_inputs = peakvi_tasks.filter { t -> t.upstream == null }
+        .map { t -> record(id: t.id, name: t.name, dir: t.dir, dataset: t.dataset, upstream: null, adata: t.adata,
+                           nnz: t.nnz, args: t.args, engine: t.engine, matrix: null, selected: null, summaries: []) }
+        .mix(peakvi_tasks.filter { t -> t.upstream != null }.join(products, by: 'upstream')
+            .map { t -> record(id: t.id, name: t.name, dir: t.dir, dataset: t.dataset, upstream: t.upstream,
+                               adata: t.adata, nnz: t.nnz, args: t.args, engine: t.engine, matrix: t.matrix,
+                               selected: t.selected, summaries: t.summaries) })
+    // peakvi: record(id, embedding, model, summary), e.g. atlas.atac.peakvi (atlas.atac.peakvi.peakvi.h5ad,
+    // atlas.atac.peakvi.peakvi.model/)
+    peakvi = SCVITOOLS_PEAKVI(
+        peakvi_inputs.map { t -> record(id: t.id, engine: t.engine, nnz: t.nnz, adata: t.adata, features: t.matrix,
+                                        selected: t.selected, scvitools_peakvi_args: t.args, output_prefix: t.id) }
+    )
+    peakvi_trained = peakvi_inputs.join(peakvi.map { o -> record(id: o.id, embedding: o.embedding, model: o.model,
+                                                                  summary: o.summary) }, by: 'id')
+
     // embedded: record(task, key, embedding, summaries, processed, processed_task, selected), one per embedding task,
     // 2 on atlas.atac: atlas.atac.lsi (X_lsi) and atlas.atac.spectral (X_spectral), each output joined back on its
     // input by id, with the matrix it read and the task that wrote it (atlas.atac.tfidf), none when it read the
@@ -186,12 +217,15 @@ workflow EMBED_ATAC {
         .map { t -> record(task: t.id, key: t.key, embedding: t.embedding, summaries: t.summaries + [t.summary],
                            processed: t.matrix, processed_task: t.matrix ? t.upstream : null,
                            selected: t.selected) }
+        .mix(peakvi_trained.map { t -> record(task: t.id, key: 'X_peakvi', embedding: t.embedding,
+                                              summaries: t.summaries + [t.summary], processed: t.matrix,
+                                              processed_task: t.matrix ? t.upstream : null, selected: t.selected) })
 
     emit:
-    // STEP 6. Channel<Embedding>, 5, e.g. atlas.atac.spectral: each run with its embedding task's files, its chain's
+    // STEP 7. Channel<Embedding>, 5, e.g. atlas.atac.spectral: each run with its embedding task's files, its chain's
     // summaries and the matrix it read, joined by task id (many runs to one task: lsi and lsi_baseline get
     // atlas.atac.lsi's)
-    embeddings: Channel<Embedding> = runs.filter { r -> r.route in ['atac:lsi', 'atac:spectral'] }
+    embeddings: Channel<Embedding> = runs
         .map { r -> record(task: taskId(r, routeEmbedding()[r.route]), id: r.id, run: r.run, dataset: r.dataset,
                            unit: r.unit, modality: r.modality, dir: r.dir, route: r.route, steps: r.steps,
                            tasks: r.tasks, params: r.params, adata: r.adata, nnz: r.nnz, n_batches: r.n_batches,
@@ -204,6 +238,9 @@ workflow EMBED_ATAC {
                            params: e.params,
                            adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_labels: e.n_labels,
                            n_runs: e.n_runs) }
+    // Channel<Model>, none on atlas.atac, e.g. atlas.atac.peakvi: each trained model, once per task
+    models: Channel<Model> = peakvi_trained
+        .map { t -> record(id: t.id, dataset: t.dataset, dir: t.dir, task: t.name, step: 'peakvi', model: t.model) }
 }
 
 // A run's task id for one step: its dataset's id, then the step's task name from the run's `tasks` map

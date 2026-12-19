@@ -3,8 +3,9 @@ nextflow.enable.types = true
 include { MUON_WNN } from '../../../modules/cellgeni/muon/wnn'
 include { MOFAPY2_MOFA } from '../../../modules/cellgeni/mofapy2/mofa'
 include { SNAPATAC2_MULTISPECTRAL } from '../../../modules/cellgeni/snapatac2/multispectral'
-include { Run; Embedding } from '../../../workflows/types'
-include { mofaArgs; multispectralArgs; wnnArgs } from '../../../workflows/routes'
+include { SCVITOOLS_MULTIVI } from '../../../modules/cellgeni/scvitools/multivi'
+include { Run; Embedding; Model } from '../../../workflows/types'
+include { mofaArgs; multispectralArgs; multiviArgs; wnnArgs } from '../../../workflows/routes'
 
 /*
  * EMBED_MULTIOME: the multiome routes, from runs to embeddings. A multiome run embeds both modalities of a shared-cell
@@ -15,14 +16,17 @@ include { mofaArgs; multispectralArgs; wnnArgs } from '../../../workflows/routes
  *   multiome:mofa      mofa           MOFA+ of the matrices the two runs' embeddings read (through their masks)
  *   multiome:spectral  multispectral  snapATAC2's joint spectral embedding of the counts, in the features of the
  *                                     matrices the two runs' embeddings read (or of their masks)
+ *   multiome:multivi   multivi        MultiVI (scvi-tools) of the counts in those features, on its engine
+ *                                     (multivi_engine), with the trained model
  * A multiome run is a run of its folder's gex dataset (atlas.shared.gex.wnn), so its task ids, scib baseline and
  * figure colours are the gex dataset's; ASSEMBLE puts its embedding in both of the folder's objects.
  *
  *   STEP 1   inputs                    each run with its two runs' embeddings, joined by id (<unit>.gex.<gex_run> and
  *                                      <unit>.atac.<atac_run>)
  *   STEP 2   MUON_WNN, MOFAPY2_MOFA,   once per task, by step
- *            SNAPATAC2_MULTISPECTRAL
- *   STEP 3   back to runs              each run picks up its task's files
+ *            SNAPATAC2_MULTISPECTRAL,
+ *            SCVITOOLS_MULTIVI
+ *   STEP 3   back to runs              each run picks up its task's files; each trained model goes out once
  */
 workflow EMBED_MULTIOME {
     take:
@@ -49,7 +53,8 @@ workflow EMBED_MULTIOME {
                                            atac_params: e.params) }, by: 'atac_id')
     // tasks: one per task (runs that share one give the same record: unique keeps one), e.g. atlas.shared.gex.wnn
     tasks = inputs
-        .map { t -> record(id: t.task, step: t.step, params: t.params, gex_embedding: t.gex_embedding,
+        .map { t -> record(id: t.task, step: t.step, name: t.tasks[t.step], dir: t.dir, dataset: t.dataset,
+                           params: t.params, gex_embedding: t.gex_embedding,
                            gex_processed: t.gex_processed, gex_selected: t.gex_selected, gex_counts: t.gex_counts,
                            gex_params: t.gex_params, atac_embedding: t.atac_embedding,
                            atac_processed: t.atac_processed, atac_selected: t.atac_selected,
@@ -81,12 +86,23 @@ workflow EMBED_MULTIOME {
                                atac_selected: t.atac_selected, snapatac2_multispectral_args: multispectralArgs(t.params),
                                output_prefix: t.id) }
     )
+    // multivi: record(id, embedding, model, summary), e.g. atlas.shared.gex.multivi (atlas.shared.gex.multivi.multivi.h5ad,
+    // atlas.shared.gex.multivi.multivi.model/)
+    multivi_tasks = tasks.filter { t -> t.step == 'multivi' }
+    multivi = SCVITOOLS_MULTIVI(
+        multivi_tasks.map { t -> record(id: t.id, engine: t.params['multivi_engine'], nnz: t.nnz, gex: t.gex_counts,
+                                        gex_features: t.gex_processed, gex_selected: t.gex_selected, atac: t.atac_counts,
+                                        atac_features: t.atac_processed, atac_selected: t.atac_selected,
+                                        scvitools_multivi_args: multiviArgs(t.params), output_prefix: t.id) }
+    )
     // made: record(task, key, embedding, graph, summary), one per task
     made = wnn.map { o -> record(task: o.id, key: 'X_wnn', embedding: o.embedding, graph: o.graph, summary: o.summary) }
         .mix(mofa.map { o -> record(task: o.id, key: 'X_mofa', embedding: o.embedding, graph: null,
                                     summary: o.summary) })
         .mix(spectral.map { o -> record(task: o.id, key: 'X_multispectral', embedding: o.embedding, graph: null,
                                         summary: o.summary) })
+        .mix(multivi.map { o -> record(task: o.id, key: 'X_multivi', embedding: o.embedding, graph: null,
+                                       summary: o.summary) })
 
     emit:
     // STEP 3. Channel<Embedding>, e.g. atlas.shared.gex.wnn: each run with its task's files, joined by task id (many
@@ -103,4 +119,8 @@ workflow EMBED_MULTIOME {
                            embedding: e.embedding, summaries: [e.summary], processed: null, processed_task: null,
                            selected: null, graph: e.graph, params: e.params, adata: e.adata, nnz: e.nnz,
                            n_batches: e.n_batches, n_labels: e.n_labels, n_runs: e.n_runs) }
+    // Channel<Model>, e.g. atlas.shared.gex.multivi: each trained model, once per task
+    models: Channel<Model> = multivi_tasks
+        .join(multivi.map { o -> record(id: o.id, model: o.model) }, by: 'id')
+        .map { t -> record(id: t.id, dataset: t.dataset, dir: t.dir, task: t.name, step: 'multivi', model: t.model) }
 }

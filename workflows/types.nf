@@ -153,7 +153,8 @@ record Run {
 // log1pnorm, hvg, pca, harmony), params the run's resolved parameters (its RunSpec's). processed is the matrix the
 // route's embedding step read, written by the task processed_task (the step before it), or null when it read the
 // counts object; selected is the feature mask it read that matrix through (a selection on the counts that no
-// normalisation followed), else null. graph is a kNN graph the embedding step made itself (WNN's), which NEIGHBORS
+// normalisation followed), else null. A generative model (scvi, scanvi, peakvi) reads the counts in the features of
+// processed (or of selected). graph is a kNN graph the embedding step made itself (WNN's), which NEIGHBORS
 // takes instead of computing one, else null. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is
 // obsm['X_<run>'] of its dataset's slim object of imported embeddings, its task is its own id, and it has no steps,
 // tasks, summaries, parameters, processed matrix, mask or graph.
@@ -323,6 +324,19 @@ record ProcessedRow {
     task: String
     steps: String
     h5ad: Path
+}
+
+// A trained model of a generative step (scvi-tools: scvi, scanvi, peakvi, multivi), once per task that trained it:
+// id <dataset>.<task name>, task its name within the dataset (scvi-01, the folder's name in models/tasks/), step the
+// step, model the folder scvi-tools saved (model.pt, without the data, and history.csv, the training curves). The
+// runs of a task are those whose embeddings.csv row names it, or for scVI, whose scANVI task continued it.
+record Model {
+    id: String
+    dataset: String
+    dir: String
+    task: String
+    step: String
+    model: Path
 }
 
 // The listing of one unit's processed matrices (processed/processed.csv; id: the unit's): name, steps, then the
