@@ -5,8 +5,9 @@ nextflow.enable.types = true
  * normalised, selected features each modality's embedding read; same cells, matched by name), whose factors are one
  * embedding of both. Writes a slim embedding (cell names and obsm['X_mofa'], in the gex object's order) and a JSON
  * summary with the variance each factor explains in each modality. mofapy2 through muon, on CPU; MOFA+ holds both
- * matrices dense (cells x features x 4 bytes). `gex_selected` and `atac_selected`, optional feature masks
- * (var['selected']), limit a matrix to those features. `nnz`, the two matrices' stored values, is for memory config.
+ * matrices dense, with copies (about cells x features x 17 bytes). `gex_selected` and `atac_selected`, optional
+ * feature masks (var['selected']), limit a matrix to those features. `nnz`, the two matrices' stored values, is for
+ * memory config.
  * Options in mofapy2_mofa_args (per item) or ext.args (users): --gex-key and --atac-key (default X), --n-factors
  * (default 10), --seed (default 4).
  */

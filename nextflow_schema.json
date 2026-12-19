@@ -205,7 +205,7 @@
           "default": 10,
           "minimum": 1,
           "description": "MOFA+ factors (multiome:mofa).",
-          "help_text": "MOFA+ holds both matrices dense in memory: cells x (genes + peaks) x 4 bytes."
+          "help_text": "MOFA+ holds both matrices dense in memory, with copies: about cells x (genes + peaks) x 17 bytes."
         },
         "multispectral_n_comps": { "type": "integer", "default": 30, "minimum": 1, "description": "Dimensions of the joint spectral embedding (multiome:spectral)." },
         "multispectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots (multiome:spectral)." }
