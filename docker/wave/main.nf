@@ -14,6 +14,13 @@ process SNAPATAC2_IMAGE {
     'true'
 }
 
+process HARMONYPY_IMAGE {
+    conda "${projectDir}/../harmonypy/environment.yml"
+
+    script:
+    'true'
+}
+
 process SCIB_METRICS_IMAGE {
     conda "${projectDir}/../scib-metrics/environment.yml"
 
@@ -24,5 +31,6 @@ process SCIB_METRICS_IMAGE {
 workflow {
     SCANPY_IMAGE()
     SNAPATAC2_IMAGE()
+    HARMONYPY_IMAGE()
     SCIB_METRICS_IMAGE()
 }

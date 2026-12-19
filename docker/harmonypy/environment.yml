@@ -1,0 +1,11 @@
+# Harmony on CPU (harmonypy/harmony), built by Seqera Containers (Wave): see docker/README.md. harmonypy 2 is the C++
+# (Armadillo) port; it needs numpy only. anndata and pandas as in docker/scanpy (pandas < 3: AGENTS.md). Conda
+# packages only: Wave builds pip packages for signed-in users only.
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.12
+  - bioconda::harmonypy=2.1.0
+  - conda-forge::anndata=0.13.4
+  - conda-forge::pandas=2.3.3
