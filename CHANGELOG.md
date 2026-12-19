@@ -6,6 +6,10 @@ minor version, anything else the patch.
 ## Unreleased
 
 ### Changed
+- **Harmony only after embeddings that do not model batches** (breaking): `integrate: harmony` is refused at launch
+  on `gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva` and `atac:peakvi`, which correct for batches themselves
+  through their batch key, so Harmony would correct them twice. It stays on `gex:pca`, `gex:banksy`, `atac:lsi` and
+  `atac:spectral`.
 - **Docs:** the site is built from the `dev` branch, so it shows a change as soon as it is merged, before a release
   has it.
 

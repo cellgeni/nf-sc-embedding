@@ -20,7 +20,7 @@ its input.
 
 ## At a glance
 
-| Route | any route with `integrate: harmony`: `gex:pca` (`log1pnorm` → `hvg` → `pca` → `harmony`), `atac:lsi`, `atac:spectral` |
+| Route | `gex:pca` (`log1pnorm` → `hvg` → `pca` → `harmony`), `gex:banksy`, `atac:lsi` and `atac:spectral`, with `integrate: harmony`; the generative models refuse it (they correct for batches themselves) |
 |---|---|
 | Input | the run's embedding and the batch column (`harmony_batch_key`, default `--batch_key`) |
 | CPU | harmonypy 2.1 (the C++ port) |

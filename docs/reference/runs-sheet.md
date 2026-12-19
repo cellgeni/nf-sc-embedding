@@ -27,7 +27,7 @@ nav_order: 3
 | `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation or with `pearson_residuals` or `pflog` (which take `counts` only) |
 | `regress` | no | `gex:pca` only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
 | `scale` | no | `gex:pca` only: scale each gene before the PCA, `zscore` or `robust`, across all cells or within each group of `scale_by`, or `none` (the default) ([Scaling](../methods/batch-correction/scaling.md)) |
-| `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)) |
+| `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)); not on the generative models, which correct for batches themselves |
 | a parameter the run's steps read | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
 
 The parameters each step reads:
@@ -99,7 +99,9 @@ those steps:
   only by runs that scale.
 - **`integrate: harmony`** puts a `harmony` step after the embedding, which corrects it for the obs column
   `harmony_batch_key` (default: `--batch_key`). `integrate: [none, harmony]` makes one run plain and one corrected,
-  which share every task up to the embedding.
+  which share every task up to the embedding. It is for `gex:pca`, `gex:banksy`, `atac:lsi` and `atac:spectral`: the
+  generative models (`gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`, `atac:peakvi`) correct for batches
+  themselves, through their batch key, and refuse it.
 - **The generative models read the counts** (`scvi`, `scanvi`, `peakvi`), in the features the step before them
   selects, so a normalisation serves them only for a selection on its values: a run that normalises and selects on
   the counts, or does not select, is refused. `gex:scvi` and `gex:scanvi` at their defaults share `gex:pca`'s tasks;

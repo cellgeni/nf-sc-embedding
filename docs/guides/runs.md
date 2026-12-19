@@ -92,7 +92,7 @@ Two more keys add a step to a run, and can be grid axes too:
 
 | Key | Values | |
 |---|---|---|
-| `integrate` | `harmony`, `none` | [Harmony](../methods/batch-correction/harmony.md) on the run's embedding, for the batch column `harmony_batch_key` (default `--batch_key`) |
+| `integrate` | `harmony`, `none` | [Harmony](../methods/batch-correction/harmony.md) on the run's embedding, for the batch column `harmony_batch_key` (default `--batch_key`); PCA, BANKSY, LSI and spectral only: the generative models correct for batches themselves |
 | `regress` | obs columns joined by commas, `none` (gex) | a [residual regression](../methods/batch-correction/residuals.md) of those columns before the PCA |
 
 ```yaml

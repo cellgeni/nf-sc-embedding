@@ -391,6 +391,12 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
   and `normalize: pflog`, after a selection on the counts only (`select_on: normalized` is refused: their output is
   dense), with totals, centring and overdispersion over every gene, and `hvg_flavor: pearson_residuals`. PFlog runs
   in a scanpy 1.13.1 image of its own (Python 3.13). Their PBMC10K figures come with the docs runs.
+- **Harmony only where the embedding does not model batches** (agreed 2026-12-19): `integrate: harmony` stays on
+  `gex:pca`, `gex:banksy`, `atac:lsi` and `atac:spectral`, and the launch refuses it on the generative models, which
+  correct for batches through their batch key (breaking).
+- **A pipeline diagram** on the README and the docs home (picked 2026-12-19 from six options): one lane per route
+  family, one column per kind of step, and batch correction marked before, inside or after the embedding, drawn
+  by `docs/_scripts/diagram/`.
 - **The report:** redesigned for three uses (choosing a run per dataset, checking that a run worked, handing results
   to a requester). Picked from mock-ups (2026-12-19): people read one dataset at a time, so there is no comparison
   across datasets. A sidebar lists the datasets and the open dataset's sections; each dataset's page recommends runs
