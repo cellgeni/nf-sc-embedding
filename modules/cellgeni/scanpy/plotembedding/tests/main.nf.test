@@ -69,7 +69,7 @@ nextflow_process {
                 """
                 input[0] = SCANPY_UMAP.out.map { u ->
                     record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                           umaps: [u.umap, u.umap], names: ['run_a', 'run_b'],
+                           coords: [u.umap, u.umap], names: ['run_a', 'run_b'], basis: 'umap',
                            scanpy_plotembedding_args: "--color 'celltype,GENE0001,missing_column'", output_prefix: null)
                 }
                 """
@@ -80,8 +80,73 @@ nextflow_process {
             def names = process.out[0][0].plots.collect { p -> "${p}".substring("${p}".indexOf('/plots/') + 7) }.toSorted()
             assertAll(
                 { assert process.success },
-                { assert names == ['GENE0001.png', 'GENE0001/run_a.png', 'GENE0001/run_b.png', 'celltype.png',
-                                   'celltype/run_a.png', 'celltype/run_b.png'] }
+                { assert names == ['umap/GENE0001.png', 'umap/GENE0001/run_a.png', 'umap/GENE0001/run_b.png',
+                                   'umap/celltype.png', 'umap/celltype/run_a.png', 'umap/celltype/run_b.png'] }
+            )
+        }
+    }
+
+    test("two runs on t-SNE coordinates, without colours") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("OPENTSNE_TSNE") {
+                script "../../../opentsne/tsne/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_PCA.out.map { p ->
+                        record(id: "\${p.id}.tsne", embedding: p.embedding, embedding_key: 'X_pca',
+                               opentsne_tsne_args: null, output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = OPENTSNE_TSNE.out.map { t ->
+                    record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                           coords: [t.tsne, t.tsne], names: ['run_a', 'run_b'], basis: 'tsne',
+                           scanpy_plotembedding_args: null, output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def names = process.out[0][0].plots.collect { p -> "${p}".substring("${p}".indexOf('/plots/') + 7) }.toSorted()
+            assertAll(
+                { assert process.success },
+                { assert names == ['tsne/cells.png', 'tsne/cells/run_a.png', 'tsne/cells/run_b.png'] }
             )
         }
     }
@@ -92,8 +157,8 @@ nextflow_process {
             process {
                 """
                 input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
-                                  umaps: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], scanpy_plotembedding_args: null,
-                                  output_prefix: null)
+                                  coords: [file("${projectDir}/tests/data/rna.h5ad")], names: ['pca'], basis: 'umap',
+                                  scanpy_plotembedding_args: null, output_prefix: null)
                 """
             }
         }

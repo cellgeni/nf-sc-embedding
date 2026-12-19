@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/report/html
-version: 0.1.0
+version: 0.2.0
 kind: Process
 description: >
   A self-contained HTML report of an nf-sc-embedding results folder: the runs table, and per folder its comparison
@@ -33,7 +33,7 @@ input:
       pattern: "*.{png,svg,csv}"
     - name: manifest
       type: string
-      description: "TSV lines: unit, folder, kind (unit, spatial_figure, figure, scib_table, scib_figure, agreement_table, agreement_figure), name, position in `files` (-1 for a unit's own line)."
+      description: "TSV lines: unit, folder, kind (unit, spatial_figure, umap_figure, tsne_figure, scib_table, scib_figure, agreement_table, agreement_figure), name, position in `files` (-1 for a unit's own line)."
     - name: runs
       type: string
       description: Optional runs.csv text.

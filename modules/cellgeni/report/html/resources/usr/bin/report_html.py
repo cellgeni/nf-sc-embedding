@@ -5,8 +5,8 @@ its runs. Figures are embedded (PNG as
 base64, SVG inline), so the page opens on its own.
 
 --manifest is a TSV without a header: unit, folder, kind, name, position. kind is unit (a folder, with no file:
-position -1), spatial_figure (a PNG of the cells at their coordinates), figure (a PNG), scib_table, scib_figure,
-agreement_table or agreement_figure; position indexes --files.
+position -1), spatial_figure (a PNG of the cells at their coordinates), umap_figure or tsne_figure (a PNG comparing the
+runs on their UMAPs or t-SNEs), scib_table, scib_figure, agreement_table or agreement_figure; position indexes --files.
 --runs is runs.csv's text. Standard library only.
 """
 
@@ -118,10 +118,11 @@ def main(argv=None):
         if spatial:
             parts.append("<h3>Coordinates</h3>")
             parts += [png(path, "cells" if name == "cells" else f"coloured by {name}") for name, path in spatial]
-        figures = sorted((name, path) for kind, name, path in items if kind == "figure")
-        if figures:
-            parts.append("<h3>UMAPs</h3>")
-            parts += [png(path, f"coloured by {name}") for name, path in figures]
+        for kind_figure, title in (("umap_figure", "UMAPs"), ("tsne_figure", "t-SNEs")):
+            figures = sorted((name, path) for kind, name, path in items if kind == kind_figure)
+            if figures:
+                parts.append(f"<h3>{title}</h3>")
+                parts += [png(path, "cells" if name == "cells" else f"coloured by {name}") for name, path in figures]
         for kind_table, kind_figure, title in (("scib_table", "scib_figure", "scib-metrics"),
                                                 ("agreement_table", "agreement_figure", "kNN agreement")):
             tables = [path for kind, _, path in items if kind == kind_table]
@@ -131,7 +132,7 @@ def main(argv=None):
                 parts += [table_html(read_csv(Path(path).read_text())) for path in tables]
                 parts += [svg(path) for path in pictures]
         if not items:
-            parts.append("<p class='muted'>No figures or scores (--umap and --scib are off).</p>")
+            parts.append("<p class='muted'>No figures or scores (--lowdim none, and no --scib).</p>")
     parts.append("<h2 id='runs'>Runs</h2><p class='muted'>What each run name stands for (runs.csv).</p>")
     runs = Path(args.runs).read_text() if args.runs else ""
     parts.append(table_html(read_csv(runs), numeric=False))

@@ -216,11 +216,11 @@ def test_report_embeds_every_figure_and_table(tmp_path, monkeypatch):
     Path("scib.csv").write_text("run,Total,Bio conservation\npca,0.61234,0.7\n")
     Path("scib.svg").write_text("<?xml version='1.0'?>\n<svg xmlns='http://www.w3.org/2000/svg'><rect/></svg>")
     Path("manifest.tsv").write_text("atlas.gex\tatlas/gex\tunit\tatlas.gex\t-1\n"
-                                    "atlas.gex\tatlas/gex\tfigure\tcelltype\t0\n"
+                                    "atlas.gex\tatlas/gex\tumap_figure\tcelltype\t0\n"
                                     "atlas.gex\tatlas/gex\tscib_table\tscib\t2\n"
                                     "atlas.gex\tatlas/gex\tscib_figure\tscib\t3\n"
                                     "S1.gex\tsamples/S1\tunit\tS1.gex\t-1\n"
-                                    "S1.gex\tsamples/S1\tfigure\tcelltype\t1\n")
+                                    "S1.gex\tsamples/S1\ttsne_figure\tcelltype\t1\n")
     Path("runs.csv").write_text('run,route,regress\npca,gex:pca,"total_counts,score"\n')
     assert report.main(["--manifest", "manifest.tsv", "--files", "f1/celltype.png", "f2/celltype.png", "scib.csv",
                         "scib.svg", "--runs", "runs.csv", "--version", "0.2.0", "--prefix", "report"]) == 0
@@ -228,3 +228,5 @@ def test_report_embeds_every_figure_and_table(tmp_path, monkeypatch):
     assert page.count("data:image/png;base64,") == 2
     assert "<svg" in page and "0.612" in page and "total_counts,score" in page
     assert page.index("atlas/gex") < page.index("samples/S1")
+    s1 = page.index("samples/S1", page.index("</nav>"))  # S1's section, after the table of contents
+    assert page.index("<h3>UMAPs</h3>") < s1 < page.index("<h3>t-SNEs</h3>")

@@ -1,11 +1,13 @@
 nextflow.enable.types = true
 
 /*
- * UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's `color` argument: one comparison
- * per colour with a panel per run (plots/<colour>[.<page>].png), and one PNG per run and colour, in a folder per colour
- * (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols']. `umaps` and `names`
- * are in the same order. When the dataset has the cells' coordinates (an obsm entry), the cells at their coordinates
- * too, once per colour, a panel per slice (plots/spatial/<colour>.png).
+ * Figures of one dataset's runs on low-dimensional coordinates (`basis`: umap or tsne, each run's obsm['X_<basis>']),
+ * coloured by obs columns and genes with scanpy's `color` argument: one comparison per colour with a panel per run
+ * (plots/<basis>/<colour>[.<page>].png), and one PNG per run and colour, in a folder per colour
+ * (plots/<basis>/<colour>/<run>.png; cells without colours). A gene is named by its var name (gene id) or by
+ * var['gene_symbols']. `coords` and `names` are in the same order. With --spatial-key, when the dataset has the cells'
+ * coordinates (an obsm entry), the cells at their coordinates too, once per colour, a panel per slice
+ * (plots/spatial/<colour>.png).
  * Options in scanpy_plotembedding_args (per item) or ext.args (users): --color (comma-separated), --counts-key
  * (gene colours), --dpi (default 150), --point-size, --ncols, --max-panels, --spatial-key (the coordinates' obsm
  * key), --slice-key (an obs column; missing: one slice).
@@ -22,14 +24,14 @@ process SCANPY_PLOTEMBEDDING {
     ]
 
     input:
-    record(id: String, nnz: Long?, adata: Path, umaps: List<Path>, names: List<String>,
+    record(id: String, nnz: Long?, adata: Path, coords: List<Path>, names: List<String>, basis: String,
            scanpy_plotembedding_args: String?, output_prefix: String?)
 
     stage:
     stageAs adata, 'input/*'
-    // UMAPs can share a file name (in this pipeline a UMAP is <task>.umap.umap.h5ad, e.g.
+    // Coordinates can share a file name (in this pipeline a UMAP is <task>.umap.umap.h5ad, e.g.
     // atlas.rna.pca-02.umap.umap.h5ad, and runs that share a task list the same file), so each gets its own directory
-    stageAs umaps, 'umap*/*'
+    stageAs coords, 'coords*/*'
 
     output:
     record(id: id, plots: files('plots/**.png'))
@@ -42,12 +44,13 @@ process SCANPY_PLOTEMBEDDING {
     """
     cache=\${TMPDIR:-/tmp}/nxf-\$(id -u)  # per user: LSF may set TMPDIR=/tmp, shared with every user (a /tmp/numba may be theirs)
     export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
-    scanpy_plotembedding.py --adata ${adata} --umaps ${umaps.join(' ')} --names ${names.join(' ')} ${task.ext.args}
+    scanpy_plotembedding.py --adata ${adata} --coords ${coords.join(' ')} --names ${names.join(' ')} \
+        --basis ${basis} ${task.ext.args}
     """
 
     stub:
     """
-    mkdir -p plots/umap
-    ${names.collect { n -> "touch plots/umap/${n}.png" }.join('\n')}
+    mkdir -p plots/${basis}/cells
+    ${names.collect { n -> "touch plots/${basis}/cells/${n}.png" }.join('\n')}
     """
 }

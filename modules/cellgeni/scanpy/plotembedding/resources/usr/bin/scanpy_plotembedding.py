@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""UMAP figures of one dataset's runs, coloured with scanpy's `color` argument.
+"""Figures of one dataset's runs on low-dimensional coordinates (a UMAP or a t-SNE), coloured with scanpy's `color`
+argument.
 
-Inputs: the dataset object (for obs columns and genes), one slim UMAP object per run (--umaps) and the runs' names
-(--names, same order). --color is a comma-separated list of obs columns and/or genes, given by var name (a gene id)
-or by var["gene_symbols"]; genes are plotted as log-normalised expression, computed for just those genes from
---counts-key. A key the dataset lacks is skipped with a warning. Without any colour, one uncoloured figure per run is
-drawn.
+Inputs: the dataset object (for obs columns and genes), one slim object per run with the coordinates in
+obsm['X_<basis>'] (--coords; --basis umap or tsne) and the runs' names (--names, same order). --color is a
+comma-separated list of obs columns and/or genes, given by var name (a gene id) or by var["gene_symbols"]; genes are
+plotted as log-normalised expression, computed for just those genes from --counts-key. A key the dataset lacks is
+skipped with a warning. Without any colour, one uncoloured figure per run is drawn.
 
-Writes, with more than one run, plots/<colour>[.<page>].png: one panel per run, --max-panels per page; and
-plots/<colour>/<run>.png for every run and colour, a folder per colour (umap without colours). Only the requested obs
-columns and genes are read from the dataset object.
+Writes, with more than one run, plots/<basis>/<colour>[.<page>].png: one panel per run, --max-panels per page; and
+plots/<basis>/<colour>/<run>.png for every run and colour, a folder per colour (cells without colours). Only the
+requested obs columns and genes are read from the dataset object.
 
 When the dataset object has the cells' coordinates (obsm[--spatial-key], two or more columns), it also draws the cells
 at their coordinates, once per colour, whatever the runs: plots/spatial/<colour>.png (cells without colours), with a
@@ -168,8 +169,10 @@ def plot_spatial(frame, cells, colours, args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
-    parser.add_argument("--umaps", required=True, nargs="+", help="slim UMAP objects, one per run")
-    parser.add_argument("--names", required=True, nargs="+", help="run names, in the order of --umaps")
+    parser.add_argument("--coords", required=True, nargs="+", help="slim objects of coordinates, one per run")
+    parser.add_argument("--names", required=True, nargs="+", help="run names, in the order of --coords")
+    parser.add_argument("--basis", default="umap", choices=["umap", "tsne"],
+                        help="the coordinates: obsm['X_<basis>'], drawn in plots/<basis>/")
     parser.add_argument("--color", default="", help="comma-separated obs columns and genes")
     parser.add_argument("--counts-key", default="X", help="counts for gene colours: X, layers/<name> or raw/X")
     parser.add_argument("--target-sum", type=float, default=1e4, help="normalisation total for gene colours")
@@ -181,8 +184,8 @@ def main(argv=None):
     parser.add_argument("--slice-key", help="obs column of the slice (missing: one slice)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    if len(args.umaps) != len(args.names):
-        raise SystemExit(f"{len(args.umaps)} UMAPs but {len(args.names)} names")
+    if len(args.coords) != len(args.names):
+        raise SystemExit(f"{len(args.coords)} coordinate objects but {len(args.names)} names")
 
     import matplotlib
 
@@ -196,26 +199,27 @@ def main(argv=None):
     keys = list(dict.fromkeys(keys))
     frame, keys = load_colours(args.adata, keys, args.counts_key, args.target_sum)
     cells = load_coordinates(args.adata, args.spatial_key, args.slice_key)
-    if args.spatial_key and "spatial" in keys:
-        raise SystemExit("an obs column or gene named spatial would share plots/spatial/ with the figures on the "
-                         "cells' coordinates: rename it")
-    os.makedirs("plots", exist_ok=True)
+    base = f"plots/{args.basis}"
+    os.makedirs(base, exist_ok=True)
+    obsm_key = f"X_{args.basis}"
 
     runs = []
-    for path, name in zip(args.umaps, args.names):
-        umap = ad.read_h5ad(path)
-        missing = umap.obs_names.difference(frame.index)
+    for path, name in zip(args.coords, args.names):
+        coords = ad.read_h5ad(path)
+        if obsm_key not in coords.obsm:
+            raise SystemExit(f"{path} (run {name}) has no obsm['{obsm_key}']")
+        missing = coords.obs_names.difference(frame.index)
         if len(missing):
             raise SystemExit(f"{len(missing)} cells of run {name} are not in the dataset (e.g. {missing[0]})")
-        view = ad.AnnData(obs=frame.loc[umap.obs_names].copy(), obsm={"X_umap": umap.obsm["X_umap"]})
+        view = ad.AnnData(obs=frame.loc[coords.obs_names].copy(), obsm={obsm_key: coords.obsm[obsm_key]})
         runs.append((name, view))
 
     colours = keys or [None]
     for name, view in runs:
         for key in colours:
-            fig = sc.pl.embedding(view, basis="umap", color=key, show=False, return_fig=True,
+            fig = sc.pl.embedding(view, basis=args.basis, color=key, show=False, return_fig=True,
                                   size=args.point_size, title=f"{name}" + (f" — {key}" if key else ""))
-            folder = f"plots/{safe(key or 'umap')}"
+            folder = f"{base}/{safe(key or 'cells')}"
             os.makedirs(folder, exist_ok=True)
             fig.savefig(f"{folder}/{safe(name)}.png", dpi=args.dpi, bbox_inches="tight")
             plt.close(fig)
@@ -229,18 +233,18 @@ def main(argv=None):
                 fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4.5 * nrows), squeeze=False)
                 for index, (name, view) in enumerate(page):
                     last = index == len(page) - 1
-                    sc.pl.embedding(view, basis="umap", color=key, ax=axes.flat[index], show=False,
+                    sc.pl.embedding(view, basis=args.basis, color=key, ax=axes.flat[index], show=False,
                                     size=args.point_size, title=name,
                                     legend_loc="right margin" if last else "none", colorbar_loc="right" if last else None)
                 for ax in list(axes.flat)[len(page):]:
                     ax.axis("off")
                 suffix = f".{number}" if len(pages) > 1 else ""
-                fig.savefig(f"plots/{safe(key or 'umap')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
+                fig.savefig(f"{base}/{safe(key or 'cells')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
                 plt.close(fig)
     if cells is not None:
         n_slices = plot_spatial(frame, cells, colours, args)
         log.info("spatial figures of %d slices", n_slices)
-    log.info("%d runs, colours: %s", len(runs), ", ".join(keys) or "none")
+    log.info("%s of %d runs, colours: %s", args.basis, len(runs), ", ".join(keys) or "none")
     return 0
 
 
