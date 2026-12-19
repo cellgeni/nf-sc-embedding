@@ -1,0 +1,58 @@
+nextflow_process {
+
+    name "Test Process RAPIDSSINGLECELL_REGRESSOUT"
+    script "../main.nf"
+    process "RAPIDSSINGLECELL_REGRESSOUT"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "rapidssinglecell/regressout"
+
+    test("total counts and genes per cell out of 300 log-normalised seurat genes, on a GPU") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: h.id, nnz: null, adata: file("${projectDir}/tests/data/rna.h5ad"), matrix: h.selected,
+                           selected: null, rapidssinglecell_regressout_args: '--keys total_counts,n_genes_by_counts',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/../../scanpy/regressout/tests/main.nf.test.snap"))
+            def expected = cpu["total counts and genes per cell out of 300 log-normalised seurat genes"].content[0]
+            def same = ['step', 'n_obs', 'n_vars', 'keys', 'computed', 'finite', 'params']
+            assertAll(
+                { assert process.success },
+                { assert summary.device == 'gpu' },
+                { assert summary.subMap(same) == expected.subMap(same) }
+            )
+        }
+    }
+}

@@ -1,0 +1,34 @@
+{
+    "total counts and genes per cell out of 300 log-normalised seurat genes": {
+        "content": [
+            {
+                "step": "regress",
+                "n_obs": 400,
+                "n_vars": 300,
+                "keys": [
+                    "total_counts",
+                    "n_genes_by_counts"
+                ],
+                "computed": [
+                    "total_counts",
+                    "n_genes_by_counts"
+                ],
+                "finite": true,
+                "params": {
+                    "matrix_key": "X",
+                    "counts_key": "X",
+                    "keys": [
+                        "total_counts",
+                        "n_genes_by_counts"
+                    ]
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T00:12:13.993037277",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

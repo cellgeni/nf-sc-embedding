@@ -1,0 +1,88 @@
+nextflow_process {
+
+    name "Test Process SCANPY_REGRESSOUT"
+    script "../main.nf"
+    process "SCANPY_REGRESSOUT"
+
+    tag "modules"
+    tag "scanpy/regressout"
+
+    test("total counts and genes per cell out of 300 log-normalised seurat genes") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: h.id, nnz: null, adata: file("${projectDir}/tests/data/rna.h5ad"), matrix: h.selected,
+                           selected: null, scanpy_regressout_args: '--keys total_counts,n_genes_by_counts',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.regressed).name == 'S1.rna.regress.h5ad' },
+                { assert snapshot(summary.subMap(['step', 'n_obs', 'n_vars', 'keys', 'computed', 'finite', 'params',
+                                                  'device'])).match() }
+            )
+        }
+    }
+
+    test("a covariate the object does not have") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), matrix: null,
+                                  selected: null, scanpy_regressout_args: '--keys no_such_column', output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains('no obs column no_such_column') } || process.stderr.any { line -> line.contains('no obs column no_such_column') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), matrix: null,
+                                  selected: null, scanpy_regressout_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].regressed).name == 'S1.rna.regress.h5ad'
+        }
+    }
+}

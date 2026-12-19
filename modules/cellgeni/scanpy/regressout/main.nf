@@ -1,0 +1,53 @@
+nextflow.enable.types = true
+
+/*
+ * Residual regression of an RNA matrix (normally the log-normalised highly variable genes from scanpy/hvg): regresses
+ * obs covariates out of each gene (scanpy's pp.regress_out) and writes the residuals as a dense float32 X with the
+ * cell and gene names. scanpy, on CPU; rapidssinglecell/regressout is the GPU module. The matrix is `matrix`'s, or
+ * `adata`'s when it is null; the covariates are `adata`'s obs columns, matched by cell name (total_counts and
+ * n_genes_by_counts are computed from its counts when it has no such column). `selected`, an optional feature mask
+ * (var['selected']), limits it to those genes. `nnz`, the matrix's stored values, is for memory config. Options in
+ * scanpy_regressout_args (per item) or ext.args (users): --keys (required: obs columns joined by commas),
+ * --matrix-key (default X), --counts-key (default X).
+ */
+process SCANPY_REGRESSOUT {
+    tag id
+    label 'process_medium'
+    container 'community.wave.seqera.io/library/python_pip_scanpy_anndata_pruned:a5329e1ed934ad90'
+
+    ext [
+        prefix: { output_prefix ?: id },
+        args: { scanpy_regressout_args ?: '' },
+    ]
+
+    input:
+    record(id: String, nnz: Long?, adata: Path, matrix: Path?, selected: Path?, scanpy_regressout_args: String?,
+           output_prefix: String?)
+
+    stage:
+    stageAs adata, 'input/*'
+    stageAs matrix, 'matrix/*'
+    stageAs selected, 'selected/*'
+
+    output:
+    record(id: id, regressed: file("${task.ext.prefix}.regress.h5ad"), summary: file("${task.ext.prefix}.regress.json"))
+
+    topic:
+    record(process: task.process, tool: 'scanpy',
+           version: eval("python3 -c \"import importlib.metadata as m; print(m.version('scanpy'))\"")) >> 'versions'
+
+    script:
+    """
+    export OMP_NUM_THREADS=${task.cpus} OPENBLAS_NUM_THREADS=${task.cpus} NUMBA_NUM_THREADS=${task.cpus}
+    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
+    scanpy_regressout.py --adata ${adata} --prefix ${task.ext.prefix} ${matrix ? "--matrix ${matrix}" : ''} \\
+        ${selected ? "--selected ${selected}" : ''} --n-jobs ${task.cpus} ${task.ext.args}
+    """
+
+    stub:
+    """
+    touch ${task.ext.prefix}.regress.h5ad
+    echo '{"step": "regress"}' > ${task.ext.prefix}.regress.json
+    """
+}
