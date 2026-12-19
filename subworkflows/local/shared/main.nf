@@ -66,7 +66,7 @@ workflow SHARED {
     }
 
     // STEP 3: ANNDATA_INSPECT, once per shared dataset
-    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz), 6, e.g. atlas.shared.gex
+    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz, n_spatial_dims), 6, e.g. atlas.shared.gex
     inspected = ANNDATA_INSPECT(
         candidates.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                      output_prefix: d.id) }
@@ -78,6 +78,7 @@ workflow SHARED {
         .map { d -> record(id: d.id, name: d.name, unit: d.unit, modality: d.modality, samples: d.samples, dir: d.dir,
                            shared: null, adata: d.adata, n_obs: d.n_obs.trim().toInteger(),
                            n_batches: d.n_batches.trim().toInteger(), n_labels: d.n_labels.trim().toInteger(),
+                           n_spatial_dims: d.n_spatial_dims.trim().toInteger(),
                            nnz: d.nnz.trim().toLong(),
                            summary: d.summary) }
 }

@@ -106,7 +106,8 @@ record Assay {
 // and its shared is null); a dataset whose dir is null is only the input of its shared one. n_batches counts the
 // values of the --batch_key column (1 without it); nnz, the stored values of the largest matrix, sizes the memory of
 // the steps that load it; n_labels counts the distinct labels of the --label_key column among the cells with one (0
-// without it); summary is ANNDATA_INSPECT's.
+// without it); n_spatial_dims counts the columns of the cells' coordinates, obsm[--spatial_key] (0 without them: the
+// spatial routes refuse the dataset); summary is ANNDATA_INSPECT's.
 record Dataset {
     id: String
     name: String
@@ -119,6 +120,7 @@ record Dataset {
     n_obs: Integer
     n_batches: Integer
     n_labels: Integer
+    n_spatial_dims: Integer
     nnz: Long
     summary: Path
 }

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Summarise a dataset object without loading its matrices: cells, features, stored values, batches and labels.
+"""Summarise a dataset object without loading its matrices: cells, features, stored values, batches, labels and
+coordinates.
 
 Writes <prefix>.inspect.json (n_obs, n_vars, the stored values of each matrix, the batch and label columns and their
-value counts, and n_labels, the distinct labels among the cells with one), and n_obs.txt, n_batches.txt, n_labels.txt
-and nnz.txt for the workflow. nnz is the largest matrix's number of stored
-values (every value of a dense one), which steps that load a matrix size their memory by. Fails on duplicate cell
-names, which would make every later alignment by name ambiguous. A missing batch column counts as one batch; a missing
-label column is reported, not an error.
+value counts, n_labels, the distinct labels among the cells with one, and the coordinates' obsm entry), and n_obs.txt,
+n_batches.txt, n_labels.txt, nnz.txt and n_spatial_dims.txt for the workflow. nnz is the largest matrix's number of
+stored values (every value of a dense one), which steps that load a matrix size their memory by; n_spatial_dims is the
+number of columns of obsm[--spatial-key], 0 without it. Fails on duplicate cell names, which would make every later
+alignment by name ambiguous. A missing batch column counts as one batch; a missing label column is reported, not an
+error.
 """
 
 import argparse
@@ -55,6 +57,16 @@ def column_summary(obs, key, limit=1000):
     }
 
 
+def spatial_dims(store, key):
+    """Columns of obsm[key] (an array, or a data frame's columns), read from its shape alone; 0 without it."""
+    if not key or "obsm" not in store or key not in store["obsm"]:
+        return 0
+    element = store["obsm"][key]
+    if hasattr(element, "keys"):  # a data frame
+        return len(element.attrs.get("column-order", []))
+    return int(element.shape[1]) if len(element.shape) == 2 else 0
+
+
 def n_labels(obs, key):
     """Distinct labels among the cells with one (a value neither missing nor blank); 0 without the column."""
     if not key or key not in obs:
@@ -70,6 +82,7 @@ def main(argv=None):
     parser.add_argument("--prefix", required=True, help="output name prefix")
     parser.add_argument("--batch-key", help="obs column holding the batch")
     parser.add_argument("--label-key", help="obs column holding the cell labels")
+    parser.add_argument("--spatial-key", help="obsm key holding the cells' coordinates")
     args = parser.parse_args(argv)
 
     import pandas as pd
@@ -81,6 +94,7 @@ def main(argv=None):
         var_group = store["var"]
         n_vars = int(var_group[var_group.attrs["_index"]].shape[0])
         nnz = stored_values(store)
+        n_spatial_dims = spatial_dims(store, args.spatial_key)
     finally:
         if hasattr(store, "close"):
             store.close()
@@ -102,6 +116,7 @@ def main(argv=None):
         "n_labels": n_labels(obs, args.label_key),
         "batch": batch,
         "label": label,
+        "spatial": {"key": args.spatial_key, "n_dims": n_spatial_dims},
         "obs_columns": [str(c) for c in obs.columns],
     }
     with open(f"{args.prefix}.inspect.json", "w") as handle:
@@ -114,6 +129,8 @@ def main(argv=None):
         handle.write(f"{summary['n_labels']}\n")
     with open("nnz.txt", "w") as handle:
         handle.write(f"{summary['nnz']}\n")
+    with open("n_spatial_dims.txt", "w") as handle:
+        handle.write(f"{n_spatial_dims}\n")
     if args.batch_key and not batch["present"]:
         print(f"Warning: no obs column {args.batch_key}: the dataset counts as one batch", file=sys.stderr)
     if args.label_key and not label["present"]:

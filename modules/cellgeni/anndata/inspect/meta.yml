@@ -3,8 +3,8 @@ name: cellgeni/anndata/inspect
 version: 0.1.0
 kind: Process
 description: >
-  Summarises an AnnData store without loading its matrices: cells, features, and the value counts of a batch and a
-  label column. Fails on duplicate cell names.
+  Summarises an AnnData store without loading its matrices: cells, features, the value counts of a batch and a
+  label column, and the columns of the cells' coordinates. Fails on duplicate cell names.
 keywords:
   - anndata
   - summary
@@ -32,7 +32,7 @@ input:
       pattern: "*.{h5ad,zarr}"
     - name: anndata_inspect_args
       type: string
-      description: Optional per-item options (--batch-key, --label-key); ext.args, set by users, replaces them.
+      description: Optional per-item options (--batch-key, --label-key, --spatial-key); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -56,6 +56,9 @@ output:
     - name: nnz
       type: string
       description: Stored values of the largest matrix (X, raw/X or a layer); every value of a dense one.
+    - name: n_spatial_dims
+      type: string
+      description: Columns of the cells' coordinates, obsm[--spatial-key]; 0 without them (or without --spatial-key).
 topics:
   - - name: process
       type: string
