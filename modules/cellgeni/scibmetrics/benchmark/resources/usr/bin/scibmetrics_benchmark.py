@@ -8,7 +8,8 @@ matched by cell name.
 
 Which cells and metrics:
 - the cells with a label (a value in --label-key that is neither missing nor blank) get every metric;
-- if those cells are all in one batch, they get the bio-conservation metrics only;
+- if those cells are all in one batch, they get the bio-conservation metrics only (so does a dataset without the
+  --batch-key column, which counts as one batch);
 - if no cell has a label (or the column is missing), every cell gets the label-free metrics: iLISI, kBET over all
   cells ("KBET (global)"; scib-metrics' "KBET" is per label) and pcr_comparison.
 
@@ -142,7 +143,8 @@ def main(argv=None):
         with h5py.File(args.adata, "r") as handle:
             obs = read_elem(handle["obs"])
     if args.batch_key not in obs:
-        raise SystemExit(f"no obs column {args.batch_key} in the dataset")
+        log.warning("no obs column %s in the dataset: its cells count as one batch", args.batch_key)
+        obs[args.batch_key] = "all"
     names, embedding = read_slim(args.embedding, args.key)
     missing = names.difference(obs.index)
     if len(missing):
@@ -194,7 +196,9 @@ def main(argv=None):
                                     for f in dataclasses.fields(BatchCorrection)})
         bm = Benchmarker(
             adata, batch_key=args.batch_key, label_key=args.label_key, embedding_obsm_keys=["X_run"],
-            pre_integrated_embedding_obsm_key="X_pre" if baseline is not None else None,
+            # without a baseline, scib-metrics would compute a PCA of X, which a slim object does not have; the
+            # pre-integrated embedding serves pcr_comparison only, which is off then
+            pre_integrated_embedding_obsm_key="X_pre" if baseline is not None else "X_run",
             bio_conservation_metrics=BioConservation(),
             batch_correction_metrics=no_pcr if n_batches > 1 else None, n_jobs=args.n_jobs,
         )
