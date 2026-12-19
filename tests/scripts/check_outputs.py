@@ -17,12 +17,14 @@ For every folder with obs_names.txt and embeddings/ (a unit: a dataset's own cel
   processed/tasks/<processed>.h5ad;
 - processed/processed.csv: header name,steps,...; one row per processed/tasks/*.h5ad, the files the embeddings name;
 - models/ holds only tasks/, whose folders (one per task that trained a generative model) each hold model.pt and no
-  folder; every row of a generative model's route (gex:scvi, gex:scanvi, atac:peakvi, multiome:multivi) names a task
-  with a folder there, except from embeddings (no models);
+  folder; every row of a generative model's route (gex:scvi, gex:scanvi, gex:resolvi, gex:scviva, atac:peakvi,
+  multiome:multivi) names a task with a folder there, except from embeddings (no models);
 - embeddings/embeddings.json: each entry has its CSV row's fields, source, source_key and steps (a list);
 - neighbors/neighbors.csv: header name,embedding,task,...,n_missing,device,runtime_s; each row's
   neighbors/connectivities/<name>.npz and neighbors/distances/<name>.npz are n x n;
-- umap/umap.csv only with --umap (umap/runs/*.npy present), header name,key,embedding,task,...,n_dims,n_missing,...
+- umap/umap.csv only with --umap (umap/runs/*.npy present), header name,key,embedding,task,...,n_dims,n_missing,...;
+  plots/spatial/ holds only PNG files, and with --umap a folder with a spatial route's run (gex:resolvi, gex:scviva,
+  gex:banksy: its cells have coordinates) has at least one;
 Across the results:
 - every dataset of index/datasets.csv has embeddings in index/embeddings.csv, its dir is a folder, and no folder is
   left without a dataset;
@@ -109,7 +111,8 @@ def check_layout(folder):
                 fail(f"{entry}: not a CSV or JSON file at the top of {name}/")
 
 
-MODEL_ROUTES = {"gex:scvi", "gex:scanvi", "atac:peakvi", "multiome:multivi"}
+MODEL_ROUTES = {"gex:scvi", "gex:scanvi", "gex:resolvi", "gex:scviva", "atac:peakvi", "multiome:multivi"}
+SPATIAL_ROUTES = {"gex:resolvi", "gex:scviva", "gex:banksy"}
 
 
 def check_models(folder, rows, from_embeddings):
@@ -218,6 +221,15 @@ def check_dataset(folder, from_embeddings=False):
 
     runs_dir = folder / "umap" / "runs"
     umaps = sorted(runs_dir.glob("*.npy")) if runs_dir.is_dir() else []
+    spatial_dir = folder / "plots" / "spatial"
+    figures = sorted(spatial_dir.iterdir()) if spatial_dir.is_dir() else []
+    for figure in figures:
+        if figure.suffix != ".png" or not figure.is_file():
+            fail(f"{figure}: not a PNG file in plots/spatial/")
+    if umaps and not figures and any(r["route"] in SPATIAL_ROUTES for r in rows):
+        fail(f"{folder}: spatial runs, but no figures on the coordinates in plots/spatial/")
+    if figures:
+        summary.append(f"{len(figures)} spatial figures")
     path = folder / "umap" / "umap.csv"
     if umaps and not path.exists():
         fail(f"{folder}: umap/runs/*.npy without umap/umap.csv")

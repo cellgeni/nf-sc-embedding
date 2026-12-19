@@ -88,4 +88,28 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("test_spatial on a GPU: ResolVI and scVIVA train on the GPU") {
+        config "../conf/test_spatial.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                engine = 'gpu'
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def entries = new groovy.json.JsonSlurper().parse(new File("${outputDir}/tissue/embeddings/embeddings.json"))
+                .entries.collectEntries { e -> [e.name, e.steps.collectEntries { st -> [st.step, st.device] }] }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert entries['resolvi'].resolvi == 'gpu' },
+                { assert entries['scviva'].scviva == 'gpu' },
+                // the same folders and cells as on the CPU (tests/main.nf.test)
+                { assert snapshot(Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
 }

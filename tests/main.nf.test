@@ -255,5 +255,52 @@ nextflow_pipeline {
             )
         }
     }
-}
 
+    test("test_spatial: ResolVI, scVIVA and BANKSY on two sections, figures on the coordinates, scored") {
+        config "../conf/test_spatial.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def runs = Outputs.rows("${outputDir}/runs.csv").collectEntries { r -> [r.run, r] }
+            def models = Outputs.rows("${outputDir}/index/models.csv").collect { r -> "${r.dataset}/${r.task}".toString() }
+            def scored = Outputs.rows("${outputDir}/tissue/scib/tissue.gex.scib.csv").collect { r -> r.run }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert runs['resolvi'].steps == 'resolvi' },
+                { assert runs['scviva'].steps == 'scvi>scviva' },
+                { assert runs['banksy'].steps == 'log1pnorm>banksy' },
+                // scviva continues the scvi run's model: one scVI task, and three models per folder
+                { assert models.toSorted() == ['P1.gex', 'tissue.gex'].collectMany { d ->
+                      ['resolvi', 'scvi', 'scviva'].collect { t -> "${d}/${t}".toString() } }.toSorted() },
+                { assert scored.containsAll(['resolvi', 'scviva', 'banksy']) },
+                { assert new File("${outputDir}/tissue/plots/spatial/domain.png").exists() },
+                { assert new File("${outputDir}/samples/P1/plots/spatial/celltype.png").exists() },
+                { assert new File("${outputDir}/report.html").text.contains('<h3>Coordinates</h3>') },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("the spatial routes on objects without coordinates stop the launch") {
+        config "../conf/test.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                runs = 'tests/data/runs_spatial.yml'
+            }
+        }
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert new File("${launchDir}/meta/nextflow.log").text.contains("has no coordinates in obsm['spatial']") }
+            )
+        }
+    }
+}

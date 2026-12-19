@@ -1,0 +1,17 @@
+# The spatial routes on a 360-gene panel: every gene, a few epochs each (the synthetic data is small). scVIVA starts
+# from the latent space of the scVI run with its chain (normalize and select none), so the two share their scVI task;
+# PCA and BANKSY log-normalise.
+- route: gex:pca
+  select: none
+- route: gex:scvi
+  normalize: none
+  select: none
+  scvi_max_epochs: 5
+- route: gex:scviva
+  normalize: none
+  select: none
+  scvi_max_epochs: 5
+  scviva_max_epochs: 3
+- route: gex:resolvi
+  resolvi_max_epochs: 3
+- route: gex:banksy
