@@ -39,6 +39,9 @@ Each route has its own default order:
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `normalized` |
 | `gex:scvi`, `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` (→ `scanvi`) | `normalized` |
+| `gex:resolvi` | `resolvi` (every gene) | `counts` |
+| `gex:scviva` | `scvi` → `scviva` (every gene) | `counts` |
+| `gex:banksy` | `log1pnorm` → `banksy` (every gene) | `normalized` |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `counts` |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `counts` |
 | `atac:peakvi` | `accessible` → `peakvi` | `counts` |

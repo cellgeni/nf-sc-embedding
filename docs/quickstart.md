@@ -43,7 +43,8 @@ cell metadata, on the cells they share), `test_multiome` (pooled and single mult
 and `--multiome_mode all`), `test_10x` (10x `.h5` and mtx inputs), `test_split` (one object split by an obs column),
 `test_grid` (a grid and a dataset filter), `test_scib` (scib scores of the pooled dataset), `test_embeddings`
 (starting from existing embeddings), `test_steps` (normalisation and feature selection in every order),
-`test_integrate` (Harmony and a residual regression) and `test_models` (scVI, scANVI, PeakVI and MultiVI).
+`test_integrate` (Harmony and a residual regression), `test_models` (scVI, scANVI, PeakVI and MultiVI) and
+`test_spatial` (ResolVI, scVIVA and BANKSY on two tissue sections).
 
 ## PBMC10K
 

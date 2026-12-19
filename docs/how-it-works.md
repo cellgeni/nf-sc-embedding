@@ -62,14 +62,16 @@ and `all` does both ([Datasets](guides/datasets.md#multiome-datasets)).
 A **route** is an embedding method for one modality. Each of its runs is a chain of **steps**: a feature selection
 and a normalisation, in either order, then the embedding, with a residual regression before it or a batch
 integration after it when the runs sheet asks. A **multiome route** embeds a gex run and an atac run of a multiome
-dataset's shared cells together, in one step ([Modality integration](methods/multiome/index.md)). Each route has
-default steps:
+dataset's shared cells together, in one step ([Modality integration](methods/multiome/index.md)). A **spatial
+route** also reads the cells' coordinates ([Spatial embedding](methods/spatial/index.md)). Each route has default
+steps:
 
 | Route | Default steps | Pages |
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](methods/normalisation/log1p.md), [Highly variable genes](methods/selection/hvg.md), [PCA](methods/embedding/pca.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](methods/selection/accessible.md), [TF-IDF](methods/normalisation/tfidf.md), [LSI](methods/embedding/lsi.md) |
 | `gex:scvi`, `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` (→ `scanvi`), reading the counts of the selected genes | [scVI](methods/embedding/scvi.md), [scANVI](methods/embedding/scanvi.md) |
+| `gex:resolvi`, `gex:scviva`, `gex:banksy` | `resolvi`; `scvi` → `scviva`; `log1pnorm` → `banksy`: every gene, with the cells' coordinates | [ResolVI](methods/spatial/resolvi.md), [scVIVA](methods/spatial/scviva.md), [BANKSY](methods/spatial/banksy.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral](methods/embedding/spectral.md) |
 | `atac:peakvi` | `accessible` → `peakvi`, reading the counts of the selected peaks | [PeakVI](methods/embedding/peakvi.md) |
 | `multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi` | `wnn`, `mofa`, `multispectral` or `multivi`, after the entry's `gex_run` and `atac_run` | [WNN](methods/multiome/wnn.md), [MOFA+](methods/multiome/mofa.md), [Joint spectral](methods/multiome/joint-spectral.md), [MultiVI](methods/multiome/multivi.md) |

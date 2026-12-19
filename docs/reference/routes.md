@@ -9,7 +9,7 @@ nav_order: 5
 
 A route names an embedding; each of its runs chains up to five steps: a feature selection and a normalisation,
 which the runs sheet chooses and places, a residual regression (`gex:pca`), the embedding, and a batch integration.
-`gex:scanvi` puts an scVI model before its embedding, which continues it. A multiome route has one step, which embeds
+`gex:scanvi` and `gex:scviva` put an scVI model before their embedding, which continues it. A multiome route has one step, which embeds
 a gex run and an atac run together. A run is a route with one chain and one
 set of parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
 `modalitySteps()`, `routeDefaults()` and `stepParams()` in
@@ -25,6 +25,9 @@ set of parameter values on one dataset ([How it works](../how-it-works.md)). The
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md), [PCA](../methods/embedding/pca.md) |
 | `gex:scvi` | `log1pnorm` → `hvg` → `scvi` | `X_<run>`, cells × `scvi_n_latent` | [Highly variable genes](../methods/selection/hvg.md), [scVI](../methods/embedding/scvi.md), [scVI integration](../methods/batch-correction/scvi.md) |
 | `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` → `scanvi` | `X_<run>`, cells × `scvi_n_latent` | [scANVI](../methods/embedding/scanvi.md) |
+| `gex:resolvi` | `resolvi` (every gene's counts) | `X_<run>`, cells × `resolvi_n_latent` | [ResolVI](../methods/spatial/resolvi.md) |
+| `gex:scviva` | `scvi` → `scviva` (every gene's counts) | `X_<run>`, cells × `scviva_n_latent` | [scVIVA](../methods/spatial/scviva.md) |
+| `gex:banksy` | `log1pnorm` → `banksy` (every gene) | `X_<run>`, cells × `banksy_n_comps` | [BANKSY](../methods/spatial/banksy.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [LSI](../methods/embedding/lsi.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [Spectral](../methods/embedding/spectral.md) |
 | `atac:peakvi` | `accessible` → `peakvi` | `X_<run>`, cells × `peakvi_n_latent` | [Accessible features](../methods/selection/accessible.md), [PeakVI](../methods/embedding/peakvi.md) |
@@ -41,12 +44,17 @@ A multiome route runs on a multiome dataset's shared cells, where its runs-sheet
 names of a gex run and an atac run of the sheet) have run; its step reads their products, and its run belongs to the
 folder, listed with the gex dataset ([Modality integration](../methods/multiome/index.md)).
 
-The generative models (`scvi`, `scanvi`, `peakvi`, `multivi`) read the counts, in the features of the matrix the step
+The spatial routes (`gex:resolvi`, `gex:scviva`, `gex:banksy`) also read the cells' coordinates
+(`obsm[--spatial_key]`) and find neighbours within each section (`--slice_key`); a dataset they apply to must have
+coordinates, or the launch stops. They read every gene by default, as spatial panels are chosen in advance
+([Spatial embedding](../methods/spatial/index.md)).
+
+The generative models (`scvi`, `scanvi`, `resolvi`, `scviva`, `peakvi`, `multivi`) read the counts, in the features of the matrix the step
 before them wrote: at their defaults, `gex:scvi` and `gex:scanvi` model the counts of the genes `gex:pca` selects, and
 share its `log1pnorm` and `hvg` tasks. A normalisation is useful to them only for a selection on its values, so a run
 that normalises without selecting afterwards is refused. Each trained model is published in its folder's
-`models/tasks/` ([Outputs](outputs.md#models)). A `gex:scanvi` run continues the scVI model of its `scvi_*`
-parameters, which a `gex:scvi` run of the same parameters shares.
+`models/tasks/` ([Outputs](outputs.md#models)). A `gex:scanvi` or `gex:scviva` run continues the scVI model of its
+`scvi_*` parameters, which a `gex:scvi` run of the same steps and parameters shares.
 
 ## A run's steps
 
@@ -91,6 +99,9 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 | `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
 | `scvi` | gex embedding | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `seed`, `scvi_engine` | scvi-tools | scvi-tools | GPU |
 | `scanvi` | gex embedding | `scanvi_label_key`, `scanvi_max_epochs`, `seed`, `scanvi_engine` (and its `scvi` step's) | scvi-tools | scvi-tools | GPU |
+| `resolvi` | gex embedding | `gex_counts_key`, `spatial_key`, `slice_key`, `resolvi_batch_key`, `resolvi_n_neighbors`, `resolvi_n_latent`, `resolvi_n_hidden`, `resolvi_n_layers`, `resolvi_dropout_rate`, `resolvi_dispersion`, `resolvi_gene_likelihood`, `resolvi_max_epochs`, `resolvi_batch_size`, `resolvi_lr`, `seed`, `resolvi_engine` | scvi-tools | scvi-tools | GPU |
+| `scviva` | gex embedding | `spatial_key`, `slice_key`, `scviva_label_key`, `scviva_batch_key`, `scviva_k_nn`, `scviva_n_latent`, `scviva_n_hidden`, `scviva_n_layers`, `scviva_gene_likelihood`, `scviva_max_epochs`, `seed`, `scviva_engine` (and its `scvi` step's) | scvi-tools | scvi-tools | GPU |
+| `banksy` | gex embedding | `gex_counts_key`, `spatial_key`, `slice_key`, `banksy_lambda`, `banksy_k_geom`, `banksy_max_m`, `banksy_n_comps`, `seed` | pybanksy | none | CPU |
 | `peakvi` | atac embedding | `atac_counts_key`, `peakvi_batch_key`, `peakvi_n_hidden`, `peakvi_n_latent`, `peakvi_max_epochs`, `seed`, `peakvi_engine` | scvi-tools | scvi-tools | GPU |
 | `regress` | gex residual regression | `gex_counts_key`, `regress`, `regress_engine` | scanpy | rapids-singlecell | CPU |
 | `harmony` | batch integration (both) | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `seed`, `harmony_engine` | harmonypy | rapids-singlecell | CPU |
@@ -101,7 +112,7 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 
 An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
 run reads the parameters of its steps; those are the keys its runs-sheet entry may set
-([Runs sheet](runs-sheet.md#keys)). Engines are parameters too, resolved to `cpu` or `gpu` before tasks are named,
+([Runs sheet](runs-sheet.md#keys)), except `spatial_key` and `slice_key`, which are pipeline parameters only. Engines are parameters too, resolved to `cpu` or `gpu` before tasks are named,
 so a CPU run and a GPU run never share a task.
 
 ## After every run
@@ -113,7 +124,7 @@ The kNN graph is computed whatever the flags (a `multiome:wnn` run's is WNN's ow
 |---|---|---|---|---|
 | `neighbors` | `neighbors_n_neighbors`, `neighbors_engine` | scanpy, with scikit-learn's exact search | rapids-singlecell, exact (`brute`) | GPU |
 | `umap` (`--umap`) | the graph, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
-| `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes) | scanpy | none | CPU |
+| `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes), `spatial_key` and `slice_key` (figures on the coordinates) | scanpy | none | CPU |
 | `scib` (`--scib`) | `scib_fraction`, `seed`, `label_key`, `batch_key`, `scib_engine` | scib-metrics (jax) | scib-metrics (jax) | GPU |
 | kNN agreement (`--scib`) | the graphs of a folder's runs | anndata, SciPy | none | CPU |
 
@@ -135,6 +146,9 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `scvi` | `SCVITOOLS_SCVI` | `SCVITOOLS_SCVI` (one image runs on both) |
 | `scanvi` | `SCVITOOLS_SCANVI` | `SCVITOOLS_SCANVI` |
 | `peakvi` | `SCVITOOLS_PEAKVI` | `SCVITOOLS_PEAKVI` |
+| `resolvi` | `SCVITOOLS_RESOLVI` | `SCVITOOLS_RESOLVI` |
+| `scviva` | `SCVITOOLS_SCVIVA` | `SCVITOOLS_SCVIVA` |
+| `banksy` | `PYBANKSY_BANKSY` | |
 | `regress` | `SCANPY_REGRESSOUT` | `RAPIDSSINGLECELL_REGRESSOUT` |
 | `harmony` | `HARMONYPY_HARMONY` | `RAPIDSSINGLECELL_HARMONY` |
 | `wnn` | `MUON_WNN` | |

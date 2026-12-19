@@ -50,7 +50,7 @@ nf-metacells then only builds metacells from embeddings it is given.
 |---|---|---|
 | tic-4101 | Embeddings were subset by row position against a different object; graph_connectivity was 0.19 instead of about 0.80, with no error | Every embedding file carries obs_names. Steps align by name and fail on any mismatch |
 | tic-3970 | Each run wrote two full h5ad copies plus vector PDFs: 1.6 TB in total | Runs write only slim embeddings (cell names, obsm, parameters) and rasterised PNGs, gathered into one slim object per dataset. A copy of the counts with every embedding only on request (`--assemble`) |
-| tic-3970 | ResolVI reads `obsm['X_spatial']`. One spatial graph spanned slides with separate coordinate frames | `--spatial_key` and `--slice_key`; ResolVI fails early when coordinates are missing |
+| tic-3970 | ResolVI reads `obsm['X_spatial']`. One spatial graph spanned slides with separate coordinate frames | `--spatial_key` and `--slice_key`; a spatial run stops the launch when its dataset has no coordinates, and every spatial method finds neighbours within a section [0.5.0] |
 | tic-3970 | X was log-normalised a second time | Recipes read an explicit counts key and check for integer counts. X is never assumed to hold counts |
 | tic-4101 | scvi-tools 1.1.2 → 1.3.2 reordered the scib ranking; scib-metrics 0.5.7 replaced `silhouette_batch` with `bras` | Tool versions are pinned per image and recorded in every run's JSON and in `scib.csv` |
 | tic-4101 | scib on GPU is 14–20× faster. PCA scib never finished on CPU at 1.3M cells. Silhouette metrics take 85% of the time; k-means memory grows with the number of labels; pcr_comparison fails on fragmented GPU memory | scib runs on a stratified subsample (`--scib_fraction`) and defaults to GPU. pcr_comparison is its own pass. Very many labels trigger a warning. Results are written per metric as they finish |
@@ -91,7 +91,7 @@ The samplesheet (`--input`) has the columns `id, dataset, gex, atac, metadata, s
   - A dataset with fewer than two batch values runs no integration routes (with a warning) and no scib.
   - Joint multiome routes combine modalities, not batches, so they run on any dataset.
 - **Other keys:** `--label_key` (default `celltype`: for scib, and a default plot colour), `--gex_counts_key`, `--atac_counts_key`,
-  and `--spatial_key` and `--slice_key` for ResolVI.
+  and `--spatial_key` (default `spatial`) and `--slice_key` (default `sample`) for the spatial routes.
 - **Multiome datasets** (rows giving both modalities): `--multiome_mode` (default `shared`) embeds each modality on
   the cells both share (`shared`), on its own cells (`independent`), or both (`all`). The shared cells are two
   datasets, `<name>.shared.gex` and `<name>.shared.atac`, cut by ANNDATA_INTERSECT to the cell names the two objects
@@ -122,7 +122,9 @@ resolved hyperparameters.
 | `gex:scanvi` | as `gex:scvi` → scVI → scANVI with the labels, continuing that model | scvi-tools | scvi-tools | 0.4.0 |
 | `atac:peakvi` | the counts of the accessible peaks → PeakVI | scvi-tools | scvi-tools | 0.4.0 |
 | `multiome:multivi` | the counts in a gex run's and an atac run's features → MultiVI | scvi-tools | scvi-tools | 0.4.0 |
-| `gex:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
+| `gex:resolvi` | every gene's counts and the coordinates → ResolVI, neighbours per section | scvi-tools | scvi-tools | 0.5.0 |
+| `gex:scviva` | as `gex:scvi` (every gene) → scVI → scVIVA with the labels' niches, from that model's embedding | scvi-tools | scvi-tools | 0.5.0 |
+| `gex:banksy` | log1pnorm (every gene) and the coordinates → BANKSY matrix → PCA | pybanksy, scikit-learn | none | 0.5.0 |
 
 ### Choosing runs
 
@@ -179,7 +181,10 @@ gex: dataset counts object
      │   └─ PCA                                             +pca_*        → gex:pca, select_on counts
      ├─ PCA  of the selected genes' counts                  +pca_*        → gex:pca, normalize none
      ├─ SCVI  on the selected genes' counts                 +scvi_*       → gex:scvi
-     └─ RESOLVI  the same, + spatial                        +resolvi_*    → gex:resolvi
+     │   └─ SCVIVA  + coordinates, labels, scVI's embedding  +scviva_*    → gex:scviva
+     └─ RESOLVI  the same, + coordinates                     +resolvi_*    → gex:resolvi
+     (the spatial routes select no gene by default: their steps hang off the counts object, and BANKSY off
+      LOG1PNORM of every gene)
 atac: dataset counts object
  ├─ ACCESSIBLE  on the counts: a peak mask                  key: accessible_*
  │   ├─ TFIDF  the selected peaks, totals over every peak   +tfidf_*
@@ -235,12 +240,14 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ SHARED      --multiome_mode shared or all, per multiome dataset: ANNDATA_INTERSECT (gex and atac cut to the cells
  │             they share, in one order), then ANNDATA_INSPECT; two datasets in one unit
  ├ runs        per dataset: one Run per spec that applies to it, carrying the dataset's object, nnz, batch count,
- │             unit and the unit's run count
+ │             unit and the unit's run count; a dataset a spatial run applies to must have coordinates
+ │             (ANNDATA_INSPECT counts their columns), or the launch stops [0.5.0]
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
  │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA |
  │             RAPIDSSINGLECELL_PCA (by the task's engine)
  │             SCANPY_REGRESSOUT | RAPIDSSINGLECELL_REGRESSOUT before the PCA (regress) [0.2.0]; gex:nmf,
- │             gex:scvi, gex:resolvi [later]
+ │             gex:scvi, gex:scanvi [0.4.0]; SCVITOOLS_RESOLVI, SCVITOOLS_SCVIVA (after SCVITOOLS_SCVI),
+ │             PYBANKSY_BANKSY [0.5.0]
  ├ EMBED_ATAC  the same for both routes: SNAPATAC2_SELECTFEATURES_BEFORE (a mask) → ATAC_TFIDF →
  │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | CUPY_LSI or SNAPATAC2_SPECTRAL |
  │             CUPY_SPECTRAL (by the task's engine); the routes share every step before the embedding

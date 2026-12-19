@@ -34,6 +34,8 @@ Parameters marked **per run** can also be set in a runs-sheet entry, where a lis
 | `--batch_key` | `sample` | The obs column holding the batch, for figures and scib. Pooling fills it with the samplesheet ids, unless every pooled object has it already. |
 | `--label_key` | `celltype` | The obs column holding cell labels, for figures and scib's bio-conservation metrics. |
 | `--multiome_mode` | `shared` | Datasets and samples whose rows give both modalities: embed gex and atac on the cells they share, side by side in the dataset's folder (`shared`), each on its own cells in `<folder>/gex` and `<folder>/atac` (`independent`), or both (`all`). `shared` needs every sample of such a dataset to give both; `all` leaves the others out of the shared cells, with a warning. A dataset with one modality runs on its own cells, whatever the mode ([Datasets](../guides/datasets.md#multiome-datasets)). Not read with `--embeddings`. |
+| `--spatial_key` | `spatial` | The obsm key of the cells' coordinates (x and y first). The spatial routes read them, and the figures show the cells at them; a dataset that a spatial run applies to must have them, or the launch stops ([Spatial embedding](../methods/spatial/index.md)). |
+| `--slice_key` | `sample` | The obs column naming each cell's tissue section: spatial neighbours are found within a section, and the figures on the coordinates have a panel per section. Pooling fills it with the samplesheet ids, as for `--batch_key`; a dataset without it is one section. |
 
 ## Runs
 
@@ -58,6 +60,8 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 | `--scanvi_engine` | `--engine` | **Per run.** scANVI (`auto`: GPU). |
 | `--peakvi_engine` | `--engine` | **Per run.** PeakVI (`auto`: GPU). |
 | `--multivi_engine` | `--engine` | **Per run.** MultiVI (`auto`: GPU). |
+| `--resolvi_engine` | `--engine` | **Per run.** ResolVI (`auto`: GPU). |
+| `--scviva_engine` | `--engine` | **Per run.** scVIVA (`auto`: GPU). |
 | `--neighbors_engine` | `--engine` | kNN graphs. |
 | `--umap_engine` | `--engine` | UMAPs. |
 | `--scib_engine` | `--engine` | scib-metrics. |
@@ -130,8 +134,8 @@ gex and atac runs its entry names (`gex_run`, `atac_run`: runs-sheet keys, with 
 
 scvi-tools models of the counts ([Routes and steps](routes.md#routes)): scVI and scANVI (`gex:scvi`, `gex:scanvi`),
 PeakVI (`atac:peakvi`) and MultiVI (`multiome:multivi`). Each reads the counts in its run's features, trains on the
-GPU by default, and publishes its model ([Outputs](outputs.md#models)). A batch key of `none` models no batch; a
-dataset without the column stops the task.
+GPU by default, and publishes its model ([Outputs](outputs.md#models)). A batch key of `none` models no batch, and a
+dataset without the column is one batch (a single sample has no `sample` column).
 
 | Parameter | Default | |
 |---|---|---|
@@ -159,6 +163,41 @@ dataset without the column stops the task.
 
 [scVI](../methods/embedding/scvi.md), [scANVI](../methods/embedding/scanvi.md),
 [PeakVI](../methods/embedding/peakvi.md) and [MultiVI](../methods/multiome/multivi.md) explain them.
+
+## Spatial embeddings
+
+Embeddings that read the cells' coordinates (`--spatial_key`) within each section (`--slice_key`): ResolVI and scVIVA
+(`gex:resolvi`, `gex:scviva`; scvi-tools, on the GPU by default, their models published) and BANKSY (`gex:banksy`).
+They read every gene by default. A batch key of `none` models no batch, and a dataset without the column is one batch.
+
+| Parameter | Default | |
+|---|---|---|
+| `--resolvi_batch_key` | `--batch_key` | **Per run.** The obs column ResolVI models as the batch. |
+| `--resolvi_n_neighbors` | `10` | **Per run.** Spatial neighbours per cell from which ResolVI models counts diffusing into it. |
+| `--resolvi_n_latent` | `10` | **Per run.** Latent dimensions: the embedding's. |
+| `--resolvi_n_hidden` | `32` | **Per run.** Hidden units per layer, except the encoder's (128). |
+| `--resolvi_n_layers` | `2` | **Per run.** Hidden layers. |
+| `--resolvi_dropout_rate` | `0.05` | **Per run.** Dropout rate of the networks. |
+| `--resolvi_dispersion` | `gene` | **Per run.** The negative binomial's dispersion: per gene (`gene`) or per gene and batch (`gene-batch`). |
+| `--resolvi_gene_likelihood` | `nb` | **Per run.** The count distribution: `nb` or `poisson`. |
+| `--resolvi_max_epochs` | `50` | **Per run.** Training epochs, all of them run. |
+| `--resolvi_batch_size` | `512` | **Per run.** Cells per minibatch. |
+| `--resolvi_lr` | `0.003` | **Per run.** The learning rate. |
+| `--scviva_label_key` | `--label_key` | **Per run.** The obs column of the cell types whose mix in each niche scVIVA models; cells without one form one more type, `unlabelled`. |
+| `--scviva_batch_key` | `--batch_key` | **Per run.** The obs column scVIVA models as the batch. |
+| `--scviva_k_nn` | `20` | **Per run.** Spatial neighbours that make each cell's niche. |
+| `--scviva_n_latent` | `10` | **Per run.** Latent dimensions: the embedding's. |
+| `--scviva_n_hidden` | `128` | **Per run.** Hidden units per layer. |
+| `--scviva_n_layers` | `1` | **Per run.** Hidden layers. |
+| `--scviva_gene_likelihood` | `poisson` | **Per run.** The count distribution: `zinb`, `nb` or `poisson`. |
+| `--scviva_max_epochs` | | **Per run.** Training epochs. Default: scvi-tools' heuristic, as scVI's. |
+| `--banksy_lambda` | `0.2` | **Per run.** The neighbourhood's weight, from 0 to 1: 0.2 for cell types, 0.8 for tissue domains. |
+| `--banksy_k_geom` | `15` | **Per run.** Spatial neighbours of the neighbourhood mean (twice as many for the gradient). |
+| `--banksy_max_m` | `1` | **Per run.** The azimuthal Gabor filter's highest order: 0, the neighbourhood mean only; 1, its gradient too. |
+| `--banksy_n_comps` | `20` | **Per run.** Principal components of the BANKSY matrix: the embedding's dimensions. |
+
+[ResolVI](../methods/spatial/resolvi.md), [scVIVA](../methods/spatial/scviva.md) and
+[BANKSY](../methods/spatial/banksy.md) explain them; a `gex:scviva` run's scVI step reads the `scvi_*` parameters.
 
 ## kNN graph
 
@@ -199,7 +238,7 @@ Read only with `-profile sanger`.
 | Parameter | Default | |
 |---|---|---|
 | `--gpu_queue` | `gpu` | LSF queue of GPU tasks: `gpu`, `tiger22-inference` or `cub22-inference`. |
-| `--gpu_gmem` | `40000` | GPU memory (MB) asked for per GPU task, 8000 more on each retry. 40000 or more keeps RAPIDS jobs off V100s. The scvi-tools models (`scvi`, `scanvi`, `peakvi`, `multivi`) ask for 10000 instead, which V100s can take. |
+| `--gpu_gmem` | `40000` | GPU memory (MB) asked for per GPU task, 8000 more on each retry. 40000 or more keeps RAPIDS jobs off V100s. The scvi-tools models (`scvi`, `scanvi`, `peakvi`, `multivi`, `resolvi`, `scviva`) ask for 10000 instead, which V100s can take. |
 | `--costcode` | | LSF cost code (`-G`): `s4690` for `tiger22-inference` and `cub22-inference`. |
 
 ## Help
@@ -215,7 +254,7 @@ These take one dash.
 
 | Option | |
 |---|---|
-| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_integrate`, `test_multiome`, `test_models`. |
+| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_integrate`, `test_multiome`, `test_models`, `test_spatial`. |
 | `-resume` | Reuse the tasks of the last run that have not changed ([Reruns and `-resume`](../guides/reruns.md)). |
 | `-c <file>` | A config file: resources, `ext.args` for a step, executor settings. |
 | `-params-file <file>` | Parameters as YAML or JSON. |

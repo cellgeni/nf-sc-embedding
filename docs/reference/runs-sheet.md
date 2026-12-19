@@ -18,8 +18,8 @@ nav_order: 3
 
 | Key | Required | Value |
 |---|---|---|
-| `route` | yes | `gex:pca`, `gex:scvi`, `gex:scanvi`, `atac:lsi`, `atac:spectral`, `atac:peakvi`, `multiome:wnn`, `multiome:mofa`, `multiome:spectral` or `multiome:multivi` ([Routes and steps](routes.md)) |
-| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
+| `route` | yes | `gex:pca`, `gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`, `gex:banksy`, `atac:lsi`, `atac:spectral`, `atac:peakvi`, `multiome:wnn`, `multiome:mofa`, `multiome:spectral` or `multiome:multivi` ([Routes and steps](routes.md)) |
+| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `resolvi`, `scviva`, `banksy`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
 | `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality (a multiome route's: every dataset with shared cells) |
 | `gex_run`, `atac_run` | multiome routes | The names of the gex run and the atac run a multiome route embeds together ([Multiome routes](#multiome-routes)) |
 | `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
@@ -47,10 +47,14 @@ The parameters each step reads:
 | `multispectral` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` |
 | `scvi` | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `scvi_engine`, `seed` |
 | `scanvi` | `scanvi_label_key`, `scanvi_max_epochs`, `scanvi_engine`, `seed` |
+| `resolvi` | `gex_counts_key`, `resolvi_batch_key`, `resolvi_n_neighbors`, `resolvi_n_latent`, `resolvi_n_hidden`, `resolvi_n_layers`, `resolvi_dropout_rate`, `resolvi_dispersion`, `resolvi_gene_likelihood`, `resolvi_max_epochs`, `resolvi_batch_size`, `resolvi_lr`, `resolvi_engine`, `seed` |
+| `scviva` | `scviva_label_key`, `scviva_batch_key`, `scviva_k_nn`, `scviva_n_latent`, `scviva_n_hidden`, `scviva_n_layers`, `scviva_gene_likelihood`, `scviva_max_epochs`, `scviva_engine`, `seed` |
+| `banksy` | `gex_counts_key`, `banksy_lambda`, `banksy_k_geom`, `banksy_max_m`, `banksy_n_comps`, `seed` |
 | `peakvi` | `atac_counts_key`, `peakvi_batch_key`, `peakvi_n_hidden`, `peakvi_n_latent`, `peakvi_max_epochs`, `peakvi_engine`, `seed` |
 | `multivi` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multivi_batch_key`, `multivi_n_hidden`, `multivi_n_latent`, `multivi_max_epochs`, `multivi_engine`, `seed` |
 
-[Parameters](parameters.md) gives each one's values and default.
+[Parameters](parameters.md) gives each one's values and default. The spatial steps also read `--spatial_key` and
+`--slice_key`, which name the same things in every dataset and are pipeline parameters only.
 
 ## Steps
 

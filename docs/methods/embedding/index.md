@@ -29,6 +29,7 @@ integration scores) works on those vectors.
 | [scANVI](scanvi.md) | generative model, with labels | `gex:scanvi` | in the pipeline (0.4.0) |
 | [PeakVI](peakvi.md) | generative model | `atac:peakvi` | in the pipeline (0.4.0) |
 
+Spatial data has methods of its own, which read the cells' coordinates too: [Spatial embedding](../spatial/index.md).
 The steps before the embedding have pages of their own: [Normalisation](../normalisation/index.md) and
 [Feature selection](../selection/index.md). Batch effects are corrected before, inside or after the embedding:
 [Batch correction](../batch-correction/index.md).

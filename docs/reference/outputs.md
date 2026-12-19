@@ -83,8 +83,9 @@ atlas/gex/
   embeddings/runs/<run>.npy       one run's embedding, cells x components (float32)
   processed/processed.csv         one row per matrix an embedding read: its name, steps and their parameters
   processed/tasks/<task>.h5ad     one such matrix (X only), named after the task that wrote it
-  models/tasks/<task>/            a trained generative model (scVI, scANVI, PeakVI, MultiVI), named after the task
-                                  that trained it: model.pt (scvi-tools' save) and history.csv (its training curves)
+  models/tasks/<task>/            a trained generative model (scVI, scANVI, PeakVI, MultiVI, ResolVI, scVIVA), named
+                                  after the task that trained it: model.pt (scvi-tools' save) and history.csv (its
+                                  training curves)
   neighbors/neighbors.csv         one row per run's kNN graph: its embedding, task and parameters
   neighbors/neighbors.json        the same entries, each with its step summary
   neighbors/connectivities/<run>.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
@@ -93,6 +94,8 @@ atlas/gex/
   umap/runs/<run>.npy             one run's UMAP, cells x 2 (--umap)
   plots/<colour>[.<page>].png     every run of the dataset side by side (--umap, two or more runs)
   plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
+  plots/spatial/<colour>.png      the cells at their coordinates, a panel per section (--umap, a dataset with
+                                  obsm[--spatial_key]; cells.png without colours)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
                                   every run that shares it, so the run column holds the task id
   scib/atlas.gex.scib.csv         every run's scores, with Bio conservation, Batch correction and Total (--scib)
@@ -253,9 +256,9 @@ x = ad.read_h5ad("results/S1/processed/tasks/hvg-01.h5ad")   # cells x selected 
 
 ## Models
 
-`models/tasks/` holds the generative models the runs trained (`gex:scvi`, `gex:scanvi`, `atac:peakvi`,
-`multiome:multivi`), once per task, named after it: a `gex:scanvi` run has two, its scVI model and the scANVI model
-that continues it, and a `gex:scvi` run with the same `scvi_*` parameters shares the first. For a folder with an
+`models/tasks/` holds the generative models the runs trained (`gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`,
+`atac:peakvi`, `multiome:multivi`), once per task, named after it: a `gex:scanvi` or `gex:scviva` run has two, its
+scVI model and the model that continues it, and a `gex:scvi` run with the same `scvi_*` parameters shares the first. For a folder with an
 scVI run and an scANVI run at their defaults:
 
 ```
@@ -282,8 +285,10 @@ atlas/gex/models/
   ```
 
   A MultiVI model loads with a MuData of the shared folder's two objects (`rna` and `atac`).
+  ResolVI and scVIVA load the same way (`scvi.external.RESOLVI`, `scvi.external.SCVIVA`), after their own setup:
+  ResolVI's spatial neighbours (`setup_anndata`) and scVIVA's niches (`preprocessing_anndata`), within each section.
 - **`index/models.csv`** lists every model: id (`<dataset>.<task>`), dataset, dir, task, step (`scvi`, `scanvi`,
-  `peakvi` or `multivi`) and model (the folder).
+  `resolvi`, `scviva`, `peakvi` or `multivi`) and model (the folder).
 
 ## kNN graphs
 
@@ -333,6 +338,8 @@ scib baselines have no row.
 table is embedded, so it can be mailed or opened anywhere. It has a section per folder, in the order of the folders'
 ids, with:
 
+- the figures on the cells' coordinates (`plots/spatial/<colour>.png`, with `--umap`, for a dataset with
+  coordinates), under "Coordinates";
 - the comparison figures (`plots/<colour>.png`, with `--umap`): every run side by side, one figure per colour;
 - the scib table and scib-metrics' figure (with `--scib`);
 - the kNN agreement table and heatmap (with `--scib`, two or more runs);

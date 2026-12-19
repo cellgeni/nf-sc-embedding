@@ -1,16 +1,21 @@
 # nf-sc-embedding
 
-Cell embeddings of scRNA-seq, scATAC-seq and multiome AnnData, for single samples or pooled datasets, with
-hyperparameter grids, UMAP figures and [scib-metrics](https://scib-metrics.readthedocs.io/) scores. Every
-GPU-capable step runs on CPU or GPU, chosen per step.
+Cell embeddings of scRNA-seq, scATAC-seq, multiome and spatial AnnData, for single samples or pooled datasets, with
+hyperparameter grids, batch correction, UMAP figures, [scib-metrics](https://scib-metrics.readthedocs.io/) scores and
+an HTML report. Every GPU-capable step runs on CPU or GPU, chosen per step.
 
 It serves [nf-metacells](https://github.com/cellgeni/nf-metacells): `index/embeddings.csv` gives, for every run, a
 counts object and an embedding of the same cells.
 
 | Modality | Routes | Planned |
 |---|---|---|
-| gex | `pca` (log-normalise → highly variable genes → PCA) | NMF, spectral, scVI, Harmony, residual regression |
-| atac | `lsi` (most accessible peaks → TF-IDF → SVD), `spectral` (the same → spectral embedding) | |
+| gex | `pca` (log-normalise → highly variable genes → PCA), `scvi`, `scanvi` | NMF, spectral |
+| gex, spatial | `resolvi`, `scviva`, `banksy` (with the cells' coordinates, per tissue section) | |
+| atac | `lsi` (most accessible peaks → TF-IDF → SVD), `spectral` (the same → spectral embedding), `peakvi` | |
+| multiome | `wnn`, `mofa`, `spectral` (joint), `multivi`, from a gex run and an atac run | |
+
+Any run's embedding can be corrected with Harmony (`integrate: harmony`), and a PCA can follow a residual
+regression (`regress`).
 
 Each run's normalisation and feature selection are steps of their own, which the runs sheet can reorder or leave
 out, and the matrix each embedding read is published with it.
