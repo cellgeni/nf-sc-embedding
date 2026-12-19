@@ -61,7 +61,7 @@ include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
 include { REPORT_HTML } from './modules/cellgeni/report/html'
-include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
+include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs; spatialSteps } from './workflows/routes'
 include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Model; Plots } from './workflows/types'
 include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
@@ -81,6 +81,10 @@ params {
     batch_key: String = 'sample'
     label_key: String = 'celltype'
     multiome_mode: String = 'shared'
+    // Spatial data: each cell's coordinates (an obsm key) and slice (an obs column: the cells of one slice share a
+    // coordinate frame; a dataset without the column is one slice)
+    spatial_key: String = 'spatial'
+    slice_key: String = 'sample'
 
     // Runs (with --input)
     runs: Path?
@@ -96,6 +100,8 @@ params {
     scanvi_engine: String?
     peakvi_engine: String?
     multivi_engine: String?
+    resolvi_engine: String?
+    scviva_engine: String?
     neighbors_engine: String?
     umap_engine: String?
     scib_engine: String?
@@ -154,6 +160,32 @@ params {
     multivi_n_hidden: Integer?
     multivi_n_latent: Integer?
     multivi_max_epochs: Integer = 500
+
+    // Spatial embeddings (gex): ResolVI and scVIVA (scvi-tools), BANKSY (pybanksy). Their batch columns default to
+    // --batch_key, scVIVA's labels to --label_key; unset sizes and epochs are the tools' defaults.
+    resolvi_batch_key: String?
+    resolvi_n_neighbors: Integer = 10
+    resolvi_n_latent: Integer = 10
+    resolvi_n_hidden: Integer = 32
+    resolvi_n_layers: Integer = 2
+    resolvi_dropout_rate: Float = 0.05
+    resolvi_dispersion: String = 'gene'
+    resolvi_gene_likelihood: String = 'nb'
+    resolvi_max_epochs: Integer = 50
+    resolvi_batch_size: Integer = 512
+    resolvi_lr: Float = 0.003
+    scviva_label_key: String?
+    scviva_batch_key: String?
+    scviva_k_nn: Integer = 20
+    scviva_n_latent: Integer = 10
+    scviva_n_hidden: Integer = 128
+    scviva_n_layers: Integer = 1
+    scviva_gene_likelihood: String = 'poisson'
+    scviva_max_epochs: Integer?
+    banksy_lambda: Float = 0.2
+    banksy_k_geom: Integer = 15
+    banksy_max_m: Integer = 1
+    banksy_n_comps: Integer = 20
 
     // kNN graph of every embedding
     neighbors_n_neighbors: Integer = 15
@@ -263,6 +295,33 @@ workflow {
         multivi_n_latent: params.multivi_n_latent,
         multivi_max_epochs: params.multivi_max_epochs,
         multivi_engine: params.multivi_engine,
+        spatial_key: params.spatial_key,
+        slice_key: params.slice_key,
+        resolvi_batch_key: params.resolvi_batch_key ?: params.batch_key,
+        resolvi_n_neighbors: params.resolvi_n_neighbors,
+        resolvi_n_latent: params.resolvi_n_latent,
+        resolvi_n_hidden: params.resolvi_n_hidden,
+        resolvi_n_layers: params.resolvi_n_layers,
+        resolvi_dropout_rate: params.resolvi_dropout_rate,
+        resolvi_dispersion: params.resolvi_dispersion,
+        resolvi_gene_likelihood: params.resolvi_gene_likelihood,
+        resolvi_max_epochs: params.resolvi_max_epochs,
+        resolvi_batch_size: params.resolvi_batch_size,
+        resolvi_lr: params.resolvi_lr,
+        resolvi_engine: params.resolvi_engine,
+        scviva_label_key: params.scviva_label_key ?: params.label_key,
+        scviva_batch_key: params.scviva_batch_key ?: params.batch_key,
+        scviva_k_nn: params.scviva_k_nn,
+        scviva_n_latent: params.scviva_n_latent,
+        scviva_n_hidden: params.scviva_n_hidden,
+        scviva_n_layers: params.scviva_n_layers,
+        scviva_gene_likelihood: params.scviva_gene_likelihood,
+        scviva_max_epochs: params.scviva_max_epochs,
+        scviva_engine: params.scviva_engine,
+        banksy_lambda: params.banksy_lambda,
+        banksy_k_geom: params.banksy_k_geom,
+        banksy_max_m: params.banksy_max_m,
+        banksy_n_comps: params.banksy_n_comps,
         seed: params.seed,
     ]
     def specs = params.runs != null
@@ -278,8 +337,8 @@ workflow {
     //                                   cell names (--barcode_column, or --original_names_key, the original
     //                                   names, with --barcode_delimiter)
     //   concat_args   '--join outer'    ADATA_CONCAT
-    //   inspect_args  "--batch-key 'sample' --label-key 'celltype'"   ANNDATA_INSPECT
-    //   plot_args     "--dpi 150 --counts-key 'X'"                    SCANPY_PLOTEMBEDDING
+    //   inspect_args  "--batch-key 'sample' --label-key 'celltype' --spatial-key 'spatial'"   ANNDATA_INSPECT
+    //   plot_args     "--dpi 150 --counts-key 'X' --spatial-key 'spatial' --slice-key 'sample'"   SCANPY_PLOTEMBEDDING
     //   scib_args     "--batch-key 'sample' --label-key 'celltype' --fraction 1.0 --seed 4"   SCIBMETRICS_BENCHMARK
     def name_args = params.barcode_delimiter
         ? "--index-unique '${params.barcode_delimiter}' --keep-obs-names '${params.original_names_key}'"
@@ -289,8 +348,10 @@ workflow {
         : (params.barcode_delimiter ? params.original_names_key : null)
     def attach_args = attach_on ? "--on '${attach_on}'" : ''
     def concat_args = "--join ${params.concat_join}"
-    def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}'"
-    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}'"
+    def inspect_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
+        "--spatial-key '${params.spatial_key}'"
+    def plot_args = "--dpi ${params.plot_dpi} --counts-key '${params.gex_counts_key}' " +
+        "--spatial-key '${params.spatial_key}' --slice-key '${params.slice_key}'"
     def scib_args = "--batch-key '${params.batch_key}' --label-key '${params.label_key}' " +
         "--fraction ${params.scib_fraction} --seed ${params.seed}"
     // Engines of the kNN graph, UMAP and scib-metrics (a route step's engine is a run parameter, resolved in
@@ -363,6 +424,24 @@ workflow {
     datasets = built.filter { d -> d.dir != null }.mix(shared).mix(given.datasets)
 
     // STEP 4: runs
+    // located: Dataset, 15, e.g. atlas.gex: the same datasets, each checked to have coordinates when a run that applies
+    // to it reads them (a spatial step: spatialSteps in workflows/routes.nf); one without them stops the run here,
+    // before any of its runs starts. (A map: an error raised in flatMap is reported only as an
+    // UndeclaredThrowableException.)
+    located = datasets.map { d ->
+        def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac', 'multiome']
+        def own = d.unit != d.id && d.modality == 'gex' ? ['gex', 'multiome'] : [d.modality]
+        def spatial = unitSpecs(specs, baselines, unit, d.name, d.n_batches)
+            .findAll { s -> s.modality in own && s.steps.any { step -> step in spatialSteps() } }
+            .collect { s -> s.run }.toList()
+        if (spatial && d.n_spatial_dims < 2) {
+            def readers = spatial.size() == 1 ? "run ${spatial[0]} reads" :
+                "runs ${spatial.subList(0, spatial.size() - 1).join(', ')} and ${spatial[-1]} read"
+            error("Dataset ${d.id} has no coordinates in obsm['${params.spatial_key}'], which ${readers}: give their " +
+                  "obsm key with --spatial_key, or leave the dataset out of those runs with their `datasets` patterns")
+        }
+        d
+    }
     // runs: Run, 59, e.g. atlas.gex.pca_grid-01. Each dataset gets every run of its modality whose `datasets`
     // patterns match its name (an empty list matches every name; a shared dataset's name is its dataset's, atlas),
     // with what later steps need from the dataset and its unit's run count: atlas.gex has 5 runs, pbmc.D1.gex 6
@@ -373,7 +452,7 @@ workflow {
     // with two or more batches; the others leave it out, with a warning, and a dataset left with no run is not
     // published. A multiome run is a run of its shared folder's gex dataset, with modality multiome, and applies
     // where both its gex_run and its atac_run do.
-    runs = datasets.flatMap { d ->
+    runs = located.flatMap { d ->
         def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac', 'multiome']
         def matching = unitSpecs(specs, baselines, unit, d.name, 2)
         def applies = unitSpecs(specs, baselines, unit, d.name, d.n_batches)

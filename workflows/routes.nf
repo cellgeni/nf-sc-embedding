@@ -24,6 +24,9 @@ def routeEmbedding() -> Map<String, String> {
         'gex:pca': 'pca',
         'gex:scvi': 'scvi',
         'gex:scanvi': 'scanvi',
+        'gex:resolvi': 'resolvi',
+        'gex:scviva': 'scviva',
+        'gex:banksy': 'banksy',
         'atac:lsi': 'lsi',
         'atac:spectral': 'spectral',
         'atac:peakvi': 'peakvi',
@@ -35,15 +38,21 @@ def routeEmbedding() -> Map<String, String> {
 }
 
 // The steps a route's embedding builds on, between the steps before it and the embedding: scANVI continues a
-// trained scVI model
+// trained scVI model, and scVIVA reads the scVI embedding of each cell's neighbours
 def routeModels() -> Map<String, List<String>> {
-    return ['gex:scanvi': ['scvi']]
+    return ['gex:scanvi': ['scvi'], 'gex:scviva': ['scvi']]
 }
 
 // The steps that read the counts, in the features of the step before them (or its mask): the generative models. A
 // normalisation before one of them only serves a selection on its values (checkPoints).
 def countSteps() -> List<String> {
-    return ['scvi', 'scanvi', 'peakvi']
+    return ['scvi', 'scanvi', 'peakvi', 'resolvi', 'scviva']
+}
+
+// The steps that read the cells' coordinates (obsm[spatial_key] of the counts object): a dataset without them is
+// refused by every run that has one (main.nf, before the runs start)
+def spatialSteps() -> List<String> {
+    return ['resolvi', 'scviva', 'banksy']
 }
 
 // The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
@@ -64,12 +73,16 @@ def chainKeys() -> List<String> {
 // Each route's normalize, select, select_on, regress (gex:pca) and integrate when the runs sheet leaves them out.
 // Without a normalize step, select_on defaults to counts, its only order. scVI and scANVI select the PCA's genes by
 // default (the HVG of the log-normalised values, shared with gex:pca runs of the same parameters) and read their
-// counts; PeakVI selects on the counts and reads them.
+// counts; PeakVI selects on the counts and reads them. The spatial routes read every gene of a spatial panel by
+// default: ResolVI and scVIVA their counts, BANKSY their log-normalised values.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
         'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', integrate: 'none'],
         'gex:scvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'gex:scanvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
+        'gex:resolvi': [normalize: 'none', select: 'none', select_on: 'counts', integrate: 'none'],
+        'gex:scviva': [normalize: 'none', select: 'none', select_on: 'counts', integrate: 'none'],
+        'gex:banksy': [normalize: 'log1pnorm', select: 'none', select_on: 'normalized', integrate: 'none'],
         'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
         'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
         'atac:peakvi': [normalize: 'none', select: 'accessible', select_on: 'counts', integrate: 'none'],
@@ -109,6 +122,17 @@ def stepParams() -> Map<String, List<String>> {
                  'peakvi_engine'],
         multivi: ['gex_run', 'atac_run', 'gex_counts_key', 'atac_counts_key', 'multivi_batch_key', 'multivi_n_hidden',
                   'multivi_n_latent', 'multivi_max_epochs', 'seed', 'multivi_engine'],
+        // The spatial steps read the cells' coordinates and slices too; scVIVA continues its run's scVI step, whose
+        // embedding of each cell's neighbours it reads
+        resolvi: ['gex_counts_key', 'spatial_key', 'slice_key', 'resolvi_batch_key', 'resolvi_n_neighbors',
+                  'resolvi_n_latent', 'resolvi_n_hidden', 'resolvi_n_layers', 'resolvi_dropout_rate',
+                  'resolvi_dispersion', 'resolvi_gene_likelihood', 'resolvi_max_epochs', 'resolvi_batch_size',
+                  'resolvi_lr', 'seed', 'resolvi_engine'],
+        scviva: ['spatial_key', 'slice_key', 'scviva_label_key', 'scviva_batch_key', 'scviva_k_nn', 'scviva_n_latent',
+                 'scviva_n_hidden', 'scviva_n_layers', 'scviva_gene_likelihood', 'scviva_max_epochs', 'seed',
+                 'scviva_engine'],
+        banksy: ['gex_counts_key', 'spatial_key', 'slice_key', 'banksy_lambda', 'banksy_k_geom', 'banksy_max_m',
+                 'banksy_n_comps', 'seed'],
     ]
 }
 
@@ -120,13 +144,13 @@ def jointInputs() -> List<String> {
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
 def autoGpuSteps() -> List<String> {
-    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'neighbors', 'umap', 'scib']
+    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva', 'neighbors', 'umap', 'scib']
 }
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'peakvi', 'multivi', 'neighbors', 'umap',
-            'scib']
+    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva',
+            'neighbors', 'umap', 'scib']
 }
 
 // A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
@@ -138,6 +162,7 @@ def gpuSteps() -> List<String> {
 //   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
 //   'gex:pca', [..., regress: total_counts, integrate: harmony]  ->  [log1pnorm, hvg, regress, pca, harmony]
 //   'gex:scanvi', [normalize: log1pnorm, select: hvg, select_on: normalized]      ->  [log1pnorm, hvg, scvi, scanvi]
+//   'gex:scviva', [normalize: none, select: none]                                 ->  [scvi, scviva]
 //   'multiome:wnn', [:]                                           ->  [wnn]
 def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     if (route.tokenize(':')[0] == 'multiome') {
@@ -739,6 +764,60 @@ def multiviArgs(values: Map<String, String>) -> String {
         values['multivi_n_hidden'] ? "--n-hidden ${values['multivi_n_hidden']}" : '',
         values['multivi_n_latent'] ? "--n-latent ${values['multivi_n_latent']}" : '',
         "--max-epochs ${values['multivi_max_epochs']}",
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// ResolVI reads the counts in its run's genes, and the coordinates and slices of the counts object
+def resolviArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        "--spatial-key '${values['spatial_key']}'",
+        "--slice-key '${values['slice_key']}'",
+        "--batch-key '${values['resolvi_batch_key']}'",
+        "--n-neighbors ${values['resolvi_n_neighbors']}",
+        "--n-latent ${values['resolvi_n_latent']}",
+        "--n-hidden ${values['resolvi_n_hidden']}",
+        "--n-layers ${values['resolvi_n_layers']}",
+        "--dropout-rate ${values['resolvi_dropout_rate']}",
+        "--dispersion ${values['resolvi_dispersion']}",
+        "--gene-likelihood ${values['resolvi_gene_likelihood']}",
+        "--max-epochs ${values['resolvi_max_epochs']}",
+        "--batch-size ${values['resolvi_batch_size']}",
+        "--lr ${values['resolvi_lr']}",
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// scVIVA reads the same counts as its run's scVI model, and that model's embedding of each cell's niche
+def scvivaArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        "--label-key '${values['scviva_label_key']}'",
+        "--spatial-key '${values['spatial_key']}'",
+        "--slice-key '${values['slice_key']}'",
+        "--batch-key '${values['scviva_batch_key']}'",
+        "--k-nn ${values['scviva_k_nn']}",
+        "--n-latent ${values['scviva_n_latent']}",
+        "--n-hidden ${values['scviva_n_hidden']}",
+        "--n-layers ${values['scviva_n_layers']}",
+        "--gene-likelihood ${values['scviva_gene_likelihood']}",
+        values['scviva_max_epochs'] ? "--max-epochs ${values['scviva_max_epochs']}" : '',
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// BANKSY reads the matrix of the step before it (the counts when its run normalises nothing), and the coordinates and
+// slices of the counts object
+def banksyArgs(values: Map<String, String>) -> String {
+    return [
+        "--matrix-key '${matrixKey(values, 'gex_counts_key')}'",
+        "--spatial-key '${values['spatial_key']}'",
+        "--slice-key '${values['slice_key']}'",
+        "--lambda ${values['banksy_lambda']}",
+        "--k-geom ${values['banksy_k_geom']}",
+        "--max-m ${values['banksy_max_m']}",
+        "--n-comps ${values['banksy_n_comps']}",
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }

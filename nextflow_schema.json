@@ -99,6 +99,18 @@
           ],
           "description": "Datasets and samples with both modalities: embed gex and atac on the cells they share (shared), each on its own cells (independent), or both (all).",
           "help_text": "Applies only to a dataset or sample whose rows give both gex and atac. shared puts the runs of both modalities, on the cells they share, in its folder; independent puts each modality's runs, on its own cells, in <folder>/gex and <folder>/atac; all does both. shared needs every sample of such a dataset to give both modalities; all leaves the others out of the shared cells, with a warning. A dataset or sample with one modality runs on its own cells in its folder, whatever the mode."
+        },
+        "spatial_key": {
+          "type": "string",
+          "default": "spatial",
+          "description": "obsm key of the cells' coordinates: the spatial routes read them, and the figures show the cells at them.",
+          "help_text": "Its first two columns are x and y. A dataset that a spatial run (gex:resolvi, gex:scviva, gex:banksy) reads must have them, or the run stops before any task; a dataset without them gets no figures on its coordinates."
+        },
+        "slice_key": {
+          "type": "string",
+          "default": "sample",
+          "description": "obs column naming each cell's tissue section: spatial neighbours are found within a section, and the figures draw a panel per section.",
+          "help_text": "A pooled dataset of several sections lays them on the same coordinates, so a neighbour search across them would join unrelated cells. Pooling adds the column (with the samplesheet ids, as for --batch_key); a dataset without it is one section."
         }
       }
     },
@@ -138,6 +150,8 @@
         "scanvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scANVI (gex:scanvi): auto trains on the GPU." },
         "peakvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PeakVI (atac:peakvi): auto trains on the GPU." },
         "multivi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of MultiVI (multiome:multivi): auto trains on the GPU." },
+        "resolvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ResolVI (gex:resolvi): auto trains on the GPU." },
+        "scviva_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scVIVA (gex:scviva): auto trains on the GPU." },
         "neighbors_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the kNN graphs (exact search on both)." },
         "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
@@ -257,6 +271,41 @@
         "multivi_max_epochs": { "type": "integer", "default": 500, "minimum": 1, "description": "Most MultiVI training epochs; training stops earlier when the validation loss stops improving." }
       }
     },
+    "spatial_options": {
+      "title": "Spatial embeddings",
+      "type": "object",
+      "fa_icon": "fas fa-map",
+      "description": "Embeddings of gex data that read the cells' coordinates (--spatial_key) within each section (--slice_key): ResolVI and scVIVA (scvi-tools, trained on the GPU by default and published as models) and BANKSY.",
+      "properties": {
+        "resolvi_batch_key": { "type": "string", "description": "obs column ResolVI models as the batch (default: --batch_key; none: no batch)." },
+        "resolvi_n_neighbors": { "type": "integer", "default": 10, "minimum": 1, "description": "Spatial neighbours per cell from which ResolVI models counts diffusing into it." },
+        "resolvi_n_latent": { "type": "integer", "default": 10, "minimum": 1, "description": "ResolVI latent dimensions (gex:resolvi)." },
+        "resolvi_n_hidden": { "type": "integer", "default": 32, "minimum": 1, "description": "Hidden units per layer of ResolVI's networks other than its encoder, which has 128." },
+        "resolvi_n_layers": { "type": "integer", "default": 2, "minimum": 1, "description": "Hidden layers of ResolVI's networks." },
+        "resolvi_dropout_rate": { "type": "number", "default": 0.05, "minimum": 0, "maximum": 1, "description": "Dropout rate of ResolVI's networks." },
+        "resolvi_dispersion": { "type": "string", "default": "gene", "enum": ["gene", "gene-batch"], "description": "ResolVI's dispersion: one per gene, or per gene and batch." },
+        "resolvi_gene_likelihood": { "type": "string", "default": "nb", "enum": ["nb", "poisson"], "description": "ResolVI's count distribution: negative binomial or Poisson." },
+        "resolvi_max_epochs": { "type": "integer", "default": 50, "minimum": 1, "description": "ResolVI training epochs." },
+        "resolvi_batch_size": { "type": "integer", "default": 512, "minimum": 2, "description": "Cells per ResolVI minibatch." },
+        "resolvi_lr": { "type": "number", "default": 0.003, "minimum": 0, "description": "ResolVI's learning rate." },
+        "scviva_label_key": {
+          "type": "string",
+          "description": "obs column of the cell types whose mix in each cell's niche scVIVA models (default: --label_key).",
+          "help_text": "Cells without a value count as one more type, unlabelled; the run fails when the column is missing."
+        },
+        "scviva_batch_key": { "type": "string", "description": "obs column scVIVA models as the batch (default: --batch_key; none: no batch)." },
+        "scviva_k_nn": { "type": "integer", "default": 20, "minimum": 1, "description": "Spatial neighbours that make each cell's niche." },
+        "scviva_n_latent": { "type": "integer", "default": 10, "minimum": 1, "description": "scVIVA latent dimensions (gex:scviva)." },
+        "scviva_n_hidden": { "type": "integer", "default": 128, "minimum": 1, "description": "Hidden units per layer of scVIVA's networks." },
+        "scviva_n_layers": { "type": "integer", "default": 1, "minimum": 1, "description": "Hidden layers of scVIVA's networks." },
+        "scviva_gene_likelihood": { "type": "string", "default": "poisson", "enum": ["zinb", "nb", "poisson"], "description": "scVIVA's count distribution." },
+        "scviva_max_epochs": { "type": "integer", "minimum": 1, "description": "scVIVA training epochs (default: scvi-tools' heuristic, as scVI's)." },
+        "banksy_lambda": { "type": "number", "default": 0.2, "minimum": 0, "maximum": 1, "description": "BANKSY's weight of the neighbourhood: 0.2 for cell types, 0.8 for tissue domains." },
+        "banksy_k_geom": { "type": "integer", "default": 15, "minimum": 1, "description": "Spatial neighbours of BANKSY's neighbourhood mean (twice as many for its gradient)." },
+        "banksy_max_m": { "type": "integer", "default": 1, "minimum": 0, "description": "Highest order of BANKSY's azimuthal Gabor filter: 0, the neighbourhood mean only; 1, its gradient too." },
+        "banksy_n_comps": { "type": "integer", "default": 20, "minimum": 1, "description": "Principal components of the BANKSY matrix (gex:banksy)." }
+      }
+    },
     "neighbors_options": {
       "title": "kNN graph",
       "type": "object",
@@ -351,6 +400,7 @@
     { "$ref": "#/$defs/integration_options" },
     { "$ref": "#/$defs/multiome_options" },
     { "$ref": "#/$defs/model_options" },
+    { "$ref": "#/$defs/spatial_options" },
     { "$ref": "#/$defs/neighbors_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },
