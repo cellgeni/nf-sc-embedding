@@ -244,6 +244,9 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
    modality.
 8. **Figures:** PBMC10K (shared cells) on each method page, and on the step page the three with the `pca` and `lsi`
    runs they read. REQ-85978's sko pairs no sample, so PBMC10K is the real multiome dataset of this release.
+9. **MOFA+ on PBMC10K** (10,849 cells, 5,000 genes, 100,000 peaks) took 8 h 16 min and 19.7 GB, after a first
+   attempt ran out of its 18.5 GB; it kept 1.3 of its 8 CPUs busy on average, so a smaller CPU request would cost it
+   nothing. The page's warning says so. WNN and the joint spectral embedding took about 3 min each.
 
 ## 0.4.0: deep models
 
@@ -301,6 +304,11 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
    stopped at epoch 51:** its validation ELBO was lowest after the first epoch while the training loss kept falling,
    so scvi-tools' early stopping (patience 50) ended it there. That is scvi-tools' default; a run can set
    `peakvi_max_epochs`, but no early-stopping switch is exposed.
+10. **On PBMC10K and the PBMC pair** (`cub22-inference`'s L40S, 2026-12-19): on PBMC10K's 10,849 shared cells scVI
+    took 3.6 min (400 epochs), scANVI 24 s, PeakVI 6 min (stopped at epoch 131) and MultiVI 13 min (epoch 229). The
+    multiome step page's comparison figure now shows MultiVI's inputs too (`scvi`, `peakvi`), eight panels in all. On
+    the PBMC pair, scib's totals: scANVI 0.597, Harmony 0.565, scVI 0.560; scVI mixes the samples more than Harmony
+    (iLISI 0.65 against 0.47), and scANVI's bio conservation (0.53) is scored on the labels it trained on.
 
 ## 0.5.0: spatial
 
