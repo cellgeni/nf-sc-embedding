@@ -150,6 +150,10 @@ classic modality integration (0.3.0), the deep generative models (0.4.0) and spa
 - **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only
   (no baseline, no PCR comparison); before, only datasets with two or more batches were scored. A dataset whose
   object has no `--batch_key` column (a sample on its own) counts as one batch instead of failing.
+- **The modules' cache folders are per user** whatever `TMPDIR` is: `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` go under
+  `${TMPDIR:-/tmp}/nxf-<uid>`. Where LSF passes `TMPDIR=/tmp`, tasks used `/tmp/numba` and `/tmp/matplotlib`, which
+  may belong to another user ("/tmp/matplotlib is not a writable directory"). Every module script changes, so a
+  `-resume` reruns every task.
 
 ## 0.1.1 (2026-12-18)
 

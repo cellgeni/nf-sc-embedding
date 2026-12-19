@@ -417,11 +417,7 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
-- `gpu`-queue host `farm-gpu0203` failed the spectral embedding in 3 of 5 runs of one input, unexplained;
-- the module scripts' cache folder: `${TMPDIR:-/tmp/nxf-$(id -u)}` is `/tmp` itself where LSF sets `TMPDIR=/tmp`
-  (node-10-5-1), so `MPLCONFIGDIR` is `/tmp/matplotlib`, another user's there ("not a writable directory", harmless:
-  matplotlib makes a temporary one). `${TMPDIR:-/tmp}/nxf-$(id -u)` fixes it, as the `scvitools/*` modules have it
-  from the start, but changes the other modules' task hashes: due with the next change that reruns everything.
+- `gpu`-queue host `farm-gpu0203` failed the spectral embedding in 3 of 5 runs of one input, unexplained.
 
 **Methods without a release:**
 

@@ -258,8 +258,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
-  modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under `$TMPDIR`, or
-  `/tmp/nxf-<uid>`: LSF jobs have no `TMPDIR`, and a shared `/tmp/numba` belongs to whoever made it first.
+  modules. Each exports `PYTHONNOUSERSITE=1` and puts `NUMBA_CACHE_DIR` and `MPLCONFIGDIR` under
+  `${TMPDIR:-/tmp}/nxf-$(id -u)`, a folder per user: LSF jobs have no `TMPDIR` or pass the head job's (`/tmp`), and a
+  shared `/tmp/numba` or `/tmp/matplotlib` belongs to whoever made it first.
 - **Memory:** steps that load a count matrix ask for 8 GB plus bytes per stored value (their `nnz` input, counted
   by ANNDATA_INSPECT) in `conf/modules.config`; a GPU module shares its CPU counterpart's pattern and factor. When a
   step's memory use changes, re-measure the factors with `.dev/memory/calibrate.py` (peak RSS per stored value, from
