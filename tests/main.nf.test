@@ -304,4 +304,21 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("Harmony after a generative model stops the launch") {
+        config "../conf/test.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                runs = 'tests/data/runs_harmony_model.yml'
+            }
+        }
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert new File("${launchDir}/meta/nextflow.log").text.contains('scvi corrects for batches itself') }
+            )
+        }
+    }
 }

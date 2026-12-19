@@ -1,0 +1,3 @@
+# Harmony after scVI, which corrects for batches itself: the launch stops before any task runs.
+- route: gex:scvi
+  integrate: harmony

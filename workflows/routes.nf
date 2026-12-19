@@ -298,7 +298,8 @@ def given(row: Map) -> Map {
 
 // The route exists, normalize, select and integrate name steps of its modality (or none), select_on is counts or
 // normalized, regress (gex:pca) names obs columns joined by commas (or none), scale (gex:pca) is zscore, robust or
-// none, and some run of the entry reads every parameter the entry sets (select_on is read by the runs that select)
+// none, integrate is none for a generative model (countSteps: it corrects for batches itself), and some run of the
+// entry reads every parameter the entry sets (select_on is read by the runs that select)
 //   [route: gex:pca, pca_n_comps: 30]                      ->  ok
 //   [route: gex:pca, lsi_n_comps: 30]                      ->  error: Route gex:pca does not read lsi_n_comps
 //   [route: gex:pca, normalize: tfidf]                     ->  error: ... normalize takes log1pnorm or none ...
@@ -308,6 +309,7 @@ def given(row: Map) -> Map {
 //   [route: gex:pca, scale_by: sample]                     ->  error: ... does not read scale_by (scale is none)
 //   [route: gex:scvi, scale: zscore]                       ->  error: ... scale is for gex:pca ...
 //   [route: gex:pca, integrate: harmony, harmony_theta: 1] ->  ok
+//   [route: gex:scvi, integrate: harmony]                  ->  error: ... scvi corrects for batches itself ...
 //   [route: multiome:wnn, gex_run: pca, atac_run: lsi]     ->  ok
 //   [route: multiome:wnn, gex_run: pca]                    ->  error: Route multiome:wnn needs atac_run ...
 //   [route: multiome:wnn, ..., normalize: none]            ->  error: ... takes no normalize ...
@@ -361,6 +363,15 @@ def checkEntry(entry: Map) {
     def badScale = scales.findAll { v -> !(v in ['zscore', 'robust', 'none']) }.toList()
     if (badScale) {
         error("Route ${route}: scale takes zscore, robust or none, not ${badScale.join(', ')}")
+    }
+    def integrates = valuesOf(entry, 'integrate').findAll { v -> v != 'none' }.toList()
+    if (integrates && routeEmbedding()[route] in countSteps()) {
+        def corrected = routeEmbedding().keySet().findAll { r ->
+            !r.startsWith('multiome:') && !(routeEmbedding()[r] in countSteps())
+        }.toList()
+        error("Route ${route}: integrate ${integrates.join(', ')} is for ${corrected.join(', ')}; " +
+              "${routeEmbedding()[route]} corrects for batches itself, in the model (its batch key, default " +
+              '--batch_key): leave integrate out')
     }
     allowed.entrySet().each { a ->
         def bad = valuesOf(entry, a.key).findAll { v -> !(v in a.value) }
