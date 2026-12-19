@@ -1,0 +1,72 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_RESOLVI"
+    script "../main.nf"
+    process "SCVITOOLS_RESOLVI"
+
+    tag "modules"
+    tag "scvitools/resolvi"
+
+    test("P1's spatial slice, every gene, a few epochs on the CPU") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'P1.gex.resolvi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                  features: null, selected: null,
+                                  scvitools_resolvi_args: '--slice-key sample --batch-key sample --n-latent 8 --max-epochs 3 --seed 4',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'P1.gex.resolvi.resolvi.h5ad' },
+                { assert file("${out.model}/model.pt").exists() },
+                { assert file("${out.model}/history.csv").exists() },
+                // no sample column in a single sample: one slice, one batch
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_slices', 'n_batches', 'n_dims',
+                                                  'n_empty_cells', 'cross_slice_neighbours', 'finite', 'epochs',
+                                                  'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("an object without coordinates") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.gex.resolvi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  features: null, selected: null, scvitools_resolvi_args: '--max-epochs 1',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains("no obsm['spatial']") }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'P1.gex.resolvi', engine: null, nnz: null,
+                                  adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                  features: null, selected: null, scvitools_resolvi_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'P1.gex.resolvi.resolvi.h5ad'
+            assert file("${process.out[0][0].model}/model.pt").exists()
+        }
+    }
+}

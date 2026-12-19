@@ -1,0 +1,42 @@
+{
+    "P1's spatial slice, every gene, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_resolvi",
+                "n_obs": 480,
+                "n_features": 360,
+                "n_slices": 1,
+                "n_batches": 1,
+                "n_dims": 8,
+                "n_empty_cells": 0,
+                "cross_slice_neighbours": 0,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "counts_key": "X",
+                    "spatial_key": "spatial",
+                    "slice_key": null,
+                    "batch_key": null,
+                    "n_neighbors": 10,
+                    "n_latent": 8,
+                    "n_hidden": 32,
+                    "n_hidden_encoder": 128,
+                    "n_layers": 2,
+                    "dropout_rate": 0.05,
+                    "dispersion": "gene",
+                    "gene_likelihood": "nb",
+                    "max_epochs": 3,
+                    "batch_size": 512,
+                    "lr": 0.003,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T05:40:13.485802796",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
