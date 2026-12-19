@@ -6,7 +6,9 @@
       "pca_harmony_gpu": 0.686,
       "pca_regress": 0.693,
       "pca_regress_gpu": 0.693,
-      "pca_regress_sample": 0.782
+      "pca_regress_sample": 0.782,
+      "scanvi": 0.079,
+      "scvi": 0.085
     },
     "pca_harmony": {
       "pca": 0.682,
@@ -14,7 +16,9 @@
       "pca_harmony_gpu": 0.974,
       "pca_regress": 0.521,
       "pca_regress_gpu": 0.521,
-      "pca_regress_sample": 0.699
+      "pca_regress_sample": 0.699,
+      "scanvi": 0.079,
+      "scvi": 0.086
     },
     "pca_harmony_gpu": {
       "pca": 0.686,
@@ -22,7 +26,9 @@
       "pca_harmony_gpu": 1.0,
       "pca_regress": 0.522,
       "pca_regress_gpu": 0.522,
-      "pca_regress_sample": 0.702
+      "pca_regress_sample": 0.702,
+      "scanvi": 0.079,
+      "scvi": 0.086
     },
     "pca_regress": {
       "pca": 0.693,
@@ -30,7 +36,9 @@
       "pca_harmony_gpu": 0.522,
       "pca_regress": 1.0,
       "pca_regress_gpu": 1.0,
-      "pca_regress_sample": 0.622
+      "pca_regress_sample": 0.622,
+      "scanvi": 0.075,
+      "scvi": 0.081
     },
     "pca_regress_gpu": {
       "pca": 0.693,
@@ -38,7 +46,9 @@
       "pca_harmony_gpu": 0.522,
       "pca_regress": 1.0,
       "pca_regress_gpu": 1.0,
-      "pca_regress_sample": 0.622
+      "pca_regress_sample": 0.622,
+      "scanvi": 0.075,
+      "scvi": 0.081
     },
     "pca_regress_sample": {
       "pca": 0.782,
@@ -46,7 +56,29 @@
       "pca_harmony_gpu": 0.702,
       "pca_regress": 0.622,
       "pca_regress_gpu": 0.622,
-      "pca_regress_sample": 1.0
+      "pca_regress_sample": 1.0,
+      "scanvi": 0.08,
+      "scvi": 0.087
+    },
+    "scanvi": {
+      "pca": 0.079,
+      "pca_harmony": 0.079,
+      "pca_harmony_gpu": 0.079,
+      "pca_regress": 0.075,
+      "pca_regress_gpu": 0.075,
+      "pca_regress_sample": 0.08,
+      "scanvi": 1.0,
+      "scvi": 0.428
+    },
+    "scvi": {
+      "pca": 0.085,
+      "pca_harmony": 0.086,
+      "pca_harmony_gpu": 0.086,
+      "pca_regress": 0.081,
+      "pca_regress_gpu": 0.081,
+      "pca_regress_sample": 0.087,
+      "scanvi": 0.428,
+      "scvi": 1.0
     }
   },
   "n_batches": 2,
@@ -272,6 +304,78 @@
         "iLISI": 0.115
       },
       "steps": "log1pnorm → hvg → regress → pca"
+    },
+    "scanvi": {
+      "device": "gpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "scanvi": "gpu",
+        "scvi": "gpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/scanvi.celltype.png",
+        "sample": "assets/pbmc_pair/scanvi.sample.png"
+      },
+      "n_dims": 10,
+      "route": "gex:scanvi",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "scanvi": 45.6,
+        "scvi": 324.0
+      },
+      "scib": {
+        "BRAS": 0.779,
+        "Batch correction": 0.695,
+        "Bio conservation": 0.531,
+        "Graph connectivity": 0.702,
+        "Isolated labels": 0.482,
+        "KBET": 0.488,
+        "KMeans ARI": 0.127,
+        "KMeans NMI": 0.571,
+        "PCR comparison": 0.856,
+        "Silhouette label": 0.475,
+        "Total": 0.597,
+        "cLISI": 1.0,
+        "iLISI": 0.652
+      },
+      "steps": "log1pnorm → hvg → scvi → scanvi"
+    },
+    "scvi": {
+      "device": "gpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "scvi": "gpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/scvi.celltype.png",
+        "sample": "assets/pbmc_pair/scvi.sample.png"
+      },
+      "n_dims": 10,
+      "route": "gex:scvi",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "scvi": 324.0
+      },
+      "scib": {
+        "BRAS": 0.795,
+        "Batch correction": 0.649,
+        "Bio conservation": 0.501,
+        "Graph connectivity": 0.636,
+        "Isolated labels": 0.477,
+        "KBET": 0.322,
+        "KMeans ARI": 0.1,
+        "KMeans NMI": 0.489,
+        "PCR comparison": 0.845,
+        "Silhouette label": 0.442,
+        "Total": 0.56,
+        "cLISI": 0.997,
+        "iLISI": 0.649
+      },
+      "steps": "log1pnorm → hvg → scvi"
     }
   },
   "samples": {}

@@ -77,6 +77,15 @@ and Harmony:
 
 {% include pbmc_pair.md runs="pca,pca_harmony,scvi,scanvi" %}
 
+scVI mixes the two samples at least as well as Harmony: iLISI 0.65 against 0.47, and the batch-correction aggregate
+0.65 against 0.64, with bio conservation about the same (0.50 against 0.52). scANVI mixes as well and keeps the
+populations further apart (bio conservation 0.53, the highest of the four), but it was trained on the CellTypist
+labels that scib scores it by, so that score does not measure it independently. In both, a group of PBMC10K cells
+with mixed labels stays apart from the rest. The two models' 15-NN graphs share under 10% of their neighbours with
+the PCA's and 43% with each other: a ten-dimensional latent space learnt from the counts orders each cell's
+neighbours differently from fifty principal components of the log-normalised values, even where both keep the same
+populations apart. The models train on a GPU, so a rerun moves these numbers a little.
+
 ## References
 
 - Lopez, Regier, Cole, Jordan & Yosef 2018, Deep generative modeling for single-cell transcriptomics, *Nature
