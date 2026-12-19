@@ -114,9 +114,9 @@ The UMAP and the scib score of a task are computed once too, and fanned out to e
 
 ## After the embeddings
 
-- **UMAP and figures** (`--umap`, on by default): a kNN graph and a UMAP of every embedding task, then, per
-  folder, one PNG per run and colour, and one comparison figure per colour with a panel per run
-  ([Figures](guides/figures.md)).
+- **UMAP, t-SNE and figures** (`--lowdim`, both by default): a kNN graph, a UMAP and a t-SNE of every embedding
+  task, then, per folder and method, one PNG per run and colour, and one comparison figure per colour with a panel
+  per run ([Figures](guides/figures.md)).
 - **scib-metrics** (`--scib`): every run of every dataset with two or more batches, against an unintegrated
   baseline computed from the same counts, and of every dataset with one batch whose cells have labels (the
   bio-conservation metrics); and the kNN agreement of each folder's runs ([Scoring with scib](guides/scib.md)).
@@ -138,7 +138,7 @@ with `.`, which is why sample, dataset and run names never contain one:
 | dataset | `<name>.<modality>` | `atlas.gex`, `pbmc.D1.gex`, `atlas.shared.gex` |
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-01` |
 | task | `<dataset>.<step>[-NN]` | `atlas.gex.pca-02` |
-| UMAP task | `<task>.umap` | `atlas.gex.pca-02.umap` |
+| UMAP or t-SNE task | `<task>.umap`, `<task>.tsne` | `atlas.gex.pca-02.umap` |
 
 Data between steps is standard AnnData: a prepared `.h5ad` for the steps that need counts, and a slim `.h5ad` (the
 cell names and one obsm entry) for each embedding. Steps match cells by name, never by position. The

@@ -59,9 +59,9 @@ gene by default (`select: none`): ResolVI and scVIVA the counts, BANKSY the log-
 
 ## Figures on the coordinates
 
-With `--umap`, every folder whose dataset has coordinates also gets figures of its cells at their coordinates, one per
+Unless `--lowdim none`, every folder whose dataset has coordinates also gets figures of its cells at their coordinates, one per
 colour of `--plot_color_by` (`plots/spatial/<colour>.png`, `cells.png` without colours), with a panel per section.
-They do not depend on the runs, and the HTML report shows them under "Coordinates", above the UMAPs
+They do not depend on the runs, and the HTML report shows them under "Coordinates", above the UMAPs and t-SNEs
 ([Outputs](../../reference/outputs.md#a-datasets-folder)).
 
 ## References

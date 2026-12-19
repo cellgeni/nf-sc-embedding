@@ -79,8 +79,9 @@
 <text x="271.0" y="288.0" text-anchor="middle" font-size="12" fill="#222">shared cells</text>
 <text x="271.0" y="304.0" text-anchor="middle" font-size="12" fill="#222">(multiome)</text>
 <rect x="1088" y="70" width="106" height="396" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1141.0" y="264.0" text-anchor="middle" font-size="12" fill="#222">UMAP,</text>
-<text x="1141.0" y="280.0" text-anchor="middle" font-size="12" fill="#222">figures</text>
+<text x="1141.0" y="256.0" text-anchor="middle" font-size="12" fill="#222">UMAP,</text>
+<text x="1141.0" y="272.0" text-anchor="middle" font-size="12" fill="#222">t-SNE,</text>
+<text x="1141.0" y="288.0" text-anchor="middle" font-size="12" fill="#222">figures</text>
 <rect x="1218" y="70" width="106" height="396" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1271.0" y="256.0" text-anchor="middle" font-size="12" fill="#222">scib-metrics,</text>
 <text x="1271.0" y="272.0" text-anchor="middle" font-size="12" fill="#222">kNN agreement,</text>

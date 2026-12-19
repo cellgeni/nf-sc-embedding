@@ -25,11 +25,14 @@ a runs-sheet entry (`pca_engine: gpu`).
 | spectral | `--spectral_engine` | GPU | snapATAC2 | CuPy port of snapATAC2's algorithm |
 | scVI, scANVI, PeakVI, MultiVI | `--scvi_engine`, `--scanvi_engine`, `--peakvi_engine`, `--multivi_engine` | GPU | scvi-tools (PyTorch) | the same image, on CUDA |
 | UMAP | `--umap_engine` | GPU | scanpy | rapids-singlecell |
+| t-SNE | `--tsne_engine` | GPU | openTSNE | cuML |
 | scib | `--scib_engine` | GPU | jax on CPU | jax on GPU |
 | normalisation (`log1pnorm`, `tfidf`), feature selection (`hvg`, `accessible`), figures | none | CPU | scanpy, NumPy, snapATAC2 | |
 
 `auto` puts on the GPU the steps whose gain is large and grows with the data. PCA of a few thousand genes takes
-seconds on a CPU, so it stays there. Normalisation and feature selection have no GPU path.
+seconds on a CPU, so it stays there. Normalisation and feature selection have no GPU path. The t-SNE's engines
+differ more than floating-point noise: cuML's learning rate after the exaggeration phase is not openTSNE's, so their
+layouts agree in structure, not in detail ([Figures](figures.md#t-sne)).
 
 Each engine has a process of its own: a GPU PCA runs as `RAPIDSSINGLECELL_PCA`, a CPU one as `SCANPY_PCA`
 ([Routes and steps](../reference/routes.md#processes) lists them all). scib-metrics and the scvi-tools models are

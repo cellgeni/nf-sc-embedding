@@ -34,7 +34,7 @@ LANES = [
     ("multiome:multivi", "#252525", [[], [], [], [("MultiVI", "")], [("in the model", "b")]]),
 ]
 SHARED = [(0, ["10x to AnnData,", "metadata,", "pool or split,", "shared cells", "(multiome)"]),
-          (5, ["UMAP,", "figures"]), (6, ["scib-metrics,", "kNN agreement,", "report.html"])]
+          (5, ["UMAP,", "t-SNE,", "figures"]), (6, ["scib-metrics,", "kNN agreement,", "report.html"])]
 NOTES = ["The models take the batch as a covariate (--batch_key by default); scale corrects for batches with scale_by, "
          "and regress with a batch column.",
          "The joint multiome routes read a gex run and an atac run of the same cells."]

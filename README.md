@@ -1,9 +1,9 @@
 # nf-sc-embedding
 
 Cell embeddings of scRNA-seq, scATAC-seq, multiome and spatial AnnData, for single samples, pooled datasets or both,
-with grids of each method's parameters. Every embedding gets a low-dimensional visualisation (a UMAP, with figures)
-and embedding metrics ([scib-metrics](https://scib-metrics.readthedocs.io/) scores when a dataset has batches, and how
-far the runs' kNN graphs agree), gathered in one `report.html`. Steps that can use a GPU run on CPU or GPU, chosen per
+with grids of each method's parameters. Every embedding gets low-dimensional visualisations (a UMAP and a t-SNE, with
+figures) and embedding metrics ([scib-metrics](https://scib-metrics.readthedocs.io/) scores when a dataset has
+batches, and how far the runs' kNN graphs agree), gathered in one `report.html`. Steps that can use a GPU run on CPU or GPU, chosen per
 step.
 
 ![The routes and their steps](docs/assets/pipeline.svg)
@@ -24,11 +24,11 @@ once.
 | atac | `atac:peakvi` | most accessible peaks → PeakVI, on their counts |
 | multiome | `multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi` | a gex run and an atac run of the same cells, embedded together |
 
-Each dataset gets a folder with its embeddings (numpy files, and one slim AnnData), kNN graphs, UMAPs, figures, scores,
-trained models and the matrix each embedding read; `index/` lists them all. The pipeline serves
+Each dataset gets a folder with its embeddings (numpy files, and one slim AnnData), kNN graphs, UMAPs, t-SNEs, figures,
+scores, trained models and the matrix each embedding read; `index/` lists them all. The pipeline serves
 [nf-metacells](https://github.com/cellgeni/nf-metacells): `index/embeddings.csv` gives, for every run, a counts object
 and an embedding of the same cells. It also starts from embeddings computed elsewhere (`--embeddings`) and makes their
-graphs, UMAPs, figures and scores.
+graphs, UMAPs, t-SNEs, figures and scores.
 
 Its modules are published in the Nextflow registry, in the `cellgeni` namespace
 (`nextflow module install cellgeni/scanpy/pca`).

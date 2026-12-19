@@ -201,7 +201,7 @@ results/REQ-85978/
   samples/HCA_SkO15716945/             a sample with both modalities
     HCA_SkO15716945.shared.gex.h5ad     the shared cells (all of them here), with the RNA runs
     HCA_SkO15716945.shared.atac.h5ad    the same cells' ATAC, with the ATAC runs
-    embeddings/ neighbors/ umap/ plots/ processed/   the shared runs of both modalities
+    embeddings/ neighbors/ lowdim/ plots/ processed/   the shared runs of both modalities
     gex/  atac/                         the runs on each modality's own cells
   samples/HCA_SkO15716948/ ...          and the 2 other samples, the same way
   sko/gex/  sko/atac/                   no sample has both modalities in sko, so no shared runs; scib/ in each

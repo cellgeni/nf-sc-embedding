@@ -66,7 +66,8 @@ with the run's name and the number of cells.
 
 ## What it computes
 
-- **UMAPs** are computed again from the embeddings with `--umap_*`; any UMAP in the files is ignored.
+- **UMAPs and t-SNEs** are computed again from the embeddings with `--umap_*` and `--tsne_*`, as `--lowdim` asks;
+  any UMAP or t-SNE in the files is ignored.
 - **scib's baseline** is computed from each counts object with the pipeline's parameters, as in a full run: give the
   same `--hvg_*` and `--pca_*` (or `--select_*` and `--lsi_*`) as the run being scored, so the baseline matches.
 - **Counts objects are not copied:** `index/datasets.csv` and `index/embeddings.csv` name them where they are. A
@@ -74,7 +75,8 @@ with the run's name and the number of cells.
   the embeddings.
 
 The outputs are those of a full run ([Outputs](../reference/outputs.md)): a folder per dataset with the slim object,
-`embeddings/runs/<run>.npy`, the kNN graphs in `neighbors/`, `umap/runs/<run>.npy`, figures and scores, and the index
+`embeddings/runs/<run>.npy`, the kNN graphs in `neighbors/`, `lowdim/umap/<run>.npy` and `lowdim/tsne/<run>.npy`,
+figures and scores, and the index
 files.
 In `embeddings/embeddings.csv`, a row's `route` is the sheet's (default `external`), its `task` its run name, and its
 parameters, device and runtime are empty: the pipeline did not compute the embeddings.

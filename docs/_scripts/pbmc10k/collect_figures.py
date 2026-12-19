@@ -2,12 +2,12 @@
 
     python3 collect_figures.py <outdir> <docs>
 
-For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (plots/celltype/<run>.png) goes to
+For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (plots/umap/celltype/<run>.png) goes to
 <docs>/assets/pbmc10k/<modality>.<run>.png. The runs on each modality's own cells are taken when the run has them
 (--multiome_mode independent or all), else those on the shared cells (shared, the default). Each modality's runs side
-by side go to <docs>/assets/pbmc10k/<modality>.compare.png: a folder's plots/celltype.png when the folder holds one
+by side go to <docs>/assets/pbmc10k/<modality>.compare.png: a folder's plots/umap/celltype.png when the folder holds one
 modality, else drawn by the pipeline's own plot script (SCANPY_PLOTEMBEDDING's, with VISUALISE's arguments) from the
-folder's umap/runs/<run>.npy, since a shared folder's figure has the runs of both. Runs of a multiome route (WNN, MOFA+,
+folder's lowdim/umap/<run>.npy, since a shared folder's figure has the runs of both. Runs of a multiome route (WNN, MOFA+,
 joint spectral) sit in the shared folder under the gex dataset; they are keyed as modality "multiome", and their
 comparison figure also has the two runs they read (gex_run, atac_run). The embedding step's numbers (route, step,
 components, parameters, device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run, which
@@ -41,15 +41,15 @@ def draw_compare(rows: list, outdir: Path, target: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         umaps = []
         for row in rows:
-            umap = np.load(folder / "umap" / "runs" / f"{row['run']}.npy")
+            umap = np.load(folder / "lowdim" / "umap" / f"{row['run']}.npy")
             slim = ad.AnnData(obs=pd.DataFrame(index=obs_names), obsm={"X_umap": umap})
             umaps.append(f"{tmp}/{row['run']}.h5ad")
             slim.write_h5ad(umaps[-1])
         env = dict(os.environ, PYTHONNOUSERSITE="1", NUMBA_CACHE_DIR=f"{tmp}/numba", MPLCONFIGDIR=f"{tmp}/mpl")
         subprocess.run([sys.executable, "-I", str(PLOT), "--adata", str(folder / f"{rows[0]['dataset']}.h5ad"),
-                        "--umaps", *umaps, "--names", *[r["run"] for r in rows], *PLOT_ARGS],
+                        "--coords", *umaps, "--names", *[r["run"] for r in rows], "--basis", "umap", *PLOT_ARGS],
                        cwd=tmp, env=env, check=True)
-        shutil.copyfile(Path(tmp) / "plots" / f"{COLOR}.png", target)
+        shutil.copyfile(Path(tmp) / "plots" / "umap" / f"{COLOR}.png", target)
 
 
 def params_of(row: dict) -> dict:
@@ -82,7 +82,7 @@ def main(outdir: Path, docs: Path) -> None:
         if len(runs) < 2:
             continue
         if len(modalities[folder]) == 1:
-            shutil.copyfile(outdir / folder / "plots" / f"{COLOR}.png", target)
+            shutil.copyfile(outdir / folder / "plots" / "umap" / f"{COLOR}.png", target)
         else:
             draw_compare(runs, outdir, target)
 
@@ -94,7 +94,7 @@ def main(outdir: Path, docs: Path) -> None:
         if entry is None:
             raise SystemExit(f"run {row['run']} is not in {folder}/embeddings/embeddings.json")
         summary = entry["steps"][-1]  # the embedding step; the steps before it select and normalise
-        figure = folder / "plots" / COLOR / f"{row['run']}.png"
+        figure = folder / "plots" / "umap" / COLOR / f"{row['run']}.png"
         target = assets / f"{row['modality']}.{row['run']}.png"
         shutil.copyfile(figure, target)
         numbers.setdefault(row["modality"], {})[row["run"]] = {

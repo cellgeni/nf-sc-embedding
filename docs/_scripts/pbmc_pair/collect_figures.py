@@ -3,7 +3,7 @@
     python3 collect_figures.py <outdir> <docs>
 
 From the pooled dataset's folder (pbmc_pair.gex in index/datasets.csv): each run's UMAP coloured by sample and by
-cell type (plots/<colour>/<run>.png) goes to <docs>/assets/pbmc_pair/<run>.<colour>.png. Its scib table, the kNN
+cell type (plots/umap/<colour>/<run>.png) goes to <docs>/assets/pbmc_pair/<run>.<colour>.png. Its scib table, the kNN
 agreement of its runs and each run's steps (device and runtime of each) go to <docs>/_data/pbmc_pair.json, with each
 sample's scib table (one batch: bio conservation only), which the batch-correction pages read as site.data.pbmc_pair.
 """
@@ -48,7 +48,7 @@ def main(outdir: Path, docs: Path) -> None:
         run = entry["name"]
         figures = {}
         for colour in COLOURS:
-            source = folder / "plots" / colour / f"{run}.png"
+            source = folder / "plots" / "umap" / colour / f"{run}.png"
             if source.exists():
                 target = assets / f"{run}.{colour}.png"
                 shutil.copyfile(source, target)

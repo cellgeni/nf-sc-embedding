@@ -125,13 +125,15 @@ so a CPU run and a GPU run never share a task.
 ## After every run
 
 These run on every distinct embedding task, not per route, and are shared by the runs that end in the same task.
-The kNN graph is computed whatever the flags (a `multiome:wnn` run's is WNN's own graph); the UMAP is drawn from it.
+The kNN graph is computed whatever the flags (a `multiome:wnn` run's is WNN's own graph); the UMAP is drawn from it,
+and the t-SNE from the embedding itself.
 
 | Step | Reads | CPU | GPU | `auto` |
 |---|---|---|---|---|
 | `neighbors` | `neighbors_n_neighbors`, `neighbors_engine` | scanpy, with scikit-learn's exact search | rapids-singlecell, exact (`brute`) | GPU |
-| `umap` (`--umap`) | the graph, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
-| `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes), `spatial_key` and `slice_key` (figures on the coordinates) | scanpy | none | CPU |
+| `umap` (`--lowdim`) | the graph, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
+| `tsne` (`--lowdim`) | the embedding, `tsne_perplexity`, `seed`, `tsne_engine` | openTSNE | cuML | GPU |
+| `plots` (`--lowdim`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes), `spatial_key` and `slice_key` (figures on the coordinates) | scanpy | none | CPU |
 | `scib` (`--scib`) | `scib_fraction`, `seed`, `label_key`, `batch_key`, `scib_engine` | scib-metrics (jax) | scib-metrics (jax) | GPU |
 | kNN agreement (`--scib`) | the graphs of a folder's runs | anndata, SciPy | none | CPU |
 
@@ -167,6 +169,7 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `multivi` | `SCVITOOLS_MULTIVI` | `SCVITOOLS_MULTIVI` |
 | `neighbors` | `SCANPY_NEIGHBORS` | `RAPIDSSINGLECELL_NEIGHBORS` |
 | `umap` | `SCANPY_UMAP` | `RAPIDSSINGLECELL_UMAP` |
+| `tsne` | `OPENTSNE_TSNE` | `CUML_TSNE` |
 | `plots` | `SCANPY_PLOTEMBEDDING` | |
 | `scib` | `SCIBMETRICS_BENCHMARK` | `SCIBMETRICS_BENCHMARK` (one image runs on both) |
 | kNN agreement (`--scib`) | `ANNDATA_KNNAGREEMENT` | |
@@ -179,7 +182,7 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | dataset | `<name>.<modality>`; a part of a split dataset `<name>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
 | run | `<dataset>.<run>`; a multiome run's dataset is its shared folder's gex dataset | `atlas.gex.pca_grid-03`, `atlas.shared.gex.wnn` |
 | task | `<dataset>.<step>`, with `-NN` when the runs give that step several distinct parameter sets | `atlas.gex.hvg-02` |
-| graph or UMAP task | its embedding task, then `.neighbors` or `.umap` | `atlas.gex.pca-02.neighbors` |
+| graph, UMAP or t-SNE task | its embedding task, then `.neighbors`, `.umap` or `.tsne` | `atlas.gex.pca-02.neighbors` |
 
 A step's parameter set includes the steps before it, in order, and their parameters: an `hvg` on the counts and an
 `hvg` on the normalised values are different tasks. Its sets are numbered in the order the runs sheet first gives

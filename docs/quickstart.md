@@ -92,15 +92,15 @@ file gives both), and their runs sit side by side in the sample's folder:
 ```
 results/
   pbmc10k/
-    pbmc10k.shared.gex.h5ad        the RNA counts, with every RNA run's embedding and UMAP
+    pbmc10k.shared.gex.h5ad        the RNA counts, with every RNA run's embedding, UMAP and t-SNE
     pbmc10k.shared.atac.h5ad       the ATAC counts of the same cells, with every ATAC run's
     obs_names.txt                  the cells, in the row order of every array below
     embeddings/embeddings.csv, runs/pca.npy, runs/pca_seurat_v3.npy, runs/lsi.npy, ...
     processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad, tasks/tfidf.h5ad   the matrix each embedding read
     neighbors/connectivities/pca.npz, distances/pca.npz, ...   the kNN graphs
-    umap/runs/pca.npy, runs/pca_seurat_v3.npy, ...
-    plots/celltype.png              every run side by side, coloured by cell type
-    plots/celltype/pca.png, lsi.png, ...   one figure per run
+    lowdim/umap/pca.npy, umap/pca_seurat_v3.npy, ..., tsne/pca.npy, ...   the UMAPs and t-SNEs
+    plots/umap/celltype.png         every run side by side on its UMAP, coloured by cell type (plots/tsne/ alike)
+    plots/umap/celltype/pca.png, lsi.png, ...   one figure per run
   index/embeddings.csv             one row per embedding, with the paths of its files
 ```
 

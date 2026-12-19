@@ -50,7 +50,7 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 
 | Parameter | Default | |
 |---|---|---|
-| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, the generative models, `neighbors`, `umap` and `scib` on the GPU, `pca` on the CPU. Normalisation and feature selection always run on the CPU. |
+| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, the generative models, `neighbors`, `umap`, `tsne` and `scib` on the GPU, `pca` on the CPU. Normalisation and feature selection always run on the CPU. |
 | `--pca_engine` | `--engine` | **Per run.** PCA. |
 | `--lsi_engine` | `--engine` | **Per run.** LSI. |
 | `--spectral_engine` | `--engine` | **Per run.** The ATAC spectral embedding. |
@@ -64,6 +64,7 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 | `--scviva_engine` | `--engine` | **Per run.** scVIVA (`auto`: GPU). |
 | `--neighbors_engine` | `--engine` | kNN graphs. |
 | `--umap_engine` | `--engine` | UMAPs. |
+| `--tsne_engine` | `--engine` | t-SNEs. |
 | `--scib_engine` | `--engine` | scib-metrics. |
 
 ## gex: normalisation, highly variable genes, PCA
@@ -99,7 +100,7 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--lsi_drop_first` | `false` | **Per run.** Drop the first LSI component, which mostly follows sequencing depth. |
 | `--spectral_n_comps` | `50` | **Per run.** Spectral components (at least 1). |
 | `--spectral_weighted_by_sd` | `true` | **Per run.** Keep positive eigenvalues only, and scale each eigenvector by its eigenvalue's square root. |
-| `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embeddings, the generative models, MOFA+, UMAP and scib's subsample. |
+| `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embeddings, the generative models, MOFA+, UMAP, t-SNE and scib's subsample. |
 
 [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md),
 [LSI](../methods/embedding/lsi.md) and [Spectral](../methods/embedding/spectral.md)
@@ -205,21 +206,22 @@ They read every gene by default. A batch key of `none` models no batch, and a da
 
 ## kNN graph
 
-Every embedding task gets an exact kNN graph, with or without `--umap`: the UMAPs are drawn from it, and it is
+Every embedding task gets an exact kNN graph, whatever `--lowdim` says: the UMAPs are drawn from it, and it is
 published for clustering ([Outputs](outputs.md#knn-graphs)).
 
 | Parameter | Default | |
 |---|---|---|
 | `--neighbors_n_neighbors` | `15` | Neighbours of each cell, counting the cell itself (at least 2). Distances are Euclidean. |
 
-## UMAPs and figures
+## UMAPs, t-SNEs and figures
 
 | Parameter | Default | |
 |---|---|---|
-| `--umap` | `true` | Compute a UMAP of every run and draw its figures. `--umap false` writes no UMAP, figure or `umap/` folder. |
+| `--lowdim` | `umap,tsne` | The low-dimensional visualisations of every run, with their figures: `umap`, `tsne`, both (comma-separated) or `none`. Each is computed once per embedding task, published in `lowdim/` and drawn in `plots/<method>/` ([Figures](../guides/figures.md)). The figures on the cells' coordinates come with the first one. `none` computes neither and draws no figure. |
 | `--plot_color_by` | | Comma-separated obs columns and genes to colour cells by. Replaces the default colours: the batch column (for a dataset with two or more batches) and `--label_key`. |
 | `--plot_dpi` | `150` | Resolution of the PNG figures (at least 50). |
 | `--umap_min_dist` | `0.5` | UMAP's `min_dist`. |
+| `--tsne_perplexity` | `30` | t-SNE's perplexity, on 3 × perplexity neighbours per cell (at most 341: cuML takes at most 1,023 neighbours). A dataset of 3 × perplexity cells or fewer gets the largest it allows, (n − 1) / 3. |
 
 ## scib-metrics
 
@@ -232,7 +234,7 @@ published for clustering ([Outputs](outputs.md#knn-graphs)).
 
 | Parameter | Default | |
 |---|---|---|
-| `--assemble` | `false` | Also write each dataset's counts object with every embedding and UMAP in obsm. The slim object, without counts, is always written. |
+| `--assemble` | `false` | Also write each dataset's counts object with every embedding, UMAP and t-SNE in obsm. The slim object, without counts, is always written. |
 | `--report` | `true` | Write `report.html`: one page with every folder's figures, scores and kNN agreement, and the runs table ([Outputs](outputs.md#the-report)). |
 
 ## Sanger farm

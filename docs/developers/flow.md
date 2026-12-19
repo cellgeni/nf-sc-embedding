@@ -29,9 +29,9 @@ How the channels change inside each workflow, on one running example. Every work
 | EMBED_ATAC | [`subworkflows/local/embed_atac`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/embed_atac/main.nf) | `atac:lsi`, `atac:spectral` and `atac:peakvi`, the same way |
 | EMBED_MULTIOME | [`subworkflows/local/embed_multiome`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/embed_multiome/main.nf) | `multiome:wnn`, `multiome:mofa`, `multiome:spectral` and `multiome:multivi`: one task per distinct pair of input runs and parameters, from the gex and atac runs' embeddings (after INTEGRATE) |
 | NEIGHBORS | [`subworkflows/local/neighbors`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/neighbors/main.nf) | An exact kNN graph per embedding task, back on each run |
-| VISUALISE | [`subworkflows/local/visualise`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/visualise/main.nf) | A UMAP per embedding task, drawn from its graph, and the figures of each folder |
+| VISUALISE | [`subworkflows/local/visualise`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/visualise/main.nf) | A UMAP (drawn from its graph) and a t-SNE per embedding task, as `--lowdim` asks, and the figures of each folder |
 | EVALUATE | [`subworkflows/local/evaluate`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/evaluate/main.nf) | scib-metrics per embedding task, one table per folder |
-| ASSEMBLE | [`subworkflows/local/assemble`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/assemble/main.nf) | Each folder's slim object, its listings (embeddings, neighbors, umap), numpy and npz files; a shared folder's two objects; with `--assemble`, each other counts object with every embedding |
+| ASSEMBLE | [`subworkflows/local/assemble`](https://github.com/cellgeni/nf-sc-embedding/blob/main/subworkflows/local/assemble/main.nf) | Each folder's slim object, its listings (embeddings, neighbors, umap, tsne), numpy and npz files; a shared folder's two objects; with `--assemble`, each other counts object with every embedding |
 
 ## Running example
 
@@ -87,7 +87,7 @@ parameters and the steps before it, in order, with theirs.
 | run | `<dataset>.<run>` | `atlas.gex.pca_grid-01` |
 | task | `<dataset>.<task name>` | `atlas.gex.pca-02`, `atlas.shared.atac.tfidf` |
 | graph task | `<embedding task>.neighbors` | `atlas.gex.pca-02.neighbors` |
-| UMAP task | `<embedding task>.umap` | `atlas.gex.pca-02.umap` |
+| UMAP or t-SNE task | `<embedding task>.umap`, `.tsne` | `atlas.gex.pca-02.umap` |
 
 Names never contain a `.`, so ids split unambiguously.
 
@@ -116,8 +116,8 @@ The plan (`specs`) is worked out in `main.nf` before any task starts; everything
 | baseline | scib's unintegrated reference for PCR comparison, one per modality, on datasets with two or more batches. Not a run: no figures, no table row. | `pca_baseline`, `lsi_baseline` | `baselineRuns`, `baselineSpecs` |
 | engine | `cpu` or `gpu`, resolved per step. Part of a step's parameters, so a CPU and a GPU run never share a task. It picks the step's module: `SCANPY_PCA` or `RAPIDSSINGLECELL_PCA`, for example. | `gpu` | `resolveEngine` |
 | graph | A run's kNN graph: a slim `.h5ad` with the cell names and obsp connectivities and distances, from its embedding task. Published as two npz files. | `atlas.gex.pca-01.neighbors.neighbors.h5ad` | NEIGHBORS, `Neighbors` |
-| slim object | One per unit: its obs and every run's embedding and UMAP in obsm, no counts or graphs. Not published for a shared folder, whose two objects hold their runs' entries next to the counts. | `atlas.gex.embeddings.h5ad` | ASSEMBLE, `Master` |
-| listing | One per unit and kind of entry (embeddings, neighbors, umap): a CSV and a JSON, a row per run with its route or embedding, task, parameters and step summaries. | `embeddings/embeddings.csv` | ASSEMBLE, `Master` |
+| slim object | One per unit: its obs and every run's embedding, UMAP and t-SNE in obsm, no counts or graphs. Not published for a shared folder, whose two objects hold their runs' entries next to the counts. | `atlas.gex.embeddings.h5ad` | ASSEMBLE, `Master` |
+| listing | One per unit and kind of entry (embeddings, neighbors, umap, tsne): a CSV and a JSON, a row per run with its route or embedding, task, parameters and step summaries. | `embeddings/embeddings.csv` | ASSEMBLE, `Master` |
 | folder | A dataset's output folder, relative to `--outdir`, set once by `membersOf` and carried by every record after it. | `atlas/gex`, `samples/S1/gex`, `atlas` | `dir`, `shared` |
 
 ## One sample, from its rows to its files
@@ -140,37 +140,41 @@ cells.
 | EMBED_GEX | join back to the runs | 5 embeddings; `pca` and `pca_grid-04` both point at `pca-01`'s file | `S1.gex.pca`, … | `S1.gex.pca-01.pca.h5ad` |
 | NEIGHBORS | RAPIDSSINGLECELL_NEIGHBORS (`auto`: GPU) | 4 graph tasks, fanned back out to 5 runs | `S1.gex.pca-01.neighbors` | `S1.gex.pca-01.neighbors.neighbors.h5ad` |
 | VISUALISE | RAPIDSSINGLECELL_UMAP (`auto`: GPU) | 4 UMAP tasks, each from its embedding and graph, fanned back out to 5 runs | `S1.gex.pca-01.umap` | `S1.gex.pca-01.umap.umap.h5ad` |
-| VISUALISE | SCANPY_PLOTEMBEDDING | the folder's figures, coloured by `celltype` only (one batch) | `S1.gex` | `celltype.png`, `celltype/pca.png` … `celltype/pca_grid-04.png` (6) |
+| VISUALISE | CUML_TSNE (`auto`: GPU) | 4 t-SNE tasks, each from its embedding, fanned back out to 5 runs | `S1.gex.pca-01.tsne` | `S1.gex.pca-01.tsne.tsne.h5ad` |
+| VISUALISE | SCANPY_PLOTEMBEDDING | the folder's figures per method, coloured by `celltype` only (one batch) | `S1.gex.umap`, `S1.gex.tsne` | `umap/celltype.png`, `umap/celltype/pca.png` … `umap/celltype/pca_grid-04.png` (6 each) |
 | EVALUATE | none | no scores: `S1.gex` has one batch | | |
-| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its three listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `runs/pca.npy`, `connectivities/pca.npz`, … |
+| ASSEMBLE | ANNDATA_ASSEMBLE_EMBEDDINGS | the slim object, its four listings, the numpy and npz files | `S1.gex` | `S1.gex.embeddings.h5ad`, `runs/pca.npy`, `connectivities/pca.npz`, … |
 | ASSEMBLE | STEP 5 | the 2 matrices the PCAs read, and their listing | `S1.gex.hvg-01`, `-02` | `processed/tasks/hvg-01.h5ad`, `processed/processed.csv` |
 
 The shared cells' runs take the same steps, with ids under `S1.shared.gex` and `S1.shared.atac`, and are gathered in
-one folder, `S1.shared`: one listing and one figure per colour with 6 runs (the 5 RNA runs and `lsi`), and no slim
+one folder, `S1.shared`: one listing and one figure per method and colour with 6 runs (the 5 RNA runs and `lsi`), and no slim
 object, but each object with its own runs' obsm entries (ANNDATA_ASSEMBLE_SHARED).
 
 Published under `results/samples/S1/gex/`:
 
 ```
 S1.gex.h5ad, S1.gex.inspect.json            the dataset
-S1.gex.embeddings.h5ad                      obs, and X_<run> and X_umap_<run> for the 5 runs
+S1.gex.embeddings.h5ad                      obs, and X_<run>, X_umap_<run> and X_tsne_<run> for the 5 runs
 obs_names.txt                               the row order of every .npy and .npz file
-embeddings/embeddings.csv, embeddings.json, neighbors/neighbors.csv, neighbors.json, umap/umap.csv, umap.json
-embeddings/runs/<run>.npy, umap/runs/<run>.npy   5 runs each (pca and pca_grid-04 hold the same values)
+embeddings/embeddings.csv, embeddings.json, neighbors/neighbors.csv, neighbors.json
+lowdim/umap.csv, umap.json, tsne.csv, tsne.json
+embeddings/runs/<run>.npy, lowdim/umap/<run>.npy, lowdim/tsne/<run>.npy   5 runs each (pca and pca_grid-04 hold
+                                            the same values)
 processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad   the log-normalised genes the PCAs read
 neighbors/connectivities/<run>.npz, neighbors/distances/<run>.npz
-plots/celltype.png, celltype/<run>.png
+plots/umap/celltype.png, celltype/<run>.png, and the same in plots/tsne/
 ```
 
 and under `results/samples/S1/`:
 
 ```
-S1.shared.gex.h5ad, S1.shared.gex.inspect.json    the shared cells' RNA, with X_<run> and X_umap_<run> of the 5 RNA runs
-S1.shared.atac.h5ad, S1.shared.atac.inspect.json  their ATAC, with X_lsi and X_umap_lsi
+S1.shared.gex.h5ad, S1.shared.gex.inspect.json    the shared cells' RNA, with X_<run>, X_umap_<run> and X_tsne_<run>
+                                                  of the 5 RNA runs
+S1.shared.atac.h5ad, S1.shared.atac.inspect.json  their ATAC, with X_lsi, X_umap_lsi and X_tsne_lsi
 obs_names.txt                               one cell order for both modalities
-embeddings/, neighbors/, umap/              listings and files of the 6 runs
+embeddings/, neighbors/, lowdim/            listings and files of the 6 runs
 processed/processed.csv, tasks/hvg-01.h5ad, tasks/hvg-02.h5ad, tasks/tfidf.h5ad
-plots/celltype.png, celltype/<run>.png
+plots/umap/celltype.png, celltype/<run>.png, and the same in plots/tsne/
 ```
 
 S1 has rows in `index/datasets.csv` for `S1.gex`, `S1.atac`, `S1.shared.gex` and `S1.shared.atac`, and `index/embeddings.csv`

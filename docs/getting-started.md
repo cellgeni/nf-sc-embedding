@@ -118,19 +118,19 @@ results/
   index/                 datasets.csv, embeddings.csv, processed.csv (and scib.csv with --scib)
   atlas/                 RNA only: the runs on its cells
     atlas.gex.h5ad                   the counts object
-    atlas.gex.embeddings.h5ad        obs, plus every run's embedding (X_<run>) and UMAP (X_umap_<run>)
+    atlas.gex.embeddings.h5ad        obs, plus every run's embedding (X_<run>), UMAP and t-SNE (X_umap_<run>, X_tsne_<run>)
     obs_names.txt                    the cells, in the row order of every array below
     embeddings/runs/<run>.npy        one array per run, and a listing (embeddings.csv)
     processed/tasks/<task>.h5ad      each matrix an embedding read (normalised, selected), and a listing
     neighbors/connectivities/<run>.npz, distances/<run>.npz   each run's kNN graph, for clustering
-    umap/runs/<run>.npy
-    plots/<colour>.png               every run side by side, per colour
-    plots/<colour>/<run>.png         one figure per run and colour
+    lowdim/umap/<run>.npy, lowdim/tsne/<run>.npy   each run's UMAP and t-SNE, and listings (umap.csv, tsne.csv)
+    plots/umap/<colour>.png          every run side by side on its UMAP, per colour (plots/tsne/ on its t-SNE)
+    plots/umap/<colour>/<run>.png    one figure per run and colour
   samples/               the samples, under samples/ because a row names a dataset
     S1/                  multiome: the runs of both modalities, on the cells they share
-      S1.shared.gex.h5ad             the RNA counts, with every RNA run's embedding and UMAP
+      S1.shared.gex.h5ad             the RNA counts, with every RNA run's embedding, UMAP and t-SNE
       S1.shared.atac.h5ad            the ATAC counts of the same cells, with every ATAC run's
-      embeddings/  processed/  neighbors/  umap/  plots/
+      embeddings/  processed/  neighbors/  lowdim/  plots/
     S2/                  RNA only, as atlas/
 ```
 

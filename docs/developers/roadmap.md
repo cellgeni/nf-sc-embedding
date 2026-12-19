@@ -411,14 +411,19 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - **A spatial dataset** for the spatial routes' pages, from a shortlist.
 - **t-SNE beside UMAP** (agreed 2026-12-19), both meant to stay feasible on large datasets:
   - `--lowdim` (a list, default `umap,tsne`; `none` for neither) replaces `--umap` (breaking);
-  - t-SNE reads each run's embedding with perplexity 30 (`--tsne_perplexity`), PCA initialisation and seed 4:
-    openTSNE (FFT-accelerated) on the CPU, rapids-singlecell's `tl.tsne` (cuML) on the GPU (`--tsne_engine`);
+  - t-SNE reads each run's embedding with perplexity 30 (`--tsne_perplexity`), PCA initialisation, seed 4 and
+    openTSNE's schedule on both engines (250 iterations at early exaggeration 12, then 500; learning rate n/12, then
+    n): openTSNE 1.0.4 on the CPU (`opentsne/tsne`), cuML's TSNE on the GPU (`cuml/tsne`), by `--tsne_engine`
+    (`auto`: the GPU). cuML is called directly: rapids-singlecell 0.18.1's `tl.tsne` sets no initialisation (cuML's
+    is random) and leaves cuML's adaptive mode on, which retunes the perplexity for the dataset size (agreed
+    2026-12-19);
+  - the 90 neighbours (3 × perplexity) per cell: openTSNE's own search on the CPU, exact below 1,000 cells and Annoy
+    above, so it stays fast on millions of cells; cuML's exact brute-force search on the GPU (agreed 2026-12-19);
   - outputs in `lowdim/` (the maintainer's layout): `lowdim/umap/<run>.npy` and `lowdim/tsne/<run>.npy`, with the
     listings (`umap.csv`, `tsne.csv` and their JSON) at the top of `lowdim/`, and obsm `X_umap_<run>` and
     `X_tsne_<run>` in the slim objects;
   - figures in `plots/umap/` and `plots/tsne/` (`<colour>.png` with every run side by side, `<colour>/<run>.png`);
-    `plots/spatial/` stays;
-  - to check while building: cuML's initialisation (PCA, to match openTSNE) and how each tool searches neighbours.
+    `plots/spatial/` stays.
 
 ## Not scheduled
 

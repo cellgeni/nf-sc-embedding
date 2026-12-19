@@ -255,13 +255,13 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             atac:peakvi [later]
  ├ INTEGRATE   integrate: harmony, per embedding task: HARMONYPY_HARMONY | RAPIDSSINGLECELL_HARMONY (by the
  │             task's engine), joined back on the runs that integrate [0.2.0]
- ├ VISUALISE   --umap (on by default): SCANPY_UMAP | RAPIDSSINGLECELL_UMAP per embedding task (by
- │             --umap_engine); SCANPY_PLOTEMBEDDING per unit, a
- │             figure per run and colour, and one comparison figure per colour
+ ├ VISUALISE   --lowdim (umap,tsne by default): SCANPY_UMAP | RAPIDSSINGLECELL_UMAP and OPENTSNE_TSNE |
+ │             CUML_TSNE per embedding task (by --umap_engine, --tsne_engine); SCANPY_PLOTEMBEDDING per unit
+ │             and method, a figure per run and colour, and one comparison figure per colour [0.6.0]
  ├ EVALUATE    --scib, datasets with two or more batches or with labels: SCIBMETRICS_BENCHMARK per embedding
  │             task, against its dataset's baseline (a hidden reference; none with one batch); SCIBMETRICS_COLLECT
  │             per unit (table and figure, a row per run); ANNDATA_KNNAGREEMENT per unit with two or more runs
- ├ ASSEMBLE    per unit: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
+ ├ ASSEMBLE    per unit: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs, every embedding, UMAP, t-SNE) with
  │             a CSV and JSON of its entries; the matrices the embeddings read (processed/, with a listing); per
  │             shared dataset, ANNDATA_ASSEMBLE_SHARED, its counts object with its runs' entries (a shared folder
  │             publishes no slim object); with --assemble, ANNDATA_ASSEMBLE, every other counts object with them too
@@ -305,13 +305,13 @@ record Embedding  { id; run; dataset; unit; modality; dir; route; steps; task; k
 record Model      { id; dataset; dir; task; step; model }            // a trained generative model, once per task
 record Neighbors  { id; run; dataset; unit; modality; dir; embedding_task; key; embedding; task; graph; summary;
                     params; adata; nnz; n_batches; n_runs }           // one run's kNN graph
-record Umap       { id; run; dataset; unit; modality; dir; key; task; umap; summary; params; adata; nnz; n_batches;
-                    n_runs }                                          // one run's UMAP
-record Plots      { id; dataset; dir; plots }                         // a unit's figures
+record Lowdim     { id; run; method; dataset; unit; modality; dir; key; task; coords; summary; params; adata; nnz;
+                    n_batches; n_runs }                               // one run's UMAP or t-SNE
+record Plots      { id; dataset; method; dir; plots }                 // a unit's figures on one method
 record Scores     { id; run; dataset; unit; dir; scores }             // one run's scib scores (its task's)
 record ScoreTable { id; dataset; dir; table; figure }                 // a unit's scib table
 record Master     { id; dataset; dir; embeddings?; table; listing; ...; obs_names }   // a unit's slim object, listings
-record Arrays     { id; embedding_npy; connectivities_npz; distances_npz; umap_npy? }   // one run's numpy and npz files
+record Arrays     { id; embedding_npy; connectivities_npz; distances_npz; umap_npy?; tsne_npy? }   // one run's files
 record Assembled  { id; dataset; dir; assembled }                     // --assemble, and the shared objects
 record DatasetRow, EmbeddingRow, ProcessedRow                        // index rows
 record ProcessedListing { id; dir; table }                           // a unit's processed/processed.csv
@@ -403,11 +403,12 @@ process RAPIDSSINGLECELL_PCA {
 
 - **`--engine cpu|gpu|auto`** (default `auto`), with per-tool `--<tool>_engine` overrides. A runs-sheet entry may
   set them too, for example to compare CPU and GPU.
-- **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, scib, lsi, spectral (later scvi,
+- **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, t-SNE, scib, lsi, spectral (later scvi,
   resolvi). CPU: pca, regress, harmony, nmf, until measured otherwise. The normalisation and selection steps (log1pnorm, hvg, tfidf,
   accessible) have no GPU path.
 - **One module per engine** (since 0.1.1): the GPU code of a step is a module of its own, named by tool
-  (`rapidssinglecell/pca`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cupy/lsi`, `cupy/spectral`), with
+  (`rapidssinglecell/pca`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cuml/tsne`, `cupy/lsi`,
+  `cupy/spectral`), with
   the RAPIDS image and `accelerator 1`. The workflow resolves each task's engine (`resolveEngine`) and sends the
   task to the CPU or the GPU module of its step (`filter` on the engine, then `mix` of the two outputs). A step with
   no GPU module runs on CPU.
@@ -425,8 +426,8 @@ process RAPIDSSINGLECELL_PCA {
 
 ## Plots
 
-Plots colour cells with scanpy's `color` argument (`sc.pl.embedding(basis='umap', color=…)`), so any obs column
-or gene can be used.
+Plots colour cells with scanpy's `color` argument (`sc.pl.embedding(basis='umap', color=…)`, or `basis='tsne'`),
+so any obs column or gene can be used.
 
 - **`--plot_color_by`** is a comma-separated list. It can name:
   - obs columns, from the input objects or from the metadata CSV attached at ingest (for example `sample`,
@@ -441,10 +442,12 @@ or gene can be used.
 - **Other scanpy options** (`legend_loc`, `size`, `palette`, `ncols`, `vmax`) go through the plot module's
   `ext.args`.
 - **Files:**
-  - `<dataset>/plots/<colour>[.<page>].png`: per colour, one panel per run of the folder, to compare routes and grid
-    points side by side. Large grids are split across pages. A shared folder's figures take their colours from its
-    gex object, for its atac runs too.
-  - `<dataset>/plots/<colour>/<run>.png`: one UMAP per run and colour, a folder per colour.
+  - `<dataset>/plots/<method>/<colour>[.<page>].png` (`umap`, `tsne`): per colour, one panel per run of the folder,
+    to compare routes and grid points side by side. Large grids are split across pages. A shared folder's figures
+    take their colours from its gex object, for its atac runs too.
+  - `<dataset>/plots/<method>/<colour>/<run>.png`: one figure per run and colour, a folder per colour (`cells`
+    without colours).
+  - `<dataset>/plots/spatial/<colour>.png`: the cells at their coordinates, drawn with the first method's figures.
   - All are rasterised PNGs at `--plot_dpi` (default 150).
 - **Memory:** a plot task reads the slim embedding, the requested obs columns and the requested genes, never the
   whole object. nf-cluster's plot loaded the full h5ad into memory.
@@ -457,24 +460,24 @@ results/
   runs.csv                   run, route, datasets, steps, every resolved parameter
   index/
     datasets.csv     id, name, modality, samples, dir, n_obs, n_batches, adata, summary
-    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, embeddings, embedding_npy,
-                     connectivities_npz, distances_npz, umap_npy, adata, params
+    embeddings.csv   id, run, dataset, modality, route, dir, key, umap_key, tsne_key, embeddings, embedding_npy,
+                     connectivities_npz, distances_npz, umap_npy, tsne_npy, adata, params
     processed.csv    id, dataset, dir, task, steps, h5ad
     scib.csv         id, dataset, dir, table, figure
   <dataset>[/<part>][/gex|atac]/, [samples/]<sample>[/gex|atac]/
     <dataset id>.h5ad              the counts object
-    <dataset id>.embeddings.h5ad   obs and every run's embedding and UMAP in obsm (X_<run>, X_umap_<run>)
+    <dataset id>.embeddings.h5ad   obs and every run's embedding, UMAP and t-SNE (X_<run>, X_umap_<run>, X_tsne_<run>)
     obs_names.txt                  the row order of every .npy and .npz file
     embeddings/embeddings.csv, embeddings.json, runs/<run>.npy
     processed/processed.csv, tasks/<task>.h5ad   each matrix an embedding read (X only), named after its task
     neighbors/neighbors.csv, neighbors.json, connectivities/<run>.npz, distances/<run>.npz
-    umap/umap.csv, umap.json, runs/<run>.npy
-    plots/<colour>[.<page>].png, <colour>/<run>.png
+    lowdim/umap.csv, umap.json, tsne.csv, tsne.json, umap/<run>.npy, tsne/<run>.npy
+    plots/umap/, plots/tsne/: <colour>[.<page>].png, <colour>/<run>.png; plots/spatial/<colour>.png
     scib/runs/<run>.csv, scib/<dataset id>.scib.csv, .svg
     <dataset id>.assembled.h5ad    --assemble
   <dataset>/, [samples/]<sample>/  a multiome dataset's shared cells (--multiome_mode shared or all)
     <dataset>.shared.gex.h5ad, <dataset>.shared.atac.h5ad   the counts, with each modality's runs in obsm
-    embeddings/, processed/, neighbors/, umap/, plots/, scib/<dataset>.shared.scib.csv   both modalities' runs
+    embeddings/, processed/, neighbors/, lowdim/, plots/, scib/<dataset>.shared.scib.csv   both modalities' runs
 ```
 
 - **One row of `index/embeddings.csv` is what nf-metacells needs for one run:** a counts object (`adata`) and an
@@ -519,7 +522,8 @@ Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs drive
 |---|---|---|
 | scanpy (+ scikit-learn, scikit-misc, matplotlib) | log1pnorm, hvg, tfidf; CPU pca, regress, nmf, umap, plots, kNN agreement, report | Wave, nf-metacells' spec |
 | harmonypy 2.1.0 | CPU harmony | Wave (conda only), since 0.2.0 |
-| rapids-singlecell 0.18.1 | GPU pca, regress, harmony, neighbors/umap; CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
+| rapids-singlecell 0.18.1 | GPU pca, regress, harmony, neighbors/umap, t-SNE (cuML); CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
+| openTSNE 1.0.4 | CPU t-SNE | Wave (conda only), since 0.6.0 |
 | snapatac2 2.10.0 | accessible (select_features), spectral on CPU | Wave, exists |
 | adata-cli 0.18.1 (pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
 | scvi-tools | scvi, resolvi (later scanvi, peakvi, multivi) | `quay.io/cellgeni/scvi:1.3.2` exists; rebuilding on 1.5.x is still to be decided |

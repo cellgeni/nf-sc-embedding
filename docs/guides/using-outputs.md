@@ -16,8 +16,9 @@ normalised matrix it read in `processed/tasks/`.
 
 ## One embedding: the numpy file
 
-`embeddings/runs/<run>.npy` holds one run's embedding (cells × components, float32), and `umap/runs/<run>.npy` its
-UMAP (cells × 2). Their rows follow the folder's `obs_names.txt`, one cell name per line:
+`embeddings/runs/<run>.npy` holds one run's embedding (cells × components, float32), and `lowdim/umap/<run>.npy` and
+`lowdim/tsne/<run>.npy` its UMAP and t-SNE (cells × 2). Their rows follow the folder's `obs_names.txt`, one cell name
+per line:
 
 ```python
 import numpy as np
@@ -26,7 +27,8 @@ import pandas as pd
 folder = "results/atlas/gex"
 cells = pd.Index(open(f"{folder}/obs_names.txt").read().splitlines())
 pca = np.load(f"{folder}/embeddings/runs/pca_grid-01.npy")
-umap = np.load(f"{folder}/umap/runs/pca_grid-01.npy")
+umap = np.load(f"{folder}/lowdim/umap/pca_grid-01.npy")
+tsne = np.load(f"{folder}/lowdim/tsne/pca_grid-01.npy")
 ```
 
 To put it into an AnnData of the same cells, align by name, never by position:
@@ -37,34 +39,34 @@ adata.obsm["X_pca_grid-01"] = pd.DataFrame(pca, index=cells).loc[adata.obs_names
 
 ## Every embedding: the slim object
 
-`<dataset>.embeddings.h5ad` holds the dataset's obs and every run's embedding (`obsm['X_<run>']`) and UMAP
-(`obsm['X_umap_<run>']`), without the counts. It is small, so it opens fast:
+`<dataset>.embeddings.h5ad` holds the dataset's obs and every run's embedding (`obsm['X_<run>']`), UMAP
+(`obsm['X_umap_<run>']`) and t-SNE (`obsm['X_tsne_<run>']`), without the counts. It is small, so it opens fast:
 
 ```python
 import anndata as ad
 
 slim = ad.read_h5ad("results/atlas/gex/atlas.gex.embeddings.h5ad")
-list(slim.obsm)          # ['X_pca', 'X_pca_grid-01', ..., 'X_umap_pca', ...]
+list(slim.obsm)          # ['X_pca', 'X_pca_grid-01', ..., 'X_umap_pca', ..., 'X_tsne_pca', ...]
 ```
 
 `embeddings/embeddings.csv` lists the embeddings, with each run's route, task, parameters, components, device and
-runtime, and `embeddings.json` every step's summary with its tool versions. `neighbors/` and `umap/` list the graphs
-and UMAPs in the same way ([Outputs](../reference/outputs.md#the-slim-object-and-the-listings)).
+runtime, and `embeddings.json` every step's summary with its tool versions. `neighbors/` lists the graphs in the same
+way, and `lowdim/` the UMAPs and t-SNEs (`umap.csv`, `tsne.csv`) ([Outputs](../reference/outputs.md#the-slim-object-and-the-listings)).
 
-With `--assemble`, the dataset's counts object is also written with every embedding and UMAP in its obsm
+With `--assemble`, the dataset's counts object is also written with every embedding, UMAP and t-SNE in its obsm
 (`<dataset>.assembled.h5ad`): the full matrix plus the embeddings, in one file.
 
 ## A multiome dataset's shared cells
 
 A shared folder ([Outputs](../reference/outputs.md#a-shared-folder)) has no slim object: each of its two objects
-holds its counts and its modality's embeddings and UMAPs, with the same cells in the same order. The numpy files,
+holds its counts and its modality's embeddings, UMAPs and t-SNEs, with the same cells in the same order. The numpy files,
 listings and graphs are as in any folder, for the runs of both modalities:
 
 ```python
 import anndata as ad
 import pandas as pd
 
-rna = ad.read_h5ad("results/atlas/atlas.shared.gex.h5ad")    # obsm X_pca, X_pca_grid-01, ..., X_umap_pca, ...
+rna = ad.read_h5ad("results/atlas/atlas.shared.gex.h5ad")    # obsm X_pca, ..., X_umap_pca, ..., X_tsne_pca, ...
 atac = ad.read_h5ad("results/atlas/atlas.shared.atac.h5ad")  # obsm X_lsi, X_spectral, ...
 assert (rna.obs_names == atac.obs_names).all()
 rna.obsm["X_lsi"] = atac.obsm["X_lsi"]                       # both modalities' embeddings on one object
@@ -137,9 +139,9 @@ graph = graph[order][:, order]
 |---|---|
 | `id`, `run`, `dataset`, `modality`, `route` | which embedding it is |
 | `dir` | the dataset's folder, under `--outdir` (`atlas` for `atlas.shared.gex` and `atlas.shared.atac`) |
-| `key`, `umap_key` | its obsm keys in the slim object (`umap_key` empty without `--umap`) |
+| `key`, `umap_key`, `tsne_key` | its obsm keys in the slim object (`umap_key` or `tsne_key` empty when `--lowdim` leaves the method out) |
 | `embeddings` | the slim object |
-| `embedding_npy`, `umap_npy` | the numpy files |
+| `embedding_npy`, `umap_npy`, `tsne_npy` | the numpy files |
 | `connectivities_npz`, `distances_npz` | the kNN graph |
 | `adata` | the dataset's counts object (for shared cells, the object that also holds the embeddings, as `embeddings` does) |
 | `params` | the run's parameters, `key=value` pairs joined by `;` (`hvg_n_top_genes=5000;pca_n_comps=50;...`) |

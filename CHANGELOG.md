@@ -5,7 +5,26 @@ minor version, anything else the patch.
 
 ## Unreleased
 
+### Added
+- **t-SNE** of every run, next to its UMAP, once per embedding task: openTSNE 1.0.4 on CPU (`OPENTSNE_TSNE`, a new
+  conda-only image, `docker/opentsne/environment.yml`) or cuML on GPU (`CUML_TSNE`, in the rapids-singlecell image),
+  engine `--tsne_engine` (`auto`: GPU). Both engines follow openTSNE's defaults: 3 × perplexity neighbours
+  (`--tsne_perplexity`, 30), a PCA start, 250 iterations at early exaggeration 12, then 500. Each run's t-SNE is
+  `lowdim/tsne/<run>.npy` and obsm `X_tsne_<run>`, listed in `lowdim/tsne.csv` and `.json`, with figures in
+  `plots/tsne/` and a "t-SNEs" section in the report; `index/embeddings.csv` has `tsne_key` and `tsne_npy` columns.
+- Modules `opentsne/tsne` and `cuml/tsne`, at 0.1.0.
+
 ### Changed
+- **`--lowdim` replaces `--umap`** (breaking): a comma-separated list of the low-dimensional visualisations to
+  compute and draw, `umap,tsne` by default, or `none` (was `--umap false`). `--umap` is refused at launch.
+- **The UMAPs move to `lowdim/`** (breaking): `lowdim/umap/<run>.npy` (was `umap/runs/<run>.npy`), listed in
+  `lowdim/umap.csv` and `.json` (was `umap/umap.csv`), next to the t-SNEs.
+- **Figures go in a folder per method** (breaking): `plots/umap/<colour>[.<page>].png` and
+  `plots/umap/<colour>/<run>.png` (were `plots/<colour>...`), and the same in `plots/tsne/`; uncoloured figures are
+  named `cells` (were `umap`), as the figures on the coordinates are. `plots/spatial/` stays.
+- `scanpy/plotembedding` 0.2.0 (breaking): it takes `coords` (slim objects with `obsm['X_<basis>']`) and `basis`
+  (`umap` or `tsne`) in place of `umaps`, and writes into `plots/<basis>/`. `report/html` 0.2.0 (breaking): the
+  figure kinds are `umap_figure` and `tsne_figure` (was `figure`).
 - **Harmony only after embeddings that do not model batches** (breaking): `integrate: harmony` is refused at launch
   on `gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva` and `atac:peakvi`, which correct for batches themselves
   through their batch key, so Harmony would correct them twice. It stays on `gex:pca`, `gex:banksy`, `atac:lsi` and

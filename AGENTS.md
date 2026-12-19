@@ -2,8 +2,8 @@
 
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral, the scvi-tools models; multiome WNN, MOFA+,
 joint spectral and MultiVI; spatial ResolVI, scVIVA and BANKSY) of scRNA-seq, scATAC-seq and multiome AnnData, per sample or
-pooled, with hyperparameter grids, batch integration (Harmony, residual regression), UMAP figures, scib-metrics
-scores and an HTML report. It took
+pooled, with hyperparameter grids, batch integration (Harmony, residual regression), UMAP and t-SNE figures,
+scib-metrics scores and an HTML report. It took
 over the representation layer of cellgeni/nf-metacells. Design and contracts:
 [docs/developers/architecture.md](docs/developers/architecture.md); the plan, release by release:
 [docs/developers/roadmap.md](docs/developers/roadmap.md).
@@ -66,7 +66,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and eight `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and nine `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -148,7 +148,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (43 in `modules/cellgeni/`, published to the registry at 0.1.0 with release 0.5.0, and
+- **Modules** (45 in `modules/cellgeni/`, 43 of them published to the registry at 0.1.0 with release 0.5.0, and
   `cellgeni/irods/getfile` from the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
@@ -167,17 +167,19 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   cells (`shared`, the default, or `all`) are two datasets, `<name>.shared.gex` and `<name>.shared.atac`, cut by
   SHARED (ANNDATA_INTERSECT) to the cell names both objects have, in the gex object's order, and published in the
   dataset's folder (`shared`). `membersOf` works out `dir` and `shared` and every record after it carries them, so
-  the output block only reads `dir`. Each folder holds the counts object, the slim object of every embedding and
-  UMAP (none in a shared folder: ANNDATA_ASSEMBLE_SHARED gives each of its datasets its counts object with its runs'
-  obsm entries, published as `DatasetRow.copy`), each run's embedding and UMAP as numpy files and its kNN graph as
-  two npz files (`embeddings/runs/<run>.npy`, `umap/runs/<run>.npy`, `neighbors/connectivities/<run>.npz` and
-  `neighbors/distances/<run>.npz`, rows in the order of the folder's `obs_names.txt`), and a listing per folder
-  (`embeddings.csv`, `neighbors.csv`, `umap.csv`, with JSON), whose rows carry each run's route or embedding,
+  the output block only reads `dir`. Each folder holds the counts object, the slim object of every embedding,
+  UMAP and t-SNE (none in a shared folder: ANNDATA_ASSEMBLE_SHARED gives each of its datasets its counts object with
+  its runs' obsm entries, published as `DatasetRow.copy`), each run's embedding, UMAP and t-SNE as numpy files and its
+  kNN graph as two npz files (`embeddings/runs/<run>.npy`, `lowdim/umap/<run>.npy`, `lowdim/tsne/<run>.npy`,
+  `neighbors/connectivities/<run>.npz` and `neighbors/distances/<run>.npz`, rows in the order of the folder's
+  `obs_names.txt`; `--lowdim` says which of UMAP and t-SNE), and a listing per folder (`embeddings.csv`,
+  `neighbors.csv`, `lowdim/umap.csv`, `lowdim/tsne.csv`, with JSON), whose rows carry each run's route or embedding,
   task and parameters (ANNDATA_ASSEMBLE's `fields` and `groups`), and `processed/`: the matrix each embedding read
   (`Embedding.processed`, written by the task `processed_task`), once per task, as `processed/tasks/<task>.h5ad`
   with a `processed.csv` listing (`ProcessedRow`, `ProcessedListing`; none for a run that read the counts object).
-  Only the listings sit at the top of `embeddings/`, `neighbors/`, `umap/` and `processed/`, as only figures do
-  in `plots/`: the files go in subfolders named by what they hold (the user's choice, phase 14). `index/`
+  Only the listings sit at the top of `embeddings/`, `neighbors/`, `lowdim/` and `processed/`: the files go in
+  subfolders named by what they hold (the user's choice, phase 14). `plots/` has a folder per method (`umap/`,
+  `tsne/`, each with `<colour>[.<page>].png` and `<colour>/<run>.png`) and `spatial/`. `index/`
   holds the index files (the output block's `index` directive). `software_versions.yml` and `runs.csv` (what each
   run name stands for, shared by every dataset: `runRows`, or `importedRunRows` from embeddings) are at the top. No
   run reports.
@@ -245,7 +247,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** one module per engine. GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
   `rapidssinglecell/regressout`, `rapidssinglecell/harmony`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`,
-  `cupy/lsi`, `cupy/spectral`), each with a self-contained
+  `cuml/tsne`, `cupy/lsi`, `cupy/spectral`), each with a self-contained
   script, the RAPIDS image, label `process_gpu` and `accelerator 1`; the CPU module of the same step (`scanpy/pca`,
   `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` and the `scvitools/*` modules (PyTorch in one image) set
   `accelerator` from their `engine` input, and `conf/sanger.config` asks 10000 MB of GPU memory for the latter
@@ -256,7 +258,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
     (pip packages), pinned by tag. Wave builds pip packages only for a signed-in user (`TOWER_ACCESS_TOKEN`) since
-    December 2026, so the harmonypy, muon, scvi-tools and pybanksy images are conda only (scvi-tools' Wave build reported exit
+    December 2026, so the harmonypy, muon, scvi-tools, pybanksy and openTSNE images are conda only (scvi-tools' Wave build reported exit
     137 in its cache export, after the push: check the registry before rebuilding);
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
@@ -311,7 +313,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   empty list `toList()` gives for the sheet a launch does not use). The type checker knows Nextflow's version as
   `nextflow.version`, not `workflow.nextflow.version`.
 - **The output block's `path` closure takes only `>>` statements** (no `if`), but a `null` source is skipped, which
-  turns publishing off per record (`umap_npy` without `--umap`, `DatasetRow.copy` from embeddings). An index column
+  turns publishing off per record (`umap_npy` or `tsne_npy` when `--lowdim` leaves the method out, `DatasetRow.copy`
+  from embeddings). An index column
   holding a file the same record publishes shows the published path; `index { header([...]) }` picks the columns.
 - **Sheets as typed params:** a nullable `Channel<R>?` param works (`--input`, `--embeddings`). Reading a sheet into
   records ignores extra columns and gives `null` for an empty or missing cell, and the cast does not validate: only

@@ -38,20 +38,20 @@ results/
   index/
     datasets.csv  embeddings.csv  processed.csv  models.csv  scib.csv  knn_agreement.csv  assembled.csv
   atlas/                          the runs on the cells both modalities share (below)
-    atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings and UMAPs
-    atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings and UMAPs
+    atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings, UMAPs and t-SNEs
+    atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings, UMAPs and t-SNEs
     atlas.shared.gex.inspect.json  atlas.shared.atac.inspect.json  obs_names.txt
-    embeddings/  processed/  neighbors/  umap/  plots/  scib/
+    embeddings/  processed/  neighbors/  lowdim/  plots/  scib/
     gex/                          the RNA runs on every RNA cell of atlas
       atlas.gex.h5ad              the dataset's counts object
-      atlas.gex.embeddings.h5ad   every run's embedding and UMAP, without counts
+      atlas.gex.embeddings.h5ad   every run's embedding, UMAP and t-SNE, without counts
       atlas.gex.inspect.json
       obs_names.txt               the cells, in the row order of every .npy and .npz file
       embeddings/embeddings.csv, embeddings.json, runs/<run>.npy
       processed/processed.csv, tasks/<task>.h5ad
       neighbors/neighbors.csv, neighbors.json, connectivities/<run>.npz, distances/<run>.npz
-      umap/umap.csv, umap.json, runs/<run>.npy
-      plots/  scib/
+      lowdim/umap.csv, umap.json, tsne.csv, tsne.json, umap/<run>.npy, tsne/<run>.npy
+      plots/umap/  plots/tsne/  scib/
     atac/ ...                     the ATAC runs on every ATAC cell of atlas
   pbmc/D1/ ...  pbmc/D2/ ...      a split dataset: one folder per value
   samples/S1/ ...  samples/S2/ ...   each as atlas/
@@ -75,8 +75,8 @@ atlas/gex/
   atlas.gex.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an input
                                   .zarr store keeps its extension)
   atlas.gex.inspect.json          cells, features, stored values, batches and labels
-  atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
-                                  UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
+  atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>), UMAP
+                                  (obsm X_umap_<run>) and t-SNE (obsm X_tsne_<run>); no count matrix, var or layers
   obs_names.txt                   the cell names, one per line: the row order of every .npy and .npz file below
   embeddings/embeddings.csv       one row per run's embedding: its route, task and parameters
   embeddings/embeddings.json      the same entries, each with the summary of every step of its route
@@ -90,11 +90,14 @@ atlas/gex/
   neighbors/neighbors.json        the same entries, each with its step summary
   neighbors/connectivities/<run>.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
   neighbors/distances/<run>.npz        the distances to each cell's neighbours, cells x cells (CSR, float32)
-  umap/umap.csv, umap.json        one row per run's UMAP, as for the graphs (--umap)
-  umap/runs/<run>.npy             one run's UMAP, cells x 2 (--umap)
-  plots/<colour>[.<page>].png     every run of the dataset side by side (--umap, two or more runs)
-  plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
-  plots/spatial/<colour>.png      the cells at their coordinates, a panel per section (--umap, a dataset with
+  lowdim/umap.csv, umap.json      one row per run's UMAP, as for the graphs
+  lowdim/umap/<run>.npy           one run's UMAP, cells x 2 (float32)
+  lowdim/tsne.csv, tsne.json      one row per run's t-SNE
+  lowdim/tsne/<run>.npy           one run's t-SNE, cells x 2 (float32)
+  plots/umap/<colour>[.<page>].png   every run of the dataset side by side, on its UMAP (two or more runs)
+  plots/umap/<colour>/<run>.png      one UMAP per run and colour (cells/ without colours)
+  plots/tsne/...                  the same figures on the t-SNEs
+  plots/spatial/<colour>.png      the cells at their coordinates, a panel per section (a dataset with
                                   obsm[--spatial_key]; cells.png without colours)
   scib/runs/<run>.csv             the scores of one run (--scib): those of its embedding task, scored once for
                                   every run that shares it, so the run column holds the task id
@@ -104,6 +107,9 @@ atlas/gex/
   scib/atlas.gex.knn_agreement.svg  its heatmap
   atlas.gex.assembled.h5ad        the counts object plus every embedding and UMAP (--assemble, off by default)
 ```
+
+`--lowdim` (default `umap,tsne`) says which of `lowdim/umap/` and `lowdim/tsne/` a folder gets, with their obsm
+entries and figures; `--lowdim none` computes neither and draws no figure.
 
 scib scores datasets with two or more batches, and datasets with one batch whose cells have labels (`--label_key`):
 those get the bio-conservation metrics only. A single sample without labels has scib's kNN agreement table only, when
@@ -116,17 +122,18 @@ A multiome dataset's runs on its shared cells, under `--multiome_mode shared` or
 ```
 atlas/
   atlas.shared.gex.h5ad           the shared cells' RNA counts (X, obs and var, as in atlas.gex.h5ad), with every
-                                  RNA run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>, with --umap)
-  atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP; both objects
+                                  RNA run's embedding (obsm X_<run>), UMAP (X_umap_<run>) and t-SNE (X_tsne_<run>)
+  atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding, UMAP and t-SNE; both objects
                                   also hold the multiome runs' (multiome:wnn, multiome:mofa, multiome:spectral,
                                   multiome:multivi)
   atlas.shared.gex.inspect.json, atlas.shared.atac.inspect.json
   obs_names.txt                   the shared cells, in the row order of every .npy and .npz file
   embeddings/embeddings.csv       one row per run of either modality or of both: its route says which
   embeddings/embeddings.json, runs/<run>.npy
-  processed/, models/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
-  plots/<colour>[.<page>].png     every run of either modality side by side (--umap, two or more runs)
-  plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
+  processed/, models/, neighbors/, lowdim/   as in a dataset's folder, for the runs of both modalities
+  plots/umap/<colour>[.<page>].png   every run of either modality side by side (two or more runs)
+  plots/umap/<colour>/<run>.png      one UMAP per run and colour
+  plots/tsne/...                  the same figures on the t-SNEs
   scib/runs/<run>.csv             as in a dataset's folder (--scib)
   scib/atlas.shared.scib.csv      every run's scores, each against its own modality's baseline (--scib)
   scib/atlas.shared.scib.svg
@@ -141,19 +148,19 @@ atlas/
   rows in the listings and in `index/embeddings.csv`, name the gex dataset (`atlas.shared.gex.wnn`, modality `gex`),
   and their route (`multiome:wnn`) says they embed both. A `multiome:wnn` run's `neighbors/` files are WNN's graph.
   They are scored with the folder's other runs, against the gex baseline.
-- **No slim object:** each object holds its runs' embeddings and UMAPs next to its counts, so there is no copy of
+- **No slim object:** each object holds its runs' embeddings, UMAPs and t-SNEs next to its counts, so there is no copy of
   the counts and no `.assembled.h5ad` either.
 - **Colours** come from the RNA object: its obs columns, and its genes for the ATAC runs' panels too.
 
 ## The slim object and the listings
 
-`<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding and UMAP of the dataset in `obsm`, with no
+`<dataset>.embeddings.h5ad` holds the dataset's `obs` and every embedding, UMAP and t-SNE of the dataset in `obsm`, with no
 count matrix (a shared folder has none: its two objects hold them). The kNN graphs are not in it: they are the npz
 files of `neighbors/`.
 
 Each kind of entry has a listing in its folder, a CSV and a JSON with the same entries. A row names its run, the task
 that computed it and the run's parameters, so runs of a grid can be told apart, and runs that share a task (the same
-parameters up to that step) share an embedding, a graph and a UMAP.
+parameters up to that step) share an embedding, a graph, a UMAP and a t-SNE.
 
 | Column of `embeddings/embeddings.csv` | |
 |---|---|
@@ -185,13 +192,15 @@ pca_grid-04,X_pca_grid-04,gex:pca,pca-01,hvg-01,X,seurat,5000,10000.0,log1pnorm,
 | `neighbors_engine`, `neighbors_n_neighbors` | the graph's parameters |
 | `n_missing`, `device`, `runtime_s` | as for the embeddings |
 
-`umap/umap.csv` (with `--umap`) has `name`, `key` (`X_umap_<run>`), `embedding`, `task` (`pca-01.umap`), its
-parameters (`seed`, `umap_engine`, `umap_min_dist`), then `n_dims`, `n_missing`, `device` and `runtime_s`.
+`lowdim/umap.csv` has `name`, `key` (`X_umap_<run>`), `embedding`, `task` (`pca-01.umap`), its parameters (`seed`,
+`umap_engine`, `umap_min_dist`), then `n_dims`, `n_missing`, `device` and `runtime_s`. `lowdim/tsne.csv` has the same
+columns for the t-SNEs: `key` `X_tsne_<run>`, `task` `pca-01.tsne`, and the parameters `seed`, `tsne_engine` and
+`tsne_perplexity`.
 
 Each JSON holds `n_obs` and the entries: an entry is its CSV row (parameter values are strings, as in `runs.csv`),
 plus `source` and `source_key` (the file and obsm key it was read from) and `steps`, the summaries of the steps
-behind it in the run's order: an embedding's selection and normalisation, then the embedding step; a graph's or a
-UMAP's own.
+behind it in the run's order: an embedding's selection and normalisation, then the embedding step; a graph's, a
+UMAP's or a t-SNE's own.
 A summary gives the step's parameters, tool versions, and step-specific counts such as the spectral embedding's
 `n_isolated` (cells similar to no other cell, which it puts at the origin).
 
@@ -338,9 +347,10 @@ scib baselines have no row.
 table is embedded, so it can be mailed or opened anywhere. It has a section per folder, in the order of the folders'
 ids, with:
 
-- the figures on the cells' coordinates (`plots/spatial/<colour>.png`, with `--umap`, for a dataset with
-  coordinates), under "Coordinates";
-- the comparison figures (`plots/<colour>.png`, with `--umap`): every run side by side, one figure per colour;
+- the figures on the cells' coordinates (`plots/spatial/<colour>.png`, for a dataset with coordinates), under
+  "Coordinates";
+- the comparison figures (`plots/umap/<colour>.png` and `plots/tsne/<colour>.png`, as `--lowdim` asks): every run
+  side by side, one figure per colour, under "UMAPs" and "t-SNEs";
 - the scib table and scib-metrics' figure (with `--scib`);
 - the kNN agreement table and heatmap (with `--scib`, two or more runs);
 
@@ -354,7 +364,7 @@ dataset's folder, relative to `--outdir`.
 | File | Columns |
 |---|---|
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, n_labels (distinct `--label_key` values among the labelled cells), adata (the counts object; for shared cells, the object that also holds the runs), summary (`inspect.json`) |
-| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
+| `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key and tsne_key (empty when `--lowdim` leaves the method out), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy and tsne_npy (empty likewise), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
 | `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
 | `models.csv` | id (`<dataset>.<task>`), dataset, dir, task, step, model (the model's folder); an empty file when no run trained one |
 | `scib.csv` | id, dataset (the folder's: `atlas.gex`, or `atlas.shared` for shared cells), dir, table, figure (`--scib`) |
