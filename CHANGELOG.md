@@ -5,8 +5,8 @@ minor version, anything else the patch.
 
 ## Unreleased
 
-Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap), and
-classic modality integration (0.3.0).
+Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap),
+classic modality integration (0.3.0) and the deep generative models (0.4.0).
 
 ### Added
 - **Harmony** (`integrate: harmony` in a runs-sheet entry, on any route): corrects the run's embedding for the obs
@@ -55,6 +55,37 @@ classic modality integration (0.3.0).
 - Test profile `test_multiome` runs the three multiome routes on every shared-cell folder.
 - **Docs:** a Modality integration step in Methods, with WNN, MOFA+ and joint spectral pages and their PBMC10K
   figures.
+- **Generative models** (scvi-tools 1.5.3), trained on the GPU by default (`auto`) or on the CPU, each reading the
+  counts (checked to be whole numbers) in the features of the step before it:
+  - `gex:scvi`: scVI (`SCVITOOLS_SCVI`), by default on the counts of the genes `gex:pca` selects, sharing its
+    `log1pnorm` and `hvg` tasks. Batch `--scvi_batch_key` (default `--batch_key`), further covariates
+    `--scvi_categorical_covariate_keys` and `--scvi_continuous_covariate_keys`, and the network and training
+    parameters `--scvi_n_latent` (10), `--scvi_n_hidden` (128), `--scvi_n_layers` (1), `--scvi_dropout_rate` (0.1),
+    `--scvi_gene_likelihood` (`zinb`), `--scvi_max_epochs` (scvi-tools' heuristic), `--scvi_batch_size` (128) and
+    `--scvi_lr` (0.001): scvi-tools' defaults;
+  - `gex:scanvi`: scANVI (`SCVITOOLS_SCANVI`), continuing the scVI model of the run's `scvi_*` values (which a
+    `gex:scvi` run with the same values shares), with the labels of `--scanvi_label_key` (default `--label_key`);
+    cells without a label are kept. `--scanvi_max_epochs` (scvi-tools' default for a pretrained model);
+  - `atac:peakvi`: PeakVI (`SCVITOOLS_PEAKVI`), by default on the counts of the peaks `atac:lsi` selects, without a
+    TF-IDF. `--peakvi_batch_key`, `--peakvi_n_hidden`, `--peakvi_n_latent` (scvi-tools' defaults, from the peaks) and
+    `--peakvi_max_epochs` (500, with early stopping);
+  - `multiome:multivi`: MultiVI (`SCVITOOLS_MULTIVI`) of a multiome dataset's shared cells, from the counts in the
+    features of its `gex_run` and `atac_run`. `--multivi_batch_key`, `--multivi_n_hidden`, `--multivi_n_latent` and
+    `--multivi_max_epochs` (500, with early stopping);
+  - engines `--scvi_engine`, `--scanvi_engine`, `--peakvi_engine` and `--multivi_engine`. On the Sanger farm their
+    GPU tasks ask for 10000 MB of GPU memory, which V100s can take.
+
+  A run that normalises without selecting on the normalised values is refused: the models never read them. A
+  dataset without the batch column counts as one batch. Each trained model is published in its folder's
+  `models/tasks/<task>/` (`model.pt`, as scvi-tools saves it without the data, and `history.csv`, the training
+  curves), once per task, and listed in `index/models.csv`.
+- The scvi-tools image (`docker/scvi-tools/environment.yml`, conda only: PyTorch 2.12 for CUDA 12.9, mudata) and
+  modules `scvitools/scvi`, `scvitools/scanvi`, `scvitools/peakvi` and `scvitools/multivi`, at 0.1.0, each with an
+  `engine` input.
+- Test profile `test_models`: the four models on a pooled multiome dataset, scored; `tests/gpu.nf.test` runs it on
+  the GPU.
+- **Docs:** scVI, scANVI, PeakVI and MultiVI pages, and the scVI integration page, with PBMC10K's and the PBMC pair's
+  figures; the outputs reference describes `models/`.
 
 ### Changed
 - **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only

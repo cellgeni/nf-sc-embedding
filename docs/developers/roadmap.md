@@ -263,6 +263,39 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 **Done when:** GPU timings on REQ-85978, and the tic-4101 grid (36 scVI configurations) reproduces as a runs sheet.
 
+### As built (2026-12-19), for the maintainer's review
+
+Built under the same instruction as 0.2.0's list; these wait for review before the release:
+
+1. **Routes:** `gex:scvi`, `gex:scanvi`, `atac:peakvi` and `multiome:multivi`, with scvi-tools 1.5.3. **biVI is left
+   out:** it is a paper repository, not a package, and needs spliced and unspliced layers the pipeline's inputs do not
+   carry. It waits for a package, or for a request.
+2. **What they read:** the counts (checked to be whole numbers) in the features of the step before them. At their
+   defaults scVI and scANVI share `gex:pca`'s `log1pnorm` → `hvg` tasks (the PCA's genes), and PeakVI shares LSI's
+   `accessible` selection, without a TF-IDF. scvi-tools' tutorials select with `seurat_v3` on the counts within
+   batches; a runs sheet says so with `normalize: none`, `hvg_flavor: seurat_v3`, `hvg_batch_key`. A run that
+   normalises without selecting on the normalised values is refused, since the model would not read them.
+3. **scANVI continues scVI:** a `gex:scanvi` run has the steps `… → scvi → scanvi`, so it trains no scVI model of its
+   own when a `gex:scvi` run has the same `scvi_*` values. Its labels are `--scanvi_label_key` (default
+   `--label_key`); cells without a label are kept, unlabelled. The predicted labels are not written (the model has
+   them).
+4. **MultiVI** reads the counts in the features of its `gex_run` and `atac_run`, like the joint spectral embedding,
+   on the shared cells.
+5. **Batches and covariates:** `--scvi_batch_key`, `--peakvi_batch_key` and `--multivi_batch_key` default to
+   `--batch_key`; `none` models no batch, and a dataset without the column counts as one batch (a single sample has
+   no `sample` column). scVI also takes categorical and continuous covariates.
+6. **Exposed hyperparameters,** at scvi-tools' defaults: scVI's `n_latent` (10), `n_hidden` (128), `n_layers` (1),
+   `dropout_rate` (0.1), `gene_likelihood` (`zinb`), `max_epochs` (its heuristic), `batch_size` (128) and `lr`
+   (0.001), which cover tic-4101's axes; scANVI's `max_epochs`; PeakVI's and MultiVI's `n_hidden`, `n_latent` (from
+   the peaks) and `max_epochs` (500, with early stopping). `examples/runs_scvi_grid.yml` is tic-4101's grid, 36 runs
+   that share one gene selection.
+7. **Models are published,** always: `<dir>/models/tasks/<task>/` with `model.pt` (scvi-tools' save, without the
+   data: 2–3 MB on the test data) and `history.csv`, named after the task, listed in `index/models.csv`.
+8. **GPU by default** (`auto`), one image for both engines (`docker/scvi-tools`, conda only, PyTorch 2.12 for CUDA
+   12.9, with V100 kernels): on the farm a GPU task asks for 10000 MB of GPU memory, so V100s take them too. Label
+   `process_high` (16 h, doubled on a time-limit retry). Default run names: `scvi`, `scanvi`, `peakvi`, `multivi`.
+9. **Not done yet:** GPU timings on REQ-85978, and the memory factors, which are guesses until a real run's trace.
+
 ## 0.5.0: spatial
 
 **Methods:**
@@ -289,7 +322,11 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
-- `gpu`-queue host `farm-gpu0203` failed the spectral embedding in 3 of 5 runs of one input, unexplained.
+- `gpu`-queue host `farm-gpu0203` failed the spectral embedding in 3 of 5 runs of one input, unexplained;
+- the module scripts' cache folder: `${TMPDIR:-/tmp/nxf-$(id -u)}` is `/tmp` itself where LSF sets `TMPDIR=/tmp`
+  (node-10-5-1), so `MPLCONFIGDIR` is `/tmp/matplotlib`, another user's there ("not a writable directory", harmless:
+  matplotlib makes a temporary one). `${TMPDIR:-/tmp}/nxf-$(id -u)` fixes it, as the `scvitools/*` modules have it
+  from the start, but changes the other modules' task hashes: due with the next change that reruns everything.
 
 **Methods without a release:**
 

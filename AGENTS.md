@@ -1,8 +1,9 @@
 # nf-sc-embedding — maintainer notes
 
-Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
-and multiome AnnData, per sample or pooled, with hyperparameter grids, batch integration (Harmony, residual
-regression), UMAP figures, scib-metrics scores and an HTML report. It took
+Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral, the scvi-tools models; multiome WNN, MOFA+,
+joint spectral and MultiVI; spatial methods planned) of scRNA-seq, scATAC-seq and multiome AnnData, per sample or
+pooled, with hyperparameter grids, batch integration (Harmony, residual regression), UMAP figures, scib-metrics
+scores and an HTML report. It took
 over the representation layer of cellgeni/nf-metacells. Design and contracts:
 [docs/developers/architecture.md](docs/developers/architecture.md); the plan, release by release:
 [docs/developers/roadmap.md](docs/developers/roadmap.md).
@@ -65,7 +66,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and five `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and six `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -74,7 +75,9 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   (`gpu.nf.test` files, tag `gpu`, and `tests/python -k gpu`; `GPU_QUEUE`, default `cub22-inference` with `COSTCODE`
   s4690) and the Python tests in the scanpy, snapatac2 and scib-metrics images. `UPDATE=1` updates snapshots and merges
   the entries each job wrote back (`merge_snapshots.py`). Logs, JUnit reports and `summary.txt` go to `tests/logs/<date-time>/`. One module:
-  `bsub -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`. Jobs
+  `bsub -J <name> -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`
+  (`-J` replaces the file's `nft-cpu[1-6]`, which would start six jobs in one copy; `TESTS` takes several files
+  separated by spaces, not a folder, which would add its `gpu.nf.test`). Jobs
   copy the repository into `.nf-test-shards/cpu-<index>`, so two jobs at once need `COPY=<name>` each.
   GitHub runs only lint and the Python tests in the scanpy and snapatac2 images. A job that fails at checkout
   ("Failed to connect to github.com port 443") hit a GitHub network error: `gh run rerun <id> --failed`.
@@ -143,10 +146,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (33 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
+- **Modules** (37 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
   the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
-    memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`);
+    memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
+    four `scvitools/*` models);
   - everything else goes around the process and is joined back by `id` after the call: an input is part of the task
     hash, so anything carried through reruns the task on `-resume` when it changes
     ([docs/developers/architecture.md](docs/developers/architecture.md), "Records");
@@ -212,26 +216,37 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 
   A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
-  A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) has one step and no chain keys. Its entry
+  The generative models (`gex:scvi`, `gex:scanvi`, `atac:peakvi`, `multiome:multivi`; `countSteps()`) read the
+  counts in the features of the step before them (`Embedding.processed` or `selected`), and `checkPoints` refuses a
+  normalisation they would not read (one not followed by a selection on its values). `gex:scanvi` puts an `scvi`
+  step before its embedding (`routeModels()`), so it continues the model a `gex:scvi` run of the same `scvi_*`
+  values trains. Each emits its model as a `Model` record (the embed workflows' second emit), published in
+  `<dir>/models/tasks/<task>/` and listed in `index/models.csv`.
+
+  A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi`) has one step and no
+  chain keys. Its entry
   names a gex run and an atac run of the sheet (`gex_run`, `atac_run`: `jointInputs()`, checked in `checkPoints`),
   and its `Run` is a run of the shared folder's gex dataset with modality `multiome`. EMBED_MULTIOME joins each run
   to its two inputs' `Embedding` records (after INTEGRATE) by `<unit>.<modality>.<run>`. WNN's `Embedding.graph`
-  replaces NEIGHBORS' graph; MOFA+ reads `processed ?: counts` through `selected`, the joint spectral the counts
-  through the processed matrix's features.
+  replaces NEIGHBORS' graph; MOFA+ reads `processed ?: counts` through `selected`, the joint spectral and MultiVI
+  the counts through the processed matrix's features.
 
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** one module per engine. GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
   `rapidssinglecell/regressout`, `rapidssinglecell/harmony`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`,
   `cupy/lsi`, `cupy/spectral`), each with a self-contained
   script, the RAPIDS image, label `process_gpu` and `accelerator 1`; the CPU module of the same step (`scanpy/pca`,
-  `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` sets `accelerator` from its `engine` input. The workflow
+  `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` and the `scvitools/*` modules (PyTorch in one image) set
+  `accelerator` from their `engine` input, and `conf/sanger.config` asks 10000 MB of GPU memory for the latter
+  (their PyTorch has V100 kernels; scVI used 1–2 GB in tic-4101). The workflow
   resolves each task's engine (`resolveEngine`), sends the task to the CPU or the GPU module (`filter` on the engine,
   then `mix`), and joins the output back by `id`. `conf/base.config` gives tasks with an accelerator `--nv`, and
   `conf/sanger.config` adds the LSF `-gpu` request and the `gpu` queue.
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
     (pip packages), pinned by tag. Wave builds pip packages only for a signed-in user (`TOWER_ACCESS_TOKEN`) since
-    December 2026, so the harmonypy and muon images are conda only;
+    December 2026, so the harmonypy, muon and scvi-tools images are conda only (scvi-tools' Wave build reported exit
+    137 in its cache export, after the push: check the registry before rebuilding);
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
