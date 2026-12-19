@@ -6,7 +6,7 @@
 #BSUB -J nft-gpu
 #BSUB -o tests/logs/nft-gpu.%J.log
 
-# The GPU tests on one GPU: the gpu.nf.test files (six modules, and test_multiome with --engine gpu) and tests/python's
+# The GPU tests on one GPU: the gpu.nf.test files (eight modules, and test_multiome with --engine gpu) and tests/python's
 # GPU tests in the rapids-singlecell image. Submit from the repository root once the data is in tests/data:
 #
 #   bsub < tests/scripts/run_gpu_tests.bsub                                  # gpu queue: no cost code

@@ -574,6 +574,23 @@ def test_scib_scores_the_labelled_cells(tmp_path, monkeypatch, labels, batches, 
 
 
 @pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
+def test_scib_scores_one_sample_without_baseline_or_batch_column(tmp_path, monkeypatch):
+    # a single sample: no batch column (pooling adds it) and no baseline (EVALUATE gives one only with two batches);
+    # the slim objects have no X, from which scib-metrics would otherwise compute a PCA
+    cells = [f"c{i}" for i in range(200)]
+    obs = pd.DataFrame({"celltype": pd.Categorical(["T", "B", "NK", "Mono"] * 50)}, index=cells)
+    ad.AnnData(obs=obs).write_h5ad(tmp_path / "data.h5ad")
+    values = np.random.default_rng(0).normal(size=(200, 10)).astype(np.float32)
+    ad.AnnData(obs=pd.DataFrame(index=cells), obsm={"X_pca": values}).write_h5ad(tmp_path / "run.h5ad")
+    monkeypatch.chdir(tmp_path)
+    assert bench.main(["--adata", "data.h5ad", "--embedding", "run.h5ad", "--name", "pca", "--batch-key", "sample",
+                       "--label-key", "celltype", "--prefix", "out"]) == 0
+    summary = json.loads((tmp_path / "out.scib.json").read_text())
+    assert summary["metrics"] == "bio conservation"
+    assert set(pd.read_csv(tmp_path / "out.scib.csv")["type"]) == {"Bio conservation"}
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scib_metrics") is None, reason="needs the scib-metrics image")
 def test_stratified_sample_keeps_every_label():
     labels = pd.Series(["a"] * 90 + ["b"] * 9 + ["c"], dtype="category")
     keep = bench.stratified(labels, 0.1, seed=0)

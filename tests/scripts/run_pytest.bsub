@@ -6,8 +6,8 @@
 #BSUB -o tests/logs/nft-pytest.%J.log
 
 # The Python tests of the module scripts on CPU, each in the image of the modules it tests: tests/python in the scanpy
-# image, the snapATAC2 tests in the snapatac2 one, and the scib tests in the scib-metrics one (GitHub runs the first
-# two). They need no test data. Submit from the repository root:
+# image, the snapATAC2 tests in the snapatac2 one, the scib tests in the scib-metrics one and the Harmony tests in the
+# harmonypy one (GitHub runs the first two). They need no test data. Submit from the repository root:
 #
 #   bsub < tests/scripts/run_pytest.bsub
 #
@@ -20,9 +20,12 @@ images=/nfs/cellgeni/singularity/images
 scanpy=$images/community.wave.seqera.io-library-python_pip_scanpy_anndata_pruned-a5329e1ed934ad90.img
 snapatac2=$images/community.wave.seqera.io-library-python_pip_gcc_conda-gcc-specs_pruned-b8199b0e3c90fd81.img
 scib=$images/community.wave.seqera.io-library-python_pip_scib-metrics_jaxcuda12_pruned-76f04a4c8c409e92.img
+harmonypy=$images/community.wave.seqera.io-library-python_harmonypy_anndata_pandas-9d58285399213438.img
 status=0
 
 tests/scripts/pytest_in.sh "$scanpy" tests/python --junitxml "$logs/pytest-scanpy.xml" || status=1
 tests/scripts/pytest_in.sh "$snapatac2" tests/python/test_snapatac2.py --junitxml "$logs/pytest-snapatac2.xml" || status=1
 tests/scripts/pytest_in.sh "$scib" tests/python/test_helpers.py -k scib --junitxml "$logs/pytest-scib.xml" || status=1
+tests/scripts/pytest_in.sh "$harmonypy" tests/python/test_integration.py -k harmony \
+    --junitxml "$logs/pytest-harmonypy.xml" || status=1
 exit $status

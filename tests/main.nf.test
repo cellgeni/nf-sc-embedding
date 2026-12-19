@@ -193,4 +193,31 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("test_integrate: Harmony on PCA and LSI and a residual regression, scored") {
+        config "../conf/test_integrate.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def runs = Outputs.rows("${outputDir}/runs.csv").collectEntries { r -> [r.run, r] }
+            def agreement = Outputs.rows("${outputDir}/index/knn_agreement.csv")
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert runs['pca-02'].steps == 'log1pnorm>hvg>pca>harmony' },
+                { assert runs['pca_regress'].steps == 'log1pnorm>hvg>regress>pca' },
+                { assert runs['lsi_harmony'].steps == 'accessible>tfidf>lsi>harmony' },
+                // S1 and S3 have one sample each, so one batch: their runs leave Harmony out, with a warning
+                { assert workflow.stdout.any { l -> l.contains('Dataset S1.gex has one batch in sample') } },
+                { assert agreement.size() > 0 },
+                { assert new File("${outputDir}/report.html").exists() },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
 }

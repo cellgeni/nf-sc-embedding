@@ -31,4 +31,31 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("test_integrate on a GPU: Harmony and the regression on the GPU") {
+        config "../conf/test_integrate.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                engine = 'gpu'
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def listing = Outputs.rows("${outputDir}/both/gex/embeddings/embeddings.csv").collectEntries { r -> [r.name, r] }
+            // each run's steps with the device each ran on, from the listing's step summaries
+            def entries = new groovy.json.JsonSlurper().parse(new File("${outputDir}/both/gex/embeddings/embeddings.json"))
+                .entries.collectEntries { e -> [e.name, e.steps.collectEntries { st -> [st.step, st.device] }] }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert listing['pca-02'].task == 'harmony-01' },
+                { assert entries['pca-02'].harmony == 'gpu' },
+                { assert entries['pca_regress'].regress == 'gpu' },
+                // the same folders and cells as on the CPU (tests/main.nf.test)
+                { assert snapshot(Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
 }

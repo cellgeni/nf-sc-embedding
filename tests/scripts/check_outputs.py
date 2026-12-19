@@ -25,7 +25,11 @@ Across the results:
   those subfolders;
 - index/processed.csv lists every processed file (h5ad pointing at existing files), and nothing else;
 - runs.csv, at the top: header run,route,datasets,steps,...; every run of index/embeddings.csv has a row whose
-  parameters are the run's params (from embeddings: a row with its dataset among its datasets).
+  parameters are the run's params (from embeddings: a row with its dataset among its datasets);
+- with index/knn_agreement.csv, each folder with two or more runs has scib/<unit>.knn_agreement.csv (and its .svg): a
+  run column, then a column per run, both in name order, the folder's listed runs, with values in [0, 1] and 1 on
+  the diagonal; the index lists every such table, and nothing else;
+- report.html, when present, is an HTML page.
 Prints one line per folder and "CHECK FAILED: ..." for each problem; exits 1 if any.
 
     python3 tests/scripts/check_outputs.py <results folder>
@@ -188,12 +192,40 @@ def check_dataset(folder, from_embeddings=False):
     print(", ".join(summary))
 
 
-def check_unit(results, folder, datasets, index_rows, scib):
-    """The shared-folder and slim-object rules of one folder (see the module docstring)."""
+def check_agreement(folder, unit, names):
+    """A folder's kNN agreement table, when it has two or more runs (see the module docstring); its path or None."""
+    table = folder / "scib" / f"{unit}.knn_agreement.csv"
+    if len(names) < 2:
+        if table.exists():
+            fail(f"{table}: a folder with {len(names)} run")
+        return None
+    if not table.exists() or not table.with_suffix(".svg").exists():
+        fail(f"{folder}/scib: no {table.name} and its figure")
+        return None
+    header, rows = read_csv(table)
+    if header != ["run"] + sorted(names) or [r["run"] for r in rows] != sorted(names):
+        fail(f"{table}: runs {header[1:]}, listing {sorted(names)}")
+        return table
+    for r in rows:
+        for name in names:
+            value = float(r[name])
+            if not 0 <= value <= 1 or (name == r["run"] and abs(value - 1) > 1e-6):
+                fail(f"{table}: {r['run']}, {name}: {value}")
+    return table
+
+
+def check_unit(results, folder, datasets, index_rows, scib, agreements):
+    """The shared-folder, slim-object and agreement rules of one folder (see the module docstring)."""
     rel = str(folder.relative_to(results))
     objects = sorted(folder.glob("*.shared.*.h5ad"))
     slim = sorted(folder.glob("*.embeddings.h5ad"))
     mine = [d for d in datasets if d["dir"] == rel]
+    if agreements is not None and mine:
+        unit = mine[0]["id"].rsplit(".", 1)[0] if objects else mine[0]["id"]
+        _, listed = read_csv(folder / "embeddings" / "embeddings.csv")
+        table = check_agreement(folder, unit, [r["name"] for r in listed])
+        if table:
+            agreements.append(table)
     if not objects:
         if len(slim) != 1:
             fail(f"{folder}: {len(slim)} slim objects")
@@ -243,12 +275,21 @@ def main(results):
     _, datasets = read_csv(results / "index" / "datasets.csv")
     header, rows = read_csv(results / "index" / "embeddings.csv")
     scib = (results / "index" / "scib.csv").exists()
+    agreements = [] if (results / "index" / "knn_agreement.csv").exists() else None
     for folder in folders:
         try:
             check_dataset(folder, from_embeddings)
-            print(f"  {folder.relative_to(results)}: {check_unit(results, folder, datasets, rows, scib)}")
+            print(f"  {folder.relative_to(results)}: {check_unit(results, folder, datasets, rows, scib, agreements)}")
         except (OSError, KeyError, ValueError, StopIteration) as error:
             fail(f"{folder}: {type(error).__name__}: {error}")
+    if agreements is not None:
+        _, indexed = read_csv(results / "index" / "knn_agreement.csv")
+        listed = sorted(Path(r["table"]).resolve() for r in indexed)
+        if listed != sorted(p.resolve() for p in agreements):
+            fail(f"index/knn_agreement.csv lists {len(listed)} tables, but {len(agreements)} folders have one")
+    report = results / "report.html"
+    if report.exists() and not report.read_text(errors="replace")[:200].lower().startswith("<!doctype html>"):
+        fail(f"{report}: not an HTML page")
     embedded = {r["dataset"] for r in rows}
     unembedded = sorted(d["id"] for d in datasets if d["id"] not in embedded)
     if unembedded:

@@ -1,0 +1,10 @@
+# Batch integration: Harmony on PCA as a grid axis (pca-01 plain, pca-02 corrected), the residual regression of two
+# covariates the pipeline computes from the counts, and Harmony on LSI. Runs that integrate apply only to datasets with
+# two or more batches.
+- route: gex:pca
+  integrate: [none, harmony]
+- route: gex:pca
+  regress: total_counts,n_genes_by_counts
+- route: atac:lsi
+  integrate: harmony
+  harmony_theta: 1.0
