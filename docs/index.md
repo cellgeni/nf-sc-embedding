@@ -6,19 +6,18 @@ permalink: /
 
 # nf-sc-embedding
 
-nf-sc-embedding computes cell embeddings of scRNA-seq (`gex`), scATAC-seq (`atac`) and multiome AnnData, for single
-samples, pooled datasets or both. You list the methods to run, with grids of their parameters; the pipeline
-computes each one, draws its UMAP, scores it with [scib-metrics](https://scib-metrics.readthedocs.io/) when a
-dataset has several batches, and writes every embedding as a numpy file and in one small AnnData per dataset. Steps
-that can use a GPU run on CPU or GPU, chosen per tool.
+nf-sc-embedding computes cell embeddings of scRNA-seq (`gex`), scATAC-seq (`atac`), multiome and spatial AnnData,
+for single samples, pooled datasets or both. You list the methods to run, with grids of their parameters; the pipeline
+computes each one, draws a low-dimensional visualisation of it (a UMAP), computes its embedding metrics
+([scib-metrics](https://scib-metrics.readthedocs.io/) scores when a dataset has several batches, and how far the runs'
+kNN graphs agree), writes every embedding as a numpy file and in one small AnnData per dataset, and gathers the figures
+and metrics in one `report.html`. Steps that can use a GPU run on CPU or GPU, chosen per tool.
 
-```
-samplesheet ──► ingest ──► datasets ──► routes ──────────► embeddings ──► UMAP + figures
-(samples,       (10x →     (per sample,  gex:pca              (.npy and     scib-metrics
- datasets)      AnnData,    pooled,      atac:lsi              a slim        (two or more
-                metadata)   split)       atac:spectral         .h5ad)         batches)
-runs sheet ─────────────────────────────►  with grids
-```
+![The routes and their steps: one lane per group of routes, one column per kind of step](assets/pipeline.svg)
+
+Each lane is a group of routes, named as in the runs sheet, that chain the same steps; each chip is a step. Batch
+correction comes before the embedding (`regress`, `scale` within each batch), inside it (the generative models) or
+after it (`integrate: harmony`) ([Batch correction](methods/batch-correction/index.md)).
 
 It also starts from embeddings that already exist, from an earlier run or computed elsewhere, and makes their UMAPs,
 figures and scores ([Starting from embeddings](guides/from-embeddings.md)). It serves

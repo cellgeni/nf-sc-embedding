@@ -1,0 +1,93 @@
+<svg viewBox="0 0 1350 550" width="1350" height="550" style="font-family:Inter,Helvetica,Arial,sans-serif" xmlns="http://www.w3.org/2000/svg">
+<title>nf-sc-embedding: routes and their steps</title>
+<rect width="1350" height="550" fill="#fff"/>
+<path d="M574 24 V16 H1072 V24" fill="none" stroke="#888" stroke-width="1.2"/>
+<text x="823.0" y="11" text-anchor="middle" font-size="12" fill="#555">batch correction: before, inside or after the embedding</text>
+<rect x="200" y="52" width="142" height="414" rx="8" fill="#f4f5f7"/>
+<text x="271.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Read and pool</text>
+<rect x="350" y="52" width="212" height="414" rx="8" fill="#f4f5f7"/>
+<text x="456.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Normalise and select</text>
+<rect x="570" y="52" width="132" height="414" rx="8" fill="#f4f5f7"/>
+<text x="636.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Regress, scale</text>
+<rect x="710" y="52" width="242" height="414" rx="8" fill="#f4f5f7"/>
+<text x="831.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Embed</text>
+<rect x="960" y="52" width="112" height="414" rx="8" fill="#f4f5f7"/>
+<text x="1016.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Integrate</text>
+<rect x="1080" y="52" width="122" height="414" rx="8" fill="#f4f5f7"/>
+<text x="1141.0" y="27" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Low-dimensional</text>
+<text x="1141.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">visualisation</text>
+<rect x="1210" y="52" width="122" height="414" rx="8" fill="#f4f5f7"/>
+<text x="1271.0" y="27" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Embedding</text>
+<text x="1271.0" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#333">metrics</text>
+<text x="186" y="42" text-anchor="end" font-size="13" font-weight="600" fill="#333">Routes</text>
+<line x1="194" y1="93" x2="1336" y2="93" stroke="#2db572" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="98.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#2db572">gex:pca</text>
+<rect x="341.0" y="82" width="186" height="22" rx="11" fill="#fff" stroke="#2db572" stroke-width="1.5"/><text x="434.0" y="97" text-anchor="middle" font-size="12" fill="#222">log1p | Pearson | PFlog</text>
+<rect x="533.0" y="82" width="38" height="22" rx="11" fill="#fff" stroke="#2db572" stroke-width="1.5"/><text x="552.0" y="97" text-anchor="middle" font-size="12" fill="#222">HVG</text>
+<rect x="572.5" y="82" width="68" height="22" rx="11" fill="#fff"/><rect x="572.5" y="82" width="68" height="22" rx="11" fill="#2db572" fill-opacity=".16" stroke="#2db572" stroke-width="1.5" stroke-dasharray="4 3"/><text x="606.5" y="97" text-anchor="middle" font-size="12" fill="#222">regress</text>
+<rect x="646.5" y="82" width="53" height="22" rx="11" fill="#fff"/><rect x="646.5" y="82" width="53" height="22" rx="11" fill="#2db572" fill-opacity=".16" stroke="#2db572" stroke-width="1.5" stroke-dasharray="4 3"/><text x="673.0" y="97" text-anchor="middle" font-size="12" fill="#222">scale</text>
+<rect x="812.0" y="82" width="38" height="22" rx="11" fill="#fff" stroke="#2db572" stroke-width="1.5"/><text x="831.0" y="97" text-anchor="middle" font-size="12" fill="#222">PCA</text>
+<rect x="982.0" y="82" width="68" height="22" rx="11" fill="#fff"/><rect x="982.0" y="82" width="68" height="22" rx="11" fill="#2db572" fill-opacity=".16" stroke="#2db572" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1016.0" y="97" text-anchor="middle" font-size="12" fill="#222">Harmony</text>
+<line x1="194" y1="143" x2="1336" y2="143" stroke="#0570b0" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="140.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#0570b0">gex:scvi</text>
+<text x="186" y="155.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#0570b0">gex:scanvi</text>
+<rect x="407.5" y="132" width="53" height="22" rx="11" fill="#fff" stroke="#0570b0" stroke-width="1.5"/><text x="434.0" y="147" text-anchor="middle" font-size="12" fill="#222">log1p</text>
+<rect x="466.5" y="132" width="38" height="22" rx="11" fill="#fff" stroke="#0570b0" stroke-width="1.5"/><text x="485.5" y="147" text-anchor="middle" font-size="12" fill="#222">HVG</text>
+<rect x="775.0" y="132" width="46" height="22" rx="11" fill="#fff" stroke="#0570b0" stroke-width="1.5"/><text x="798.0" y="147" text-anchor="middle" font-size="12" fill="#222">scVI</text>
+<rect x="827.0" y="132" width="60" height="22" rx="11" fill="#fff" stroke="#0570b0" stroke-width="1.5"/><text x="857.0" y="147" text-anchor="middle" font-size="12" fill="#222">scANVI</text>
+<rect x="963.5" y="132" width="105" height="22" rx="11" fill="#fff"/><rect x="963.5" y="132" width="105" height="22" rx="11" fill="#0570b0" fill-opacity=".16" stroke="#0570b0" stroke-width="1.5"/><text x="1016.0" y="147" text-anchor="middle" font-size="12" fill="#222">in the model</text>
+<line x1="194" y1="193" x2="1336" y2="193" stroke="#e6550d" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="198.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#e6550d">gex:banksy</text>
+<rect x="429.5" y="182" width="53" height="22" rx="11" fill="#fff" stroke="#e6550d" stroke-width="1.5"/><text x="456.0" y="197" text-anchor="middle" font-size="12" fill="#222">log1p</text>
+<rect x="801.0" y="182" width="60" height="22" rx="11" fill="#fff" stroke="#e6550d" stroke-width="1.5"/><text x="831.0" y="197" text-anchor="middle" font-size="12" fill="#222">BANKSY</text>
+<rect x="982.0" y="182" width="68" height="22" rx="11" fill="#fff"/><rect x="982.0" y="182" width="68" height="22" rx="11" fill="#e6550d" fill-opacity=".16" stroke="#e6550d" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1016.0" y="197" text-anchor="middle" font-size="12" fill="#222">Harmony</text>
+<line x1="194" y1="243" x2="1336" y2="243" stroke="#a63603" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="240.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#a63603">gex:resolvi</text>
+<text x="186" y="255.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#a63603">gex:scviva</text>
+<rect x="738.0" y="232" width="68" height="22" rx="11" fill="#fff" stroke="#a63603" stroke-width="1.5"/><text x="772.0" y="247" text-anchor="middle" font-size="12" fill="#222">ResolVI</text>
+<rect x="812.0" y="232" width="46" height="22" rx="11" fill="#fff" stroke="#a63603" stroke-width="1.5"/><text x="835.0" y="247" text-anchor="middle" font-size="12" fill="#222">scVI</text>
+<rect x="864.0" y="232" width="60" height="22" rx="11" fill="#fff" stroke="#a63603" stroke-width="1.5"/><text x="894.0" y="247" text-anchor="middle" font-size="12" fill="#222">scVIVA</text>
+<rect x="963.5" y="232" width="105" height="22" rx="11" fill="#fff"/><rect x="963.5" y="232" width="105" height="22" rx="11" fill="#a63603" fill-opacity=".16" stroke="#a63603" stroke-width="1.5"/><text x="1016.0" y="247" text-anchor="middle" font-size="12" fill="#222">in the model</text>
+<line x1="194" y1="293" x2="1336" y2="293" stroke="#756bb1" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="290.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#756bb1">atac:lsi</text>
+<text x="186" y="305.5" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#756bb1">atac:spectral</text>
+<rect x="356.0" y="282" width="134" height="22" rx="11" fill="#fff" stroke="#756bb1" stroke-width="1.5"/><text x="423.0" y="297" text-anchor="middle" font-size="12" fill="#222">accessible peaks</text>
+<rect x="496.0" y="282" width="60" height="22" rx="11" fill="#fff" stroke="#756bb1" stroke-width="1.5"/><text x="526.0" y="297" text-anchor="middle" font-size="12" fill="#222">TF-IDF</text>
+<rect x="771.5" y="282" width="38" height="22" rx="11" fill="#fff" stroke="#756bb1" stroke-width="1.5"/><text x="790.5" y="297" text-anchor="middle" font-size="12" fill="#222">LSI</text>
+<rect x="815.5" y="282" width="75" height="22" rx="11" fill="#fff" stroke="#756bb1" stroke-width="1.5"/><text x="853.0" y="297" text-anchor="middle" font-size="12" fill="#222">spectral</text>
+<rect x="982.0" y="282" width="68" height="22" rx="11" fill="#fff"/><rect x="982.0" y="282" width="68" height="22" rx="11" fill="#756bb1" fill-opacity=".16" stroke="#756bb1" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1016.0" y="297" text-anchor="middle" font-size="12" fill="#222">Harmony</text>
+<line x1="194" y1="343" x2="1336" y2="343" stroke="#c51b8a" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="348.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#c51b8a">atac:peakvi</text>
+<rect x="389.0" y="332" width="134" height="22" rx="11" fill="#fff" stroke="#c51b8a" stroke-width="1.5"/><text x="456.0" y="347" text-anchor="middle" font-size="12" fill="#222">accessible peaks</text>
+<rect x="801.0" y="332" width="60" height="22" rx="11" fill="#fff" stroke="#c51b8a" stroke-width="1.5"/><text x="831.0" y="347" text-anchor="middle" font-size="12" fill="#222">PeakVI</text>
+<rect x="963.5" y="332" width="105" height="22" rx="11" fill="#fff"/><rect x="963.5" y="332" width="105" height="22" rx="11" fill="#c51b8a" fill-opacity=".16" stroke="#c51b8a" stroke-width="1.5"/><text x="1016.0" y="347" text-anchor="middle" font-size="12" fill="#222">in the model</text>
+<line x1="194" y1="393" x2="1336" y2="393" stroke="#636363" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="383.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#636363">multiome:wnn</text>
+<text x="186" y="398.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#636363">multiome:mofa</text>
+<text x="186" y="413.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#636363">multiome:spectral</text>
+<rect x="719.5" y="382" width="38" height="22" rx="11" fill="#fff" stroke="#636363" stroke-width="1.5"/><text x="738.5" y="397" text-anchor="middle" font-size="12" fill="#222">WNN</text>
+<rect x="763.5" y="382" width="53" height="22" rx="11" fill="#fff" stroke="#636363" stroke-width="1.5"/><text x="790.0" y="397" text-anchor="middle" font-size="12" fill="#222">MOFA+</text>
+<rect x="822.5" y="382" width="120" height="22" rx="11" fill="#fff" stroke="#636363" stroke-width="1.5"/><text x="882.5" y="397" text-anchor="middle" font-size="12" fill="#222">joint spectral</text>
+<line x1="194" y1="443" x2="1336" y2="443" stroke="#252525" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+<text x="186" y="448.0" text-anchor="end" font-size="13" font-weight="600" font-family="Menlo,Consolas,monospace" fill="#252525">multiome:multivi</text>
+<rect x="797.0" y="432" width="68" height="22" rx="11" fill="#fff" stroke="#252525" stroke-width="1.5"/><text x="831.0" y="447" text-anchor="middle" font-size="12" fill="#222">MultiVI</text>
+<rect x="963.5" y="432" width="105" height="22" rx="11" fill="#fff"/><rect x="963.5" y="432" width="105" height="22" rx="11" fill="#252525" fill-opacity=".16" stroke="#252525" stroke-width="1.5"/><text x="1016.0" y="447" text-anchor="middle" font-size="12" fill="#222">in the model</text>
+<rect x="208" y="70" width="126" height="396" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="271.0" y="240.0" text-anchor="middle" font-size="12" fill="#222">10x to AnnData,</text>
+<text x="271.0" y="256.0" text-anchor="middle" font-size="12" fill="#222">metadata,</text>
+<text x="271.0" y="272.0" text-anchor="middle" font-size="12" fill="#222">pool or split,</text>
+<text x="271.0" y="288.0" text-anchor="middle" font-size="12" fill="#222">shared cells</text>
+<text x="271.0" y="304.0" text-anchor="middle" font-size="12" fill="#222">(multiome)</text>
+<rect x="1088" y="70" width="106" height="396" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1141.0" y="264.0" text-anchor="middle" font-size="12" fill="#222">UMAP,</text>
+<text x="1141.0" y="280.0" text-anchor="middle" font-size="12" fill="#222">figures</text>
+<rect x="1218" y="70" width="106" height="396" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1271.0" y="256.0" text-anchor="middle" font-size="12" fill="#222">scib-metrics,</text>
+<text x="1271.0" y="272.0" text-anchor="middle" font-size="12" fill="#222">kNN agreement,</text>
+<text x="1271.0" y="288.0" text-anchor="middle" font-size="12" fill="#222">report.html</text>
+<rect x="200" y="484" width="179" height="22" rx="11" fill="#fff" stroke="#555" stroke-width="1.5"/><text x="289.5" y="499" text-anchor="middle" font-size="12" fill="#222">a route&#x27;s default step</text>
+<rect x="397" y="484" width="208" height="22" rx="11" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="4 3"/><text x="501.0" y="499" text-anchor="middle" font-size="12" fill="#222">a step the runs sheet adds</text>
+<rect x="623" y="484" width="164" height="22" rx="11" fill="#fff"/><rect x="623" y="484" width="164" height="22" rx="11" fill="#555" fill-opacity=".16" stroke="#555" stroke-width="1.5"/><text x="705.0" y="499" text-anchor="middle" font-size="12" fill="#222">corrects for batches</text>
+<text x="200" y="528" font-size="12" fill="#555">The models take the batch as a covariate (--batch_key by default); scale corrects for batches with scale_by, and regress with a batch column.</text>
+<text x="200" y="545" font-size="12" fill="#555">The joint multiome routes read a gex run and an atac run of the same cells.</text>
+</svg>
