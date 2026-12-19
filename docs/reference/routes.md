@@ -7,8 +7,8 @@ nav_order: 5
 # Routes and steps
 {: .no_toc }
 
-A route names an embedding; each of its runs chains up to three steps: a feature selection and a normalisation,
-which the runs sheet chooses and places, then the embedding. A run is a route with one chain and one set of
+A route names an embedding; each of its runs chains up to five steps: a feature selection and a normalisation,
+which the runs sheet chooses and places, a residual regression (gex), the embedding, and a batch integration. A run is a route with one chain and one set of
 parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
 `modalitySteps()`, `routeDefaults()` and `stepParams()` in
 [`workflows/routes.nf`](https://github.com/cellgeni/nf-sc-embedding/blob/main/workflows/routes.nf).
@@ -38,9 +38,12 @@ them out gets its route's defaults (the table above).
 | `normalize` | `log1pnorm` or `none` | `tfidf` or `none` | the normalisation |
 | `select` | `hvg` or `none` | `accessible` or `none` | the feature selection |
 | `select_on` | `counts` or `normalized` | `counts` or `normalized` | where the selection runs: before the normalisation, on the counts, or after it |
+| `regress` | obs columns joined by commas, or `none` | | a residual regression just before the PCA |
+| `integrate` | `harmony` or `none` | `harmony` or `none` | a batch integration of the embedding |
 
 A run's steps are, in order: the selection if it runs on the counts, the normalisation, the selection if it runs on
-the normalised values, then the embedding. `none` leaves a step out.
+the normalised values, the regression, the embedding, then the integration. `none` leaves a step out; `regress` and
+`integrate` default to `none`.
 
 | Entry | Steps |
 |---|---|
@@ -49,6 +52,8 @@ the normalised values, then the embedding. `none` leaves a step out.
 | `route: gex:pca`, `normalize: none`, `select: none` | `pca` |
 | `route: atac:lsi`, `select_on: normalized` | `tfidf` → `accessible` → `lsi` |
 | `route: atac:spectral`, `normalize: none` | `accessible` → `spectral` |
+| `route: gex:pca`, `regress: total_counts` | `log1pnorm` → `hvg` → `regress` → `pca` |
+| `route: atac:lsi`, `integrate: harmony` | `accessible` → `tfidf` → `lsi` → `harmony` |
 
 Without a normalisation, `select_on` defaults to `counts`, and `normalized` is refused; with `select: none` it is
 not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
@@ -64,6 +69,8 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 | `accessible` | atac selection | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` | snapATAC2 | none | CPU |
 | `lsi` | atac embedding | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `seed`, `lsi_engine` | SciPy's ARPACK | CuPy | GPU |
 | `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
+| `regress` | gex residual regression | `gex_counts_key`, `regress`, `regress_engine` | scanpy | rapids-singlecell | CPU |
+| `harmony` | batch integration (both) | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `seed`, `harmony_engine` | harmonypy | rapids-singlecell | CPU |
 
 An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
 run reads the parameters of its steps; those are the keys its runs-sheet entry may set
@@ -81,6 +88,7 @@ The kNN graph is computed whatever the flags; the UMAP is drawn from it.
 | `umap` (`--umap`) | the graph, `umap_min_dist`, `seed`, `umap_engine` | scanpy | rapids-singlecell | GPU |
 | `plots` (`--umap`) | `plot_color_by`, `plot_dpi`, `label_key`, `batch_key`, `gex_counts_key` (for genes) | scanpy | none | CPU |
 | `scib` (`--scib`) | `scib_fraction`, `seed`, `label_key`, `batch_key`, `scib_engine` | scib-metrics (jax) | scib-metrics (jax) | GPU |
+| kNN agreement (`--scib`) | the graphs of a folder's runs | anndata, SciPy | none | CPU |
 
 ## Processes
 
@@ -97,10 +105,14 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `accessible` | `SNAPATAC2_SELECTFEATURES_BEFORE`, `SNAPATAC2_SELECTFEATURES_AFTER` | |
 | `lsi` | `ATAC_LSI` | `CUPY_LSI` |
 | `spectral` | `SNAPATAC2_SPECTRAL` | `CUPY_SPECTRAL` |
+| `regress` | `SCANPY_REGRESSOUT` | `RAPIDSSINGLECELL_REGRESSOUT` |
+| `harmony` | `HARMONYPY_HARMONY` | `RAPIDSSINGLECELL_HARMONY` |
 | `neighbors` | `SCANPY_NEIGHBORS` | `RAPIDSSINGLECELL_NEIGHBORS` |
 | `umap` | `SCANPY_UMAP` | `RAPIDSSINGLECELL_UMAP` |
 | `plots` | `SCANPY_PLOTEMBEDDING` | |
 | `scib` | `SCIBMETRICS_BENCHMARK` | `SCIBMETRICS_BENCHMARK` (one image runs on both) |
+| kNN agreement (`--scib`) | `ANNDATA_KNNAGREEMENT` | |
+| report (`--report`) | `REPORT_HTML` | |
 
 ## Ids
 

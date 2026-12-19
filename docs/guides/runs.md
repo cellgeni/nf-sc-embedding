@@ -77,6 +77,27 @@ They can be grid axes, which expand before the parameters:
 [Feature selection](../methods/selection/index.md) explains what each order computes, and the
 [Runs sheet](../reference/runs-sheet.md#steps) lists every rule.
 
+## Batch correction
+
+Two more keys add a step to a run, and can be grid axes too:
+
+| Key | Values | |
+|---|---|---|
+| `integrate` | `harmony`, `none` | [Harmony](../methods/batch-correction/harmony.md) on the run's embedding, for the batch column `harmony_batch_key` (default `--batch_key`) |
+| `regress` | obs columns joined by commas, `none` (gex) | a [residual regression](../methods/batch-correction/residuals.md) of those columns before the PCA |
+
+```yaml
+- route: gex:pca
+  name: pca_harmony
+  integrate: [none, harmony]        # pca_harmony-01 plain, -02 corrected: one PCA, one Harmony task
+- route: gex:pca
+  regress: total_counts,n_genes_by_counts   # pca_regress: log1pnorm → hvg → regress → pca
+```
+
+A run that integrates leaves out the datasets with one batch (a sample on its own), with a warning. With `--scib`,
+the corrected runs are scored against the same unintegrated baseline as the others
+([Scoring with scib](scib.md)).
+
 ## Shared tasks
 
 A step runs once per dataset for each distinct set of values of its parameters and of the steps before it:

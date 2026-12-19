@@ -52,6 +52,8 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 | `--pca_engine` | `--engine` | **Per run.** PCA. |
 | `--lsi_engine` | `--engine` | **Per run.** LSI. |
 | `--spectral_engine` | `--engine` | **Per run.** The ATAC spectral embedding. |
+| `--regress_engine` | `--engine` | **Per run.** The residual regression (`auto`: CPU). |
+| `--harmony_engine` | `--engine` | **Per run.** Harmony (`auto`: CPU). |
 | `--neighbors_engine` | `--engine` | kNN graphs. |
 | `--umap_engine` | `--engine` | UMAPs. |
 | `--scib_engine` | `--engine` | scib-metrics. |
@@ -91,6 +93,20 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 [LSI](../methods/embedding/lsi.md) and [Spectral](../methods/embedding/spectral.md)
 explain them.
 
+## Batch integration
+
+Whether a run regresses covariates out or integrates batches is the runs sheet's `regress` and `integrate`
+([Runs sheet](runs-sheet.md#steps)); they have no pipeline parameter.
+
+| Parameter | Default | |
+|---|---|---|
+| `--harmony_batch_key` | `--batch_key` | **Per run.** The obs column Harmony corrects for. Every cell needs a value, and the column two or more values. |
+| `--harmony_theta` | `2.0` | **Per run.** Harmony's diversity penalty: higher mixes batches harder (at least 0). |
+| `--harmony_max_iter` | `10` | **Per run.** Harmony's rounds of clustering and correction (at least 1). |
+
+[Harmony](../methods/batch-correction/harmony.md) and [Residual regression](../methods/batch-correction/residuals.md)
+explain them.
+
 ## kNN graph
 
 Every embedding task gets an exact kNN graph, with or without `--umap`: the UMAPs are drawn from it, and it is
@@ -113,7 +129,7 @@ published for clustering ([Outputs](outputs.md#knn-graphs)).
 
 | Parameter | Default | |
 |---|---|---|
-| `--scib` | `false` | Score every run of each dataset with two or more batches ([Scoring with scib](../guides/scib.md)). |
+| `--scib` | `false` | Score every run of each dataset with two or more batches or with cell labels, and compare the kNN graphs of each folder's runs ([Scoring with scib](../guides/scib.md)). |
 | `--scib_fraction` | `1.0` | Fraction of cells to score: a stratified, seeded subsample, the same cells for every run of a dataset. |
 
 ## Outputs
@@ -121,6 +137,7 @@ published for clustering ([Outputs](outputs.md#knn-graphs)).
 | Parameter | Default | |
 |---|---|---|
 | `--assemble` | `false` | Also write each dataset's counts object with every embedding and UMAP in obsm. The slim object, without counts, is always written. |
+| `--report` | `true` | Write `report.html`: one page with every folder's figures, scores and kNN agreement, and the runs table ([Outputs](outputs.md#the-report)). |
 
 ## Sanger farm
 

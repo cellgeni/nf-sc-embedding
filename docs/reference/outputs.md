@@ -34,8 +34,9 @@ ATAC samples S1 and S2, pooled as `atlas`, and an RNA object `pbmc` split by don
 results/
   software_versions.yml           every tool's version, by process, and the pipeline's and Nextflow's
   runs.csv                        what each run name stands for (below)
+  report.html                     every folder's figures and scores on one page (below)
   index/
-    datasets.csv  embeddings.csv  processed.csv  scib.csv  assembled.csv
+    datasets.csv  embeddings.csv  processed.csv  scib.csv  knn_agreement.csv  assembled.csv
   atlas/                          the runs on the cells both modalities share (below)
     atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings and UMAPs
     atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings and UMAPs
@@ -73,7 +74,7 @@ Two cases make folders that look different:
 atlas/gex/
   atlas.gex.h5ad                  the dataset object: pooled, split, converted, or the input as it is (an input
                                   .zarr store keeps its extension)
-  atlas.gex.inspect.json          cells, features, stored values, batch and label counts
+  atlas.gex.inspect.json          cells, features, stored values, batches and labels
   atlas.gex.embeddings.h5ad       the slim object: cell names, obs, and every run's embedding (obsm X_<run>) and
                                   UMAP (obsm X_umap_<run>, with --umap); no count matrix, var or layers
   obs_names.txt                   the cell names, one per line: the row order of every .npy and .npz file below
@@ -94,10 +95,14 @@ atlas/gex/
                                   every run that shares it, so the run column holds the task id
   scib/atlas.gex.scib.csv         every run's scores, with Bio conservation, Batch correction and Total (--scib)
   scib/atlas.gex.scib.svg         scib-metrics' results table (--scib)
+  scib/atlas.gex.knn_agreement.csv  the agreement of each pair of runs' kNN graphs (--scib, two or more runs)
+  scib/atlas.gex.knn_agreement.svg  its heatmap
   atlas.gex.assembled.h5ad        the counts object plus every embedding and UMAP (--assemble, off by default)
 ```
 
-scib scores only datasets with two or more batches, so a single sample has no `scib/`.
+scib scores datasets with two or more batches, and datasets with one batch whose cells have labels (`--label_key`):
+those get the bio-conservation metrics only. A single sample without labels has scib's kNN agreement table only, when
+it has two or more runs ([Scoring with scib](../guides/scib.md)).
 
 ## A shared folder
 
@@ -118,6 +123,7 @@ atlas/
   scib/runs/<run>.csv             as in a dataset's folder (--scib)
   scib/atlas.shared.scib.csv      every run's scores, each against its own modality's baseline (--scib)
   scib/atlas.shared.scib.svg
+  scib/atlas.shared.knn_agreement.csv, .svg   the kNN agreement of the runs of both modalities (--scib)
 ```
 
 - **The shared cells** are the cell names the dataset's RNA and ATAC objects have in common, in the RNA object's
@@ -279,6 +285,18 @@ shares its row: run, route, datasets (the runs sheet's filter; empty: every data
 (the chain, `log1pnorm>hvg>pca`), then one column per parameter, empty where the run's steps do not read it. The
 scib baselines have no row.
 
+## The report
+
+`report.html`, at the top of `--outdir` (`--report`, on by default), is one self-contained page: every figure and
+table is embedded, so it can be mailed or opened anywhere. It has a section per folder, in the order of the folders'
+ids, with:
+
+- the comparison figures (`plots/<colour>.png`, with `--umap`): every run side by side, one figure per colour;
+- the scib table and scib-metrics' figure (with `--scib`);
+- the kNN agreement table and heatmap (with `--scib`, two or more runs);
+
+and, at the end, `runs.csv` as a table. It shows no run-level files: those are in the folders.
+
 ## Index files
 
 `index/` lists the outputs of every dataset. A path column holds the published file's full path; `dir` is the
@@ -286,10 +304,11 @@ dataset's folder, relative to `--outdir`.
 
 | File | Columns |
 |---|---|
-| `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, adata (the counts object; for shared cells, the object that also holds the runs), summary (`inspect.json`) |
+| `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, n_labels (distinct `--label_key` values among the labelled cells), adata (the counts object; for shared cells, the object that also holds the runs), summary (`inspect.json`) |
 | `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
 | `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
 | `scib.csv` | id, dataset (the folder's: `atlas.gex`, or `atlas.shared` for shared cells), dir, table, figure (`--scib`) |
+| `knn_agreement.csv` | id, dataset, dir, table, figure, as `scib.csv` (`--scib`, folders with two or more runs) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |
 
 A row of `embeddings.csv` is what nf-metacells needs for one run: the counts object (`adata`) and an embedding of the

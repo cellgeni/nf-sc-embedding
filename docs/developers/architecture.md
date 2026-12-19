@@ -33,7 +33,8 @@ nf-metacells then only builds metacells from embeddings it is given.
 - **Modules** follow the nf-core typed-records proposal (nf-co.re blog, 18 Nov 2026). Named pipeline record types
   live in `workflows/types.nf`: few of them, ordered along the pipeline.
 - **First release:** the routes nf-metacells has today (gex PCA, atac LSI, atac spectral) plus all the
-  infrastructure. Harmony, regress_out, NMF, scVI and ResolVI follow in later phases.
+  infrastructure. Harmony and regress_out came in 0.2.0, as steps (`integrate`, `regress`); NMF, scVI and ResolVI
+  follow in later releases.
 - **Data between steps:** a *prepared* `.h5ad` and a *slim embedding* `.h5ad`, both standard AnnData. There is no
   custom format and no shared I/O library.
 - **Hyperparameter grids** are supported, as in tic-4101 (36 scVI configurations) and tic-3970 (96 ResolVI runs).
@@ -111,8 +112,8 @@ resolved hyperparameters.
 | `gex:pca` | log1pnorm (normalise → log1p) → HVG → PCA | scanpy | PCA: rapids-singlecell | 1; steps split in 12 |
 | `atac:lsi` | accessible (select_features) → TF-IDF (muon's formula, ported) → SVD | snapATAC2, NumPy, then scipy | SVD: CuPy | 1; steps split in 12 |
 | `atac:spectral` | accessible → TF-IDF → spectral (snapATAC2's, feature weights of one; ported) | snapATAC2 | spectral: CuPy port | 1; TF-IDF input in 12 |
-| `gex:pca_regress` | Normalise → log1p → HVG → `regress_out(--regress_keys)` → scale → PCA | scanpy | rapids-singlecell (regress_out gains most) | 3 |
-| `*:<reduction>+harmony` | A reduction → Harmony on the batch key | harmonypy | `rsc.pp.harmony_integrate` | 3 |
+| `gex:pca`, `regress: <columns>` | log1pnorm → HVG → `regress_out` → PCA | scanpy | rapids-singlecell | 0.2.0 |
+| any route, `integrate: harmony` | the route's steps → Harmony on `harmony_batch_key` | harmonypy | `rsc.pp.harmony_integrate` | 0.2.0 |
 | `gex:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
 | `gex:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
 | `gex:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
@@ -150,7 +151,8 @@ resolved hyperparameters.
 
 ### Shared steps run once
 
-Routes are paths through one step tree; no route owns its steps.
+Routes are paths through one step tree; no route owns its steps. The tree as planned in phase 3 (NMF, scVI and
+ResolVI are still to come; Harmony and the regression are the runs sheet's `integrate` and `regress` since 0.2.0).
 
 - **Task keys:** each task's key is its dataset, the params its step reads, and the key of the step before it.
 - **Deduplication:** runs are reduced to unique keys before a module is called. The output then fans back out to
@@ -162,9 +164,9 @@ gex: dataset counts object
  ├─ LOG1PNORM  every gene                                   key: log1pnorm_*
  │   └─ HVG  the selected genes of the normalised X         +hvg_*
  │       ├─ PCA                                             +pca_*        → gex:pca (default steps)
- │       │   └─ HARMONY                                     +harmony_*    → gex:pca+harmony
- │       ├─ REGRESS  regress_out + scale                    +regress_*    (its own step: costly, and the GPU gains most)
- │       │   └─ PCA (→ HARMONY)                                           → gex:pca_regress(+harmony)
+ │       │   └─ HARMONY                                     +harmony_*    → gex:pca, integrate harmony
+ │       ├─ REGRESS  regress_out                            +regress      (its own step: costly)
+ │       │   └─ PCA (→ HARMONY)                                           → gex:pca, regress <columns>
  │       └─ NMF  on the log-normalised X                    +nmf_*        → gex:nmf(+harmony)
  └─ HVG  on the counts (seurat_v3 flavours): a gene mask     key: hvg_*
      ├─ LOG1PNORM  the selected genes, totals over every gene  +log1pnorm_*
@@ -176,7 +178,7 @@ atac: dataset counts object
  ├─ ACCESSIBLE  on the counts: a peak mask                  key: accessible_*
  │   ├─ TFIDF  the selected peaks, totals over every peak   +tfidf_*
  │   │   ├─ LSI  SVD                                        +lsi_*        → atac:lsi (default steps)
- │   │   │   └─ HARMONY                                     +harmony_*    → atac:lsi+harmony
+ │   │   │   └─ HARMONY                                     +harmony_*    → atac:lsi, integrate harmony
  │   │   └─ SPECTRAL                                        +spectral_*   → atac:spectral (default steps)
  │   ├─ LSI, SPECTRAL  of the selected peaks' counts                      → normalize none
  │   └─ PEAKVI  later                                                     → atac:peakvi
@@ -185,8 +187,8 @@ atac: dataset counts object
          └─ LSI, SPECTRAL                                                 → select_on normalized
 ```
 
-- **Example:** entries for `gex:pca`, `gex:pca+harmony` and `gex:nmf` run one LOG1PNORM, one HVG, one PCA (used by
-  both PCA routes), one HARMONY and one NMF per dataset.
+- **Example:** a `gex:pca` entry with `integrate: [none, harmony]` runs one LOG1PNORM, one HVG, one PCA (used by
+  both runs) and one HARMONY per dataset.
 - **Example:** `hvg_n_top_genes [2000, 5000]` × `harmony_theta [1, 2]` runs one LOG1PNORM, two HVG, two PCA and four
   HARMONY tasks.
 - **Reuse needs equal values and equal order.** All routes share one default HVG setting. A route that asks for its
@@ -231,24 +233,28 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
  │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA |
  │             RAPIDSSINGLECELL_PCA (by the task's engine)
- │             gex:pca_regress, +harmony, gex:nmf [phase 16]; gex:scvi, gex:resolvi [phase 18]
+ │             SCANPY_REGRESSOUT | RAPIDSSINGLECELL_REGRESSOUT before the PCA (regress) [0.2.0]; gex:nmf,
+ │             gex:scvi, gex:resolvi [later]
  ├ EMBED_ATAC  the same for both routes: SNAPATAC2_SELECTFEATURES_BEFORE (a mask) → ATAC_TFIDF →
  │             SNAPATAC2_SELECTFEATURES_AFTER (--subset) → ATAC_LSI | CUPY_LSI or SNAPATAC2_SPECTRAL |
  │             CUPY_SPECTRAL (by the task's engine); the routes share every step before the embedding
- │             +harmony [phase 16]; atac:peakvi [phase 18]
+ │             atac:peakvi [later]
+ ├ INTEGRATE   integrate: harmony, per embedding task: HARMONYPY_HARMONY | RAPIDSSINGLECELL_HARMONY (by the
+ │             task's engine), joined back on the runs that integrate [0.2.0]
  ├ VISUALISE   --umap (on by default): SCANPY_UMAP | RAPIDSSINGLECELL_UMAP per embedding task (by
  │             --umap_engine); SCANPY_PLOTEMBEDDING per unit, a
  │             figure per run and colour, and one comparison figure per colour
- ├ EVALUATE    --scib, datasets with two or more batches: SCIBMETRICS_BENCHMARK per embedding task, against its
- │             dataset's baseline (a hidden reference); SCIBMETRICS_COLLECT per unit (table and figure, a row per
- │             run)
- └ ASSEMBLE    per unit: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
-               a CSV and JSON of its entries; the matrices the embeddings read (processed/, with a listing); per
-               shared dataset, ANNDATA_ASSEMBLE_SHARED, its counts object with its runs' entries (a shared folder
-               publishes no slim object); with --assemble, ANNDATA_ASSEMBLE, every other counts object with them too
+ ├ EVALUATE    --scib, datasets with two or more batches or with labels: SCIBMETRICS_BENCHMARK per embedding
+ │             task, against its dataset's baseline (a hidden reference; none with one batch); SCIBMETRICS_COLLECT
+ │             per unit (table and figure, a row per run); ANNDATA_KNNAGREEMENT per unit with two or more runs
+ ├ ASSEMBLE    per unit: ANNDATA_ASSEMBLE_EMBEDDINGS, the slim object (obs and every embedding and UMAP) with
+ │             a CSV and JSON of its entries; the matrices the embeddings read (processed/, with a listing); per
+ │             shared dataset, ANNDATA_ASSEMBLE_SHARED, its counts object with its runs' entries (a shared folder
+ │             publishes no slim object); with --assemble, ANNDATA_ASSEMBLE, every other counts object with them too
+ └ REPORT_HTML --report (on by default), once: report.html, every unit's figures and tables, and runs.csv [0.2.0]
 main.nf        publish: and output {}: a folder per unit (<dataset>[/<part>][/<modality>],
-               samples/<sample>[/<modality>]), index/ (datasets, runs, embeddings, processed, scib, assembled) and
-               software_versions.yml
+               samples/<sample>[/<modality>]), index/ (datasets, runs, embeddings, processed, scib, knn_agreement,
+               assembled), report.html and software_versions.yml
 ```
 
 - `main.nf` is the pipeline and the workflow other pipelines include: its `params` block is the input (the
@@ -381,8 +387,8 @@ process RAPIDSSINGLECELL_PCA {
 
 - **`--engine cpu|gpu|auto`** (default `auto`), with per-tool `--<tool>_engine` overrides. A runs-sheet entry may
   set them too, for example to compare CPU and GPU.
-- **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, scib, lsi, spectral, harmony, scvi,
-  resolvi. CPU: pca, nmf, until measured otherwise. The normalisation and selection steps (log1pnorm, hvg, tfidf,
+- **`auto` resolves per tool to the measured winner.** GPU: neighbors/UMAP, scib, lsi, spectral (later scvi,
+  resolvi). CPU: pca, regress, harmony, nmf, until measured otherwise. The normalisation and selection steps (log1pnorm, hvg, tfidf,
   accessible) have no GPU path.
 - **One module per engine** (since 0.1.1): the GPU code of a step is a module of its own, named by tool
   (`rapidssinglecell/pca`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cupy/lsi`, `cupy/spectral`), with
@@ -495,8 +501,9 @@ Every image is pinned. CUDA builds are CUDA 12 only, because the farm runs drive
 
 | Image | Used by | Status |
 |---|---|---|
-| scanpy (+ harmonypy, scikit-learn, scikit-misc, matplotlib) | log1pnorm, hvg, tfidf; CPU pca, nmf, harmony, umap, plots | Wave, extended from nf-metacells' spec |
-| rapids-singlecell 0.18.1 | GPU pca, harmony, neighbors/umap; CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
+| scanpy (+ scikit-learn, scikit-misc, matplotlib) | log1pnorm, hvg, tfidf; CPU pca, regress, nmf, umap, plots, kNN agreement, report | Wave, nf-metacells' spec |
+| harmonypy 2.1.0 | CPU harmony | Wave (conda only), since 0.2.0 |
+| rapids-singlecell 0.18.1 | GPU pca, regress, harmony, neighbors/umap; CuPy LSI, NMF and spectral | `quay.io/cellgeni`, exists |
 | snapatac2 2.10.0 | accessible (select_features), spectral on CPU | Wave, exists |
 | adata-cli 0.18.1 (pinned by version) | convert, attachobs, concat, split | `quay.io/cellgeni`, exists |
 | scvi-tools | scvi, resolvi (later scanvi, peakvi, multivi) | `quay.io/cellgeni/scvi:1.3.2` exists; rebuilding on 1.5.x is still to be decided |

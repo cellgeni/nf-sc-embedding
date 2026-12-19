@@ -60,7 +60,8 @@ and `all` does both ([Datasets](guides/datasets.md#multiome-datasets)).
 ## Routes, steps and runs
 
 A **route** is an embedding method for one modality. Each of its runs is a chain of **steps**: a feature selection
-and a normalisation, in either order, then the embedding. Each route has default steps:
+and a normalisation, in either order, then the embedding, with a residual regression before it or a batch
+integration after it when the runs sheet asks. Each route has default steps:
 
 | Route | Default steps | Pages |
 |---|---|---|
@@ -70,8 +71,9 @@ and a normalisation, in either order, then the embedding. Each route has default
 
 A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
 `select_on` (`counts` puts the selection before the normalisation, `normalized` after it)
-([Feature selection](methods/selection/index.md#before-or-after-the-normalisation)). Each step writes standard AnnData for
-the next; the matrix an embedding reads is published in `processed/`.
+([Feature selection](methods/selection/index.md#before-or-after-the-normalisation)), `regress` (obs columns to regress
+out before a PCA) and `integrate` (`harmony` after the embedding: [Batch correction](methods/batch-correction/index.md)).
+Each step writes standard AnnData for the next; the matrix an embedding reads is published in `processed/`.
 
 Routes are named for their method, not for a tool: `pca` runs scanpy on a CPU and rapids-singlecell on a GPU, and
 the tool behind a step can change without renaming the route.
@@ -109,10 +111,13 @@ The UMAP and the scib score of a task are computed once too, and fanned out to e
   folder, one PNG per run and colour, and one comparison figure per colour with a panel per run
   ([Figures](guides/figures.md)).
 - **scib-metrics** (`--scib`): every run of every dataset with two or more batches, against an unintegrated
-  baseline computed from the same counts ([Scoring with scib](guides/scib.md)).
+  baseline computed from the same counts, and of every dataset with one batch whose cells have labels (the
+  bio-conservation metrics); and the kNN agreement of each folder's runs ([Scoring with scib](guides/scib.md)).
 - **Assembly:** per folder, one slim `.h5ad` with the cells' obs and every run's embedding and UMAP, without the
   counts (for shared cells, each modality's object with its runs' embeddings and UMAPs instead), and every embedding
   and UMAP as a numpy file ([Outputs](reference/outputs.md)).
+- **Report** (`--report`, on by default): `report.html`, every folder's figures and scores on one page
+  ([Outputs](reference/outputs.md#the-report)).
 
 ## Records and ids
 

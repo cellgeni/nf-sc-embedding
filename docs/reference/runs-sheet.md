@@ -24,6 +24,8 @@ nav_order: 3
 | `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
 | `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
 | `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
+| `regress` | no | gex only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
+| `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)) |
 | a parameter the run's steps read | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
 
 The parameters each step reads:
@@ -37,13 +39,16 @@ The parameters each step reads:
 | `accessible` | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` |
 | `lsi` | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `lsi_engine`, `seed` |
 | `spectral` | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `spectral_engine`, `seed` |
+| `regress` | `gex_counts_key`, `regress_engine` |
+| `harmony` | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `harmony_engine`, `seed` |
 
 [Parameters](parameters.md) gives each one's values and default.
 
 ## Steps
 
-`normalize`, `select` and `select_on` choose the steps before the embedding, and the entry's other keys must be read
-by them:
+`normalize`, `select` and `select_on` choose the steps before the embedding, `regress` adds a residual regression
+just before a PCA, and `integrate` a batch integration after the embedding. The entry's other keys must be read by
+those steps:
 
 | Route | Default steps | Default `normalize`, `select`, `select_on` |
 |---|---|---|
@@ -57,15 +62,27 @@ by them:
 - **With `select: none`**, `select_on` is not read: an entry that gives it is refused.
 - **`hvg`'s `seurat` and `cell_ranger` flavours** select on log-normalised values, so a run with either and
   `select_on: counts` is refused: use `seurat_v3` or `seurat_v3_paper`, or `select_on: normalized`.
+- **`regress`** puts a `regress` step between the last step before the PCA and the PCA, which then reads its
+  residuals. It reads the normalised values (the counts with `normalize: none`), and the columns from the dataset's
+  obs: `total_counts` and `n_genes_by_counts` are computed from the counts when the obs has no such column. Several
+  columns must all be numeric; one categorical column (a batch) is allowed alone. A list (`regress: [none,
+  total_counts]`) is a grid axis.
+- **`integrate: harmony`** puts a `harmony` step after the embedding, which corrects it for the obs column
+  `harmony_batch_key` (default: `--batch_key`). `integrate: [none, harmony]` makes one run plain and one corrected,
+  which share every task up to the embedding.
 - **A run reads the parameters of its steps.** An entry that sets a parameter none of its runs reads is refused:
-  `log1pnorm_target_sum` with `normalize: none`, `hvg_flavor` with `select: none`.
+  `log1pnorm_target_sum` with `normalize: none`, `hvg_flavor` with `select: none`, `harmony_theta` without
+  `integrate: harmony`.
 
 ## Run names
 
 - **An entry makes one run per combination of its lists' values** (the cartesian product). With one combination,
   the run is named `name`; with more, `<name>-01`, `<name>-02`, …, numbered across every combination.
-  `normalize`, `select` and `select_on` change slowest, in that order; then the parameters of each combination's
-  steps, in the order of the lists, the last one changing fastest. `datasets` is a filter, not an axis.
+  `normalize`, `select`, `select_on`, `regress` and `integrate` change slowest, in that order; then the parameters
+  of each combination's steps, in the order of the lists, the last one changing fastest. `datasets` is a filter, not
+  an axis.
+- **Without a `name`,** the run is named after the route's method, with `_regress` when every run of the entry
+  regresses and `_harmony` when every run integrates: `pca_regress`, `lsi_harmony`.
 - **Each combination of steps has its own axes:** a parameter list multiplies only the combinations whose steps read
   it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
@@ -89,6 +106,11 @@ by them:
   name: pca_order
   hvg_flavor: seurat_v3
   select_on: [counts, normalized]
+- route: gex:pca                  # pca_harmony-01 (plain), -02 (Harmony, sharing -01's PCA)
+  name: pca_harmony
+  integrate: [none, harmony]
+- route: gex:pca                  # pca_regress: log1pnorm → hvg → regress → pca
+  regress: total_counts,n_genes_by_counts
 ```
 
 The same in JSON:
@@ -98,7 +120,9 @@ The same in JSON:
   {"route": "gex:pca"},
   {"route": "gex:pca", "name": "pca_grid", "hvg_n_top_genes": [2000, 5000], "pca_n_comps": [30, 50]},
   {"route": "atac:spectral", "datasets": ["atlas"], "spectral_engine": "gpu"},
-  {"route": "gex:pca", "name": "pca_order", "hvg_flavor": "seurat_v3", "select_on": ["counts", "normalized"]}
+  {"route": "gex:pca", "name": "pca_order", "hvg_flavor": "seurat_v3", "select_on": ["counts", "normalized"]},
+  {"route": "gex:pca", "name": "pca_harmony", "integrate": ["none", "harmony"]},
+  {"route": "gex:pca", "regress": "total_counts,n_genes_by_counts"}
 ]
 ```
 
@@ -108,9 +132,14 @@ At launch, before any task runs, the pipeline stops on:
 
 - an unknown route, a key none of the entry's runs reads, or a value of the wrong type (so a typo never runs);
 - a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse;
+- `regress` on an atac route, or a `regress` value with a quote or an empty column name;
 - two entries that make the same run name, even of different modalities: give each a `name`;
 - a run named `pca_baseline` or `lsi_baseline`, the names of scib's baselines ([Scoring with scib](../guides/scib.md));
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;
 - a `datasets` pattern that matches no dataset of the route's modality. The parts of a split dataset are
   `<dataset>.<value>`, so `pbmc` does not match them but `pbmc.*` does;
 - a multiome dataset with shared cells that no run of one of its modalities applies to.
+
+A run that integrates batches leaves out the datasets whose batch column (`--batch_key`) has one value, with a
+warning: there is nothing to correct. The regression step stops its task on a column the dataset does not have, or
+on missing values in one.

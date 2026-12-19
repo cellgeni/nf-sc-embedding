@@ -7,9 +7,10 @@ nav_order: 4
 # Scoring with scib
 {: .no_toc }
 
-`--scib` scores every run of every dataset with two or more batches with
+`--scib` scores every run of every dataset with two or more batches, or with cell labels, with
 [scib-metrics](https://scib-metrics.readthedocs.io/) 0.6.3: how well each embedding keeps the cell labels apart
-(bio conservation) and mixes the batches (batch correction).
+(bio conservation) and mixes the batches (batch correction). It also compares the kNN graphs of each folder's runs
+with one another, which needs neither labels nor batches.
 
 1. TOC
 {:toc}
@@ -22,8 +23,8 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger --input samplesheet.csv --
 ```
 
 - **Batches:** `--batch_key` (default `sample`). Pooling fills it with the samplesheet ids unless every object has it
-  already. A dataset with one batch value gets no scores: its samples on their own are not scored, the pooled
-  dataset is.
+  already. A dataset with one batch value (a sample on its own, whose object has no such column) gets the
+  bio-conservation metrics when its cells have labels, and no scib scores otherwise.
 - **Labels:** `--label_key` (default `celltype`), from the objects or from the samplesheet's `metadata` files.
 - **A multiome dataset's shared cells** get one table with the runs of both modalities, each scored against its own
   modality's baseline. The table compares runs on the same labelled cells, so both modalities' objects must label
@@ -59,6 +60,25 @@ cells. The pipeline computes that baseline from the dataset's counts with its ow
 
 A run that is itself unintegrated (PCA at the defaults) scores 0 on PCR comparison.
 
+## Datasets with one batch
+
+A single sample has nothing to correct, so batch-correction metrics mean nothing there; with labels it still gets
+the bio-conservation metrics, which compare its runs on how well they keep the cell types apart. It has no baseline
+and no PCR comparison. Without labels, it gets the kNN agreement only.
+
+## kNN agreement
+
+Each folder with two or more runs gets `scib/<folder>.knn_agreement.csv`: for each pair of runs, the mean over cells
+of the fraction of a cell's neighbours that the two kNN graphs share,
+
+$$a(A, B) = \frac{1}{n} \sum_i \frac{|N_A(i) \cap N_B(i)|}{\min(|N_A(i)|, |N_B(i)|)},$$
+
+where $$N_A(i)$$ is cell $$i$$'s neighbours in run $$A$$'s graph (`neighbors/distances/<run>.npz`, without the cell
+itself). It is 1 on the diagonal and for two runs with the same graph, and near $$k/n$$ for unrelated graphs. It says
+which runs agree, not which is right: two runs that agree with each other and not with a third may share a
+weakness. The heatmap (`.svg`) shows the same table. A shared folder's table holds the runs of both modalities, on the
+same cells.
+
 ## Large datasets
 
 - **`--scib_fraction 0.2`** scores a stratified, seeded subsample of the cells: the same cells for every run of a
@@ -77,10 +97,13 @@ compare scores across those versions.
   folder, `<name>.shared.scib.csv`, with the runs of both modalities);
 - `<dataset folder>/scib/<dataset>.scib.svg`: the results table;
 - `<dataset folder>/scib/runs/<run>.csv`: each run's metrics on their own, as they finished;
-- `index/scib.csv`: every dataset's table and figure.
+- `<dataset folder>/scib/<dataset>.knn_agreement.csv` and `.svg`: the kNN agreement of each pair of runs;
+- `index/scib.csv` and `index/knn_agreement.csv`: every dataset's tables and figures.
+
+`report.html` shows every folder's tables and figures on one page ([Outputs](../reference/outputs.md#the-report)).
 
 ## Scoring embeddings you already have
 
-To score embeddings computed elsewhere (scVI, Harmony, an earlier run), list them in an embeddings sheet: the
+To score embeddings computed elsewhere (scVI, an earlier run), list them in an embeddings sheet: the
 pipeline computes the baseline from the counts and scores them the same way
 ([Starting from embeddings](from-embeddings.md)).
