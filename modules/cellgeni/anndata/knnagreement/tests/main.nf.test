@@ -1,0 +1,66 @@
+nextflow_process {
+
+    name "Test Process ANNDATA_KNNAGREEMENT"
+    script "../main.nf"
+    process "ANNDATA_KNNAGREEMENT"
+
+    tag "modules"
+    tag "anndata/knnagreement"
+
+    test("the 15-NN graphs of S1's two embeddings, and one graph twice") {
+        setup {
+            run("SCANPY_NEIGHBORS") {
+                script "../../../scanpy/neighbors/main.nf"
+                process {
+                    """
+                    input[0] = channel.of('X_pca', 'X_scvi').map { key ->
+                        record(id: "S1.\${key}", embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                               embedding_key: key, scanpy_neighbors_args: '--n-neighbors 15', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_NEIGHBORS.out.collect().flatMap { all ->
+                    def graphs = all.toSorted { g -> g.id }
+                    [record(id: 'S1.two', graphs: graphs.collect { g -> g.neighbors }, names: ['pca', 'scvi'],
+                            anndata_knnagreement_args: null, output_prefix: null),
+                     record(id: 'S1.same', graphs: [graphs[0].neighbors, graphs[0].neighbors], names: ['pca', 'pca_again'],
+                            anndata_knnagreement_args: null, output_prefix: null)]
+                }
+                """
+            }
+        }
+        then {
+            def outs = process.out[0].collectEntries { o -> [o.id, o] }
+            def two = new groovy.json.JsonSlurper().parse(file(outs['S1.two'].summary))
+            def same = new groovy.json.JsonSlurper().parse(file(outs['S1.same'].summary))
+            assertAll(
+                { assert process.success },
+                { assert path(outs['S1.two'].table).readLines()[0] == 'run,pca,scvi' },
+                { assert two.mean > 0 && two.mean < 1 },
+                { assert same.min == 1.0 },
+                { assert snapshot(two.subMap(['step', 'n_runs', 'n_obs', 'names'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1', graphs: [file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true)],
+                                  names: ['pca'], anndata_knnagreement_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].table).name == 'S1.knn_agreement.csv'
+        }
+    }
+}

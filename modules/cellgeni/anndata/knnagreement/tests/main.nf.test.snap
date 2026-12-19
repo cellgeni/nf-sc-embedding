@@ -1,0 +1,20 @@
+{
+    "the 15-NN graphs of S1's two embeddings, and one graph twice": {
+        "content": [
+            {
+                "step": "knn_agreement",
+                "n_runs": 2,
+                "n_obs": 400,
+                "names": [
+                    "pca",
+                    "scvi"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-19T00:09:00.996236305",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
