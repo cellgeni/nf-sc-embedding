@@ -1,0 +1,14 @@
+# scvi-tools models on CPU and GPU (scVI, scANVI, PeakVI, MultiVI), built by Seqera Containers (Wave): see
+# docker/README.md. Conda packages only: Wave builds pip packages for signed-in users only. PyTorch's CUDA 12.9 build
+# runs on the farm's driver 550 (CUDA 12.4) through CUDA's minor-version compatibility, as the RAPIDS image does, and
+# falls back to the CPU without a GPU. anndata and pandas as in docker/scanpy (pandas < 3: AGENTS.md).
+channels:
+  - conda-forge
+dependencies:
+  - conda-forge::python=3.12
+  - conda-forge::scvi-tools=1.5.3
+  - conda-forge::pytorch=2.12.1=cuda129*
+  - conda-forge::mudata=0.4.2
+  - conda-forge::scanpy=1.12.5
+  - conda-forge::anndata=0.13.4
+  - conda-forge::pandas=2.3.3
