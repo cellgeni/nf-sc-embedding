@@ -1,0 +1,14 @@
+# The generative models, a few epochs each (the synthetic data is small): scVI and scANVI of the gex, which share
+# their scVI task, and PeakVI of the ATAC
+- route: gex:scvi
+  scvi_max_epochs: 5
+- route: gex:scanvi
+  scvi_max_epochs: 5
+  scanvi_max_epochs: 2
+- route: atac:peakvi
+  peakvi_max_epochs: 5
+# MultiVI of the shared cells, in the genes of scvi and the peaks of peakvi
+- route: multiome:multivi
+  gex_run: scvi
+  atac_run: peakvi
+  multivi_max_epochs: 5

@@ -62,4 +62,30 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("test_models on a GPU: scVI, scANVI, PeakVI and MultiVI train on the GPU") {
+        config "../conf/test_models.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                engine = 'gpu'
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def entries = new groovy.json.JsonSlurper().parse(new File("${outputDir}/both/embeddings/embeddings.json"))
+                .entries.collectEntries { e -> [e.name, e.steps.collectEntries { st -> [st.step, st.device] }] }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert entries['scvi'].scvi == 'gpu' },
+                { assert entries['scanvi'].scanvi == 'gpu' },
+                { assert entries['peakvi'].peakvi == 'gpu' },
+                { assert entries['multivi'].multivi == 'gpu' },
+                // the same folders and cells as on the CPU (tests/main.nf.test)
+                { assert snapshot(Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
 }

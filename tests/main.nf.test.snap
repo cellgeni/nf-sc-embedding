@@ -24,6 +24,7 @@
                 "all/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -73,7 +74,7 @@
                 "all.gex all 650"
             ]
         ],
-        "timestamp": "2026-12-19T00:26:51.242949611",
+        "timestamp": "2026-12-19T04:23:47.162104903",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -126,6 +127,7 @@
                 "S2/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -137,7 +139,7 @@
                 "S2.gex S2 250"
             ]
         ],
-        "timestamp": "2026-12-19T00:28:56.328064701",
+        "timestamp": "2026-12-19T04:31:14.926941052",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -170,6 +172,7 @@
                 "S1/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -179,7 +182,7 @@
                 "S1.atac S1 400"
             ]
         ],
-        "timestamp": "2026-12-19T00:28:17.674365893",
+        "timestamp": "2026-12-19T04:25:17.715593898",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -223,6 +226,7 @@
                 "index/datasets.csv",
                 "index/embeddings.csv",
                 "index/knn_agreement.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "index/scib.csv",
                 "report.html",
@@ -266,7 +270,7 @@
                 "S2.gex second/S2 250"
             ]
         ],
-        "timestamp": "2026-12-19T00:32:55.567097997",
+        "timestamp": "2026-12-19T04:28:57.47936985",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -334,6 +338,7 @@
                 "all/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -433,7 +438,7 @@
                 "all.gex all 650"
             ]
         ],
-        "timestamp": "2026-12-19T00:30:03.136403949",
+        "timestamp": "2026-12-19T04:26:07.707520056",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -564,6 +569,7 @@
                 "index/datasets.csv",
                 "index/embeddings.csv",
                 "index/knn_agreement.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "index/scib.csv",
                 "mixed/embeddings/embeddings.csv",
@@ -759,7 +765,86 @@
                 "mixed.shared.gex mixed 400"
             ]
         ],
-        "timestamp": "2026-12-19T00:43:20.986877714",
+        "timestamp": "2026-12-19T04:39:51.784203281",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "test_models: scVI, scANVI, PeakVI and MultiVI, their models published, scored": {
+        "content": [
+            [
+                "both/both.shared.atac.h5ad",
+                "both/both.shared.atac.inspect.json",
+                "both/both.shared.gex.h5ad",
+                "both/both.shared.gex.inspect.json",
+                "both/embeddings/embeddings.csv",
+                "both/embeddings/embeddings.json",
+                "both/embeddings/runs/multivi.npy",
+                "both/embeddings/runs/peakvi.npy",
+                "both/embeddings/runs/scanvi.npy",
+                "both/embeddings/runs/scvi.npy",
+                "both/models/tasks/multivi/history.csv",
+                "both/models/tasks/multivi/model.pt",
+                "both/models/tasks/peakvi/history.csv",
+                "both/models/tasks/peakvi/model.pt",
+                "both/models/tasks/scanvi/history.csv",
+                "both/models/tasks/scanvi/model.pt",
+                "both/models/tasks/scvi/history.csv",
+                "both/models/tasks/scvi/model.pt",
+                "both/neighbors/connectivities/multivi.npz",
+                "both/neighbors/connectivities/peakvi.npz",
+                "both/neighbors/connectivities/scanvi.npz",
+                "both/neighbors/connectivities/scvi.npz",
+                "both/neighbors/distances/multivi.npz",
+                "both/neighbors/distances/peakvi.npz",
+                "both/neighbors/distances/scanvi.npz",
+                "both/neighbors/distances/scvi.npz",
+                "both/neighbors/neighbors.csv",
+                "both/neighbors/neighbors.json",
+                "both/obs_names.txt",
+                "both/plots/celltype.png",
+                "both/plots/celltype/multivi.png",
+                "both/plots/celltype/peakvi.png",
+                "both/plots/celltype/scanvi.png",
+                "both/plots/celltype/scvi.png",
+                "both/plots/sample.png",
+                "both/plots/sample/multivi.png",
+                "both/plots/sample/peakvi.png",
+                "both/plots/sample/scanvi.png",
+                "both/plots/sample/scvi.png",
+                "both/processed/processed.csv",
+                "both/processed/tasks/hvg.h5ad",
+                "both/scib/both.shared.knn_agreement.csv",
+                "both/scib/both.shared.knn_agreement.svg",
+                "both/scib/both.shared.scib.csv",
+                "both/scib/both.shared.scib.svg",
+                "both/scib/runs/multivi.csv",
+                "both/scib/runs/peakvi.csv",
+                "both/scib/runs/scanvi.csv",
+                "both/scib/runs/scvi.csv",
+                "both/umap/runs/multivi.npy",
+                "both/umap/runs/peakvi.npy",
+                "both/umap/runs/scanvi.npy",
+                "both/umap/runs/scvi.npy",
+                "both/umap/umap.csv",
+                "both/umap/umap.json",
+                "index/datasets.csv",
+                "index/embeddings.csv",
+                "index/knn_agreement.csv",
+                "index/models.csv",
+                "index/processed.csv",
+                "index/scib.csv",
+                "report.html",
+                "runs.csv",
+                "software_versions.yml"
+            ],
+            [
+                "both.shared.atac both 650",
+                "both.shared.gex both 650"
+            ]
+        ],
+        "timestamp": "2026-12-19T04:30:17.126828699",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -875,6 +960,7 @@
                 "index/datasets.csv",
                 "index/embeddings.csv",
                 "index/knn_agreement.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "index/scib.csv",
                 "mixed/atac/embeddings/embeddings.csv",
@@ -1117,7 +1203,7 @@
                 "mixed.shared.gex mixed 400"
             ]
         ],
-        "timestamp": "2026-12-19T01:44:54.42373861",
+        "timestamp": "2026-12-19T04:52:44.790548811",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -1156,6 +1242,7 @@
                 "S1/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -1166,7 +1253,7 @@
                 "S1.shared.gex S1 360"
             ]
         ],
-        "timestamp": "2026-12-19T00:26:43.877294071",
+        "timestamp": "2026-12-19T04:26:24.997602097",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -1244,6 +1331,7 @@
                 "index/datasets.csv",
                 "index/embeddings.csv",
                 "index/knn_agreement.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "index/scib.csv",
                 "report.html",
@@ -1360,7 +1448,7 @@
                 "all.gex all 650"
             ]
         ],
-        "timestamp": "2026-12-19T00:36:30.502515484",
+        "timestamp": "2026-12-19T04:31:51.23163767",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -1405,6 +1493,7 @@
                 "S1/b2/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -1415,7 +1504,7 @@
                 "S1.b2.gex S1/b2 201"
             ]
         ],
-        "timestamp": "2026-12-19T00:27:24.286899948",
+        "timestamp": "2026-12-19T04:24:14.785672175",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -1489,6 +1578,7 @@
                 "S1/umap/umap.json",
                 "index/datasets.csv",
                 "index/embeddings.csv",
+                "index/models.csv",
                 "index/processed.csv",
                 "report.html",
                 "runs.csv",
@@ -1499,7 +1589,7 @@
                 "S1.shared.gex S1 360"
             ]
         ],
-        "timestamp": "2026-12-19T00:31:25.404212429",
+        "timestamp": "2026-12-19T04:31:27.456696535",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

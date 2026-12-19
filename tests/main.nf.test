@@ -226,4 +226,34 @@ nextflow_pipeline {
             )
         }
     }
+
+    test("test_models: scVI, scANVI, PeakVI and MultiVI, their models published, scored") {
+        config "../conf/test_models.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def runs = Outputs.rows("${outputDir}/runs.csv").collectEntries { r -> [r.run, r] }
+            def models = Outputs.rows("${outputDir}/index/models.csv").collect { r -> "${r.dataset}/${r.task}".toString() }
+            def scored = Outputs.rows("${outputDir}/both/scib/both.shared.scib.csv").collect { r -> r.run }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert runs['scvi'].steps == 'log1pnorm>hvg>scvi' },
+                { assert runs['scanvi'].steps == 'log1pnorm>hvg>scvi>scanvi' },
+                { assert runs['peakvi'].steps == 'accessible>peakvi' },
+                // scvi and scanvi share one scVI task: four models
+                { assert models.toSorted() == ['both.shared.atac/peakvi', 'both.shared.gex/multivi',
+                                               'both.shared.gex/scanvi', 'both.shared.gex/scvi'] },
+                { assert new File("${outputDir}/both/models/tasks/scvi/model.pt").exists() },
+                { assert scored.containsAll(['scvi', 'scanvi', 'peakvi', 'multivi']) },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
 }
+

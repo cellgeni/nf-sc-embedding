@@ -16,6 +16,9 @@ For every folder with obs_names.txt and embeddings/ (a unit: a dataset's own cel
   reads the counts object (normalize none) or is multiome (its inputs are other runs'), and otherwise names a file
   processed/tasks/<processed>.h5ad;
 - processed/processed.csv: header name,steps,...; one row per processed/tasks/*.h5ad, the files the embeddings name;
+- models/ holds only tasks/, whose folders (one per task that trained a generative model) each hold model.pt and no
+  folder; every row of a generative model's route (gex:scvi, gex:scanvi, atac:peakvi, multiome:multivi) names a task
+  with a folder there, except from embeddings (no models);
 - embeddings/embeddings.json: each entry has its CSV row's fields, source, source_key and steps (a list);
 - neighbors/neighbors.csv: header name,embedding,task,...,n_missing,device,runtime_s; each row's
   neighbors/connectivities/<name>.npz and neighbors/distances/<name>.npz are n x n;
@@ -26,6 +29,7 @@ Across the results:
 - index/embeddings.csv's embedding_npy, connectivities_npz, distances_npz and umap_npy point at existing files in
   those subfolders;
 - index/processed.csv lists every processed file (h5ad pointing at existing files), and nothing else;
+- index/models.csv lists every published model folder (model pointing at it), and nothing else;
 - runs.csv, at the top: header run,route,datasets,steps,...; every run of index/embeddings.csv has a row whose
   parameters are the run's params (from embeddings: a row with its dataset among its datasets);
 - with index/knn_agreement.csv, each folder with two or more runs has scib/<unit>.knn_agreement.csv (and its .svg): a
@@ -105,6 +109,35 @@ def check_layout(folder):
                 fail(f"{entry}: not a CSV or JSON file at the top of {name}/")
 
 
+MODEL_ROUTES = {"gex:scvi", "gex:scanvi", "atac:peakvi", "multiome:multivi"}
+
+
+def check_models(folder, rows, from_embeddings):
+    """models/: tasks/ only, a folder per trained model with model.pt; the model routes' tasks among them."""
+    top = folder / "models"
+    trained = set()
+    if top.is_dir():
+        for entry in sorted(top.iterdir()):
+            if entry.name != "tasks" or not entry.is_dir():
+                fail(f"{entry}: not models/tasks/")
+        tasks_dir = top / "tasks"
+        for task in sorted(tasks_dir.iterdir()) if tasks_dir.is_dir() else []:
+            if not task.is_dir():
+                fail(f"{task}: a file in models/tasks/")
+                continue
+            trained.add(task.name)
+            if not (task / "model.pt").is_file():
+                fail(f"{task}: no model.pt")
+            if any(e.is_dir() for e in task.iterdir()):
+                fail(f"{task}: holds a folder")
+    expected = set() if from_embeddings else {r["task"] for r in rows if r["route"] in MODEL_ROUTES}
+    if expected - trained:
+        fail(f"{folder}/models/tasks: no folder for {sorted(expected - trained)}")
+    if from_embeddings and trained:
+        fail(f"{folder}/models: models in a launch from embeddings")
+    return trained
+
+
 def check_dataset(folder, from_embeddings=False):
     check_layout(folder)
     cells = (folder / "obs_names.txt").read_text().splitlines()
@@ -166,6 +199,9 @@ def check_dataset(folder, from_embeddings=False):
         summary.append(f"processed {described}")
     elif (folder / "processed").exists():
         fail(f"{folder}/processed exists, but no embedding read a processed matrix")
+    trained = check_models(folder, rows, from_embeddings)
+    if trained:
+        summary.append(f"models {', '.join(sorted(trained))}")
 
     path = folder / "neighbors" / "neighbors.csv"
     header, graphs = read_csv(path)
@@ -362,8 +398,19 @@ def main(results):
                 fail(f"index/processed.csv has no {column} column")
         if sorted(Path(r["h5ad"]).resolve() for r in listed) != sorted(p.resolve() for p in files):
             fail(f"index/processed.csv lists {len(listed)} files, but {len(files)} are published")
+    models = sorted(p for p in results.rglob("models/tasks/*") if p.is_dir())
+    index = results / "index" / "models.csv"
+    if models and not index.exists():
+        fail(f"index/models.csv missing, but {len(models)} models are published")
+    elif index.exists() and index.stat().st_size:
+        header, listed = read_csv(index)
+        for column in ("id", "dataset", "dir", "task", "step", "model"):
+            if column not in header:
+                fail(f"index/models.csv has no {column} column")
+        if sorted(Path(r["model"]).resolve() for r in listed) != sorted(p.resolve() for p in models):
+            fail(f"index/models.csv lists {len(listed)} models, but {len(models)} are published")
     print(f"{results}: {len(folders)} folders, {len(runs)} runs, {len(rows)} index rows, "
-          f"{len(files)} processed files, "
+          f"{len(files)} processed files, {len(models)} models, "
           f"{len(problems)} problems")
     return 1 if problems else 0
 
