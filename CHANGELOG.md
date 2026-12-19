@@ -125,8 +125,18 @@ classic modality integration (0.3.0), the deep generative models (0.4.0) and spa
 - `examples/runs_resolvi_grid.yml`: tic-3970's 96 ResolVI runs as a runs sheet.
 - **Docs:** a Spatial embedding step in Methods, with ResolVI, scVIVA and BANKSY pages; the references describe the
   spatial routes, parameters and figures.
+- **Scaling** (`scale: zscore` or `scale: robust` in a `gex:pca` entry): a step just before the PCA, after the
+  regression if any, that scales each selected gene, across all cells or within each group of the obs column
+  `--scale_by` (such as the sample), with scanpy's `pp.scale` once per group (`zscore`) or as (x − median) /
+  (1.4826 MAD), with the standard deviation where the MAD is 0 (`robust`); both clip at `--scale_max_value` (10).
+  Run names without a `name` get `_scale` (`pca_scale`). New module `scanpy/scale` (`SCANPY_SCALE`), at 0.1.0, CPU
+  only; the `test_integrate` profile scales within each sample of the pooled dataset. Docs: a Scaling page under
+  Batch correction.
 
 ### Changed
+- **`pca_scale` is retired** (breaking): `scale: zscore` gives the same z-scores, clipped at 10, as a step of its
+  own, whose scaled matrix is published in `processed/`. A runs sheet or launch that sets `pca_scale` is refused.
+  The `scanpy/pca` and `rapidssinglecell/pca` modules keep their `--scale` option for users' `ext.args`.
 - **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only
   (no baseline, no PCR comparison); before, only datasets with two or more batches were scored. A dataset whose
   object has no `--batch_key` column (a sample on its own) counts as one batch instead of failing.

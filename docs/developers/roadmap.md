@@ -272,7 +272,8 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 1. **Routes:** `gex:scvi`, `gex:scanvi`, `atac:peakvi` and `multiome:multivi`, with scvi-tools 1.5.3. **biVI is left
    out:** it is a paper repository, not a package, and needs spliced and unspliced layers the pipeline's inputs do not
-   carry. It waits for a package, or for a request.
+   carry. It waits for a package, or for a request. The maintainer wants it later, perhaps as a pipeline of its own
+   (2026-12-19).
 2. **What they read:** the counts (checked to be whole numbers) in the features of the step before them. At their
    defaults scVI and scANVI share `gex:pca`'s `log1pnorm` → `hvg` tasks (the PCA's genes), and PeakVI shares LSI's
    `accessible` selection, without a TF-IDF. scvi-tools' tutorials select with `seurat_v3` on the counts within
@@ -374,13 +375,36 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
     not spatial either: its check covers the reruns this release causes (INSPECT, the figures, the report), not the
     spatial routes.
 
+## 0.6.0: refinements
+
+The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what exists before adding methods.
+
+- **Scaling** (built): a `scale` chain step for `gex:pca`, `zscore` or `robust` ((x − median) / (1.4826 MAD), the
+  standard deviation where the MAD is 0), across all cells or within each group of `--scale_by`; it replaces
+  `pca_scale` (breaking, hence 0.6.0). scanpy has no per-group or robust option (a comment on scverse/scanpy#2572,
+  with #4502's robust flavour, is drafted).
+- **Normalisation:** Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals` and
+  `normalize: pflog`, with their PBMC10K figures; Shifted CLR needs scanpy ≥ 1.13 (Python ≥ 3.13) in its image.
+- **The report:** redesigned for three uses (choosing a run per dataset, checking that a run worked, handing results
+  to a requester), from mock-ups the maintainer picks.
+- **Docs runs:** a CPU/GPU comparison on each method page instead of separate GPU figures; the regression on totals
+  and gene counts goes, the regression on the sample stays, and the scaling runs come in.
+- **ATAC on the PBMC pair,** peaks called by nf-atac on the SCREEN reference as for PBMC10K, whose ATAC and multiome
+  pages switch to SCREEN too.
+- **A spatial dataset** for the spatial routes' pages, from a shortlist.
+- **t-SNE beside UMAP,** each switched on or off by a parameter, both meant to stay feasible on large datasets:
+  openTSNE (FFT-accelerated) on the CPU and rapids-singlecell's `tl.tsne` (cuML) on the GPU, on each run's embedding.
+  Their outputs move to `lowdim/` (the maintainer's layout): `lowdim/umap/<run>.npy` and `lowdim/tsne/<run>.npy`,
+  with the listings (CSV and JSON) at the top of `lowdim/`, as `plots/` holds only figures at its top. To agree first:
+  the switch (one list parameter or a flag per method), the defaults, the t-SNE parameters and the figures' layout.
+
 ## Not scheduled
 
 **Upkeep**, to fit in between releases:
 
 - upstream requests drafted but not sent: adata-cli `subset` keeping the names file's order (ANNDATA_INTERSECT works
-  around it with anndata), scanpy transforms that do not copy the matrix, and cellgeni/irods/getfile's `meta.yml`,
-  which fails `nextflow module validate`;
+  around it with anndata), scanpy transforms that do not copy the matrix, scanpy scaling within batches and a robust
+  flavour (`.dev/scanpy-scale/`), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
@@ -392,8 +416,6 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 **Methods without a release:**
 
-- **Normalisation:** Shifted CLR and Pearson residuals, whose pages exist (Shifted CLR needs scanpy ≥ 1.13 in the
-  images).
 - **RNA:** NMF and the spectral embedding (pages exist), scPoli, LIGER/iNMF, cNMF, FastMNN or Seurat RPCA (R
   images).
 - **ATAC:** PoissonVI, pycisTopic, iterative LSI or spectral (nf-cluster's cluster-informed selection).
