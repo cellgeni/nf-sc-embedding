@@ -132,6 +132,16 @@ classic modality integration (0.3.0), the deep generative models (0.4.0) and spa
   Run names without a `name` get `_scale` (`pca_scale`). New module `scanpy/scale` (`SCANPY_SCALE`), at 0.1.0, CPU
   only; the `test_integrate` profile scales within each sample of the pooled dataset. Docs: a Scaling page under
   Batch correction.
+- **Pearson residuals and Shifted CLR** (`normalize: pearson_residuals` or `normalize: pflog` in a gex entry): two
+  normalisations whose output is dense, so they come after a selection on the counts (`select_on` defaults to
+  `counts` for them, and `normalized` is refused) and write only the selected genes, with totals, centring and
+  overdispersion over every gene. Analytic Pearson residuals (scanpy's `experimental.pp.normalize_pearson_residuals`)
+  take `--pearson_residuals_theta` (100) and `--pearson_residuals_clip` (unset: √cells); PFlog (scanpy 1.13's
+  `pp.normalize_shifted_clr`) takes `--pflog_alpha` (unset: estimated from the counts). A selection before them needs
+  a count flavour, and `--hvg_flavor` takes `pearson_residuals` (scanpy's `experimental.pp.highly_variable_genes`).
+  New modules `scanpy/pearsonresiduals` and `scanpy/pflog`, at 0.1.0, CPU only, and a scanpy 1.13.1 image
+  (`docker/scanpy-1.13/environment.yml`, conda only, Python 3.13) for PFlog; `test_steps` runs both. Docs: the two
+  method pages leave "planned".
 
 ### Changed
 - **`pca_scale` is retired** (breaking): `scale: zscore` gives the same z-scores, clipped at 10, as a step of its

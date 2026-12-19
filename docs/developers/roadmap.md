@@ -383,8 +383,10 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
   standard deviation where the MAD is 0), across all cells or within each group of `--scale_by`; it replaces
   `pca_scale` (breaking, hence 0.6.0). scanpy has no per-group or robust option: asked on scverse/scanpy#2572
   (2026-12-19), with #4502's robust flavour; the module keeps its own code until scanpy has them.
-- **Normalisation:** Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals` and
-  `normalize: pflog`, with their PBMC10K figures; Shifted CLR needs scanpy ≥ 1.13 (Python ≥ 3.13) in its image.
+- **Normalisation** (built): Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals` and
+  `normalize: pflog`, after a selection on the counts only (`select_on: normalized` is refused: their output is
+  dense), with totals, centring and overdispersion over every gene, and `hvg_flavor: pearson_residuals`. PFlog runs
+  in a scanpy 1.13.1 image of its own (Python 3.13). Their PBMC10K figures come with the docs runs.
 - **The report:** redesigned for three uses (choosing a run per dataset, checking that a run worked, handing results
   to a requester), from mock-ups the maintainer picks.
 - **Docs runs:** a CPU/GPU comparison on each method page instead of separate GPU figures; the regression on totals
