@@ -118,7 +118,10 @@ resolved hyperparameters.
 | `multiome:mofa` | the matrices those runs' embeddings read → MOFA+ factors | mofapy2 | none | 0.3.0 |
 | `multiome:spectral` | the counts in those runs' features → snapATAC2's `multi_spectral` | snapATAC2 | none | 0.3.0 |
 | `gex:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
-| `gex:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
+| `gex:scvi` | the counts, in the genes of the step before it (by default log1pnorm → HVG, the PCA's) → scVI | scvi-tools | scvi-tools (one image) | 0.4.0 |
+| `gex:scanvi` | as `gex:scvi` → scVI → scANVI with the labels, continuing that model | scvi-tools | scvi-tools | 0.4.0 |
+| `atac:peakvi` | the counts of the accessible peaks → PeakVI | scvi-tools | scvi-tools | 0.4.0 |
+| `multiome:multivi` | the counts in a gex run's and an atac run's features → MultiVI | scvi-tools | scvi-tools | 0.4.0 |
 | `gex:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
 
 ### Choosing runs
@@ -291,6 +294,7 @@ record Run        { id; run; dataset; unit; modality; dir; route; steps; tasks; 
 record Embedding  { id; run; dataset; unit; modality; dir; route; steps; task; key; embedding; summaries; processed?;
                     processed_task?; selected?; graph?; params; adata; nnz; n_batches; n_runs }
                                     // processed: the matrix it read, selected: its feature mask, graph: WNN's kNN graph
+record Model      { id; dataset; dir; task; step; model }            // a trained generative model, once per task
 record Neighbors  { id; run; dataset; unit; modality; dir; embedding_task; key; embedding; task; graph; summary;
                     params; adata; nnz; n_batches; n_runs }           // one run's kNN graph
 record Umap       { id; run; dataset; unit; modality; dir; key; task; umap; summary; params; adata; nnz; n_batches;

@@ -19,10 +19,11 @@ removes the variation the batch explains while keeping the variation between cel
 |---|---|---|---|---|---|
 | [Harmony](harmony.md) | on the embedding: moves cells within clusters towards batch-free centroids | an embedding (PCA, LSI, spectral) and the batch | a corrected embedding of the same size | any, with `integrate: harmony` | in the pipeline (0.2.0) |
 | [Residual regression](residuals.md) | on the expression: regresses covariates out of each gene before PCA | log-normalised expression and covariates | residual expression, then PCA | `gex:pca`, with `regress` | in the pipeline (0.2.0) |
-| [scVI integration](scvi.md) | in the model: the decoder is given the batch | counts and the batch | a latent space | none yet | planned (`gex:scvi`) |
+| [scVI integration](scvi.md) | in the model: the decoder is given the batch | counts and the batch | a latent space | `gex:scvi`, `gex:scanvi`, `atac:peakvi`, `multiome:multivi` | in the pipeline (0.4.0) |
 
 Harmony and the residual regression are steps a runs-sheet entry adds to a route (`integrate`, `regress`:
-[Runs sheet](../../reference/runs-sheet.md#steps)); scVI is planned. Embeddings corrected elsewhere can be scored
+[Runs sheet](../../reference/runs-sheet.md#steps)); the generative models correct for their batch key
+(`scvi_batch_key`, default `--batch_key`). Embeddings corrected elsewhere can be scored
 against the pipeline's baseline too ([Starting from embeddings](../../guides/from-embeddings.md)). PBMC10K is one
 sample, so it cannot show a correction.
 

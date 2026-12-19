@@ -32,7 +32,9 @@ share its task.
   entry that does not set it.
 - **`datasets`** matches dataset names without their modality: `atlas`, `S*`, and `pbmc.*` for the parts of a
   dataset split by `split_by`. A pattern that matches no dataset is an error.
-- **Multiome routes** (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) embed a multiome dataset's two
+- **Generative models** (`gex:scvi`, `gex:scanvi`, `atac:peakvi`) read the counts in the features their selection
+  keeps, train on the GPU by default, and publish their model ([Outputs](../reference/outputs.md#models)).
+- **Multiome routes** (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi`) embed a multiome dataset's two
   modalities together, on its shared cells, from a gex run and an atac run the entry names with `gex_run` and
   `atac_run` ([Modality integration](../methods/multiome/index.md)).
 

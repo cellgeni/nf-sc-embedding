@@ -8,8 +8,9 @@ nav_order: 5
 {: .no_toc }
 
 A route names an embedding; each of its runs chains up to five steps: a feature selection and a normalisation,
-which the runs sheet chooses and places, a residual regression (gex), the embedding, and a batch integration. A
-multiome route has one step, which embeds a gex run and an atac run together. A run is a route with one chain and one
+which the runs sheet chooses and places, a residual regression (`gex:pca`), the embedding, and a batch integration.
+`gex:scanvi` puts an scVI model before its embedding, which continues it. A multiome route has one step, which embeds
+a gex run and an atac run together. A run is a route with one chain and one
 set of parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
 `modalitySteps()`, `routeDefaults()` and `stepParams()` in
 [`workflows/routes.nf`](https://github.com/cellgeni/nf-sc-embedding/blob/main/workflows/routes.nf).
@@ -22,11 +23,15 @@ set of parameter values on one dataset ([How it works](../how-it-works.md)). The
 | Route | Default steps | Embedding | Explained in |
 |---|---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md), [PCA](../methods/embedding/pca.md) |
+| `gex:scvi` | `log1pnorm` → `hvg` → `scvi` | `X_<run>`, cells × `scvi_n_latent` | [Highly variable genes](../methods/selection/hvg.md), [scVI](../methods/embedding/scvi.md), [scVI integration](../methods/batch-correction/scvi.md) |
+| `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` → `scanvi` | `X_<run>`, cells × `scvi_n_latent` | [scANVI](../methods/embedding/scanvi.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [LSI](../methods/embedding/lsi.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [Spectral](../methods/embedding/spectral.md) |
+| `atac:peakvi` | `accessible` → `peakvi` | `X_<run>`, cells × `peakvi_n_latent` | [Accessible features](../methods/selection/accessible.md), [PeakVI](../methods/embedding/peakvi.md) |
 | `multiome:wnn` | `wnn`, after its `gex_run` and `atac_run` | `X_<run>`, cells × `wnn_n_comps`, and the WNN graph as its kNN graph | [WNN](../methods/multiome/wnn.md) |
 | `multiome:mofa` | `mofa`, after its `gex_run` and `atac_run` | `X_<run>`, cells × `mofa_n_factors` | [MOFA+](../methods/multiome/mofa.md) |
 | `multiome:spectral` | `multispectral`, after its `gex_run` and `atac_run` | `X_<run>`, cells × up to `multispectral_n_comps` | [Joint spectral](../methods/multiome/joint-spectral.md) |
+| `multiome:multivi` | `multivi`, after its `gex_run` and `atac_run` | `X_<run>`, cells × `multivi_n_latent` | [MultiVI](../methods/multiome/multivi.md) |
 
 The embedding is stored in each dataset's slim object under `X_<run>` and written to `embeddings/runs/<run>.npy`
 ([Outputs](outputs.md)). Runs that agree on a step and the steps before it share its task: `atac:lsi` and
@@ -35,6 +40,13 @@ The embedding is stored in each dataset's slim object under `X_<run>` and writte
 A multiome route runs on a multiome dataset's shared cells, where its runs-sheet entry's `gex_run` and `atac_run` (the
 names of a gex run and an atac run of the sheet) have run; its step reads their products, and its run belongs to the
 folder, listed with the gex dataset ([Modality integration](../methods/multiome/index.md)).
+
+The generative models (`scvi`, `scanvi`, `peakvi`, `multivi`) read the counts, in the features of the matrix the step
+before them wrote: at their defaults, `gex:scvi` and `gex:scanvi` model the counts of the genes `gex:pca` selects, and
+share its `log1pnorm` and `hvg` tasks. A normalisation is useful to them only for a selection on its values, so a run
+that normalises without selecting afterwards is refused. Each trained model is published in its folder's
+`models/tasks/` ([Outputs](outputs.md#models)). A `gex:scanvi` run continues the scVI model of its `scvi_*`
+parameters, which a `gex:scvi` run of the same parameters shares.
 
 ## A run's steps
 
@@ -77,11 +89,15 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 | `accessible` | atac selection | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` | snapATAC2 | none | CPU |
 | `lsi` | atac embedding | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `seed`, `lsi_engine` | SciPy's ARPACK | CuPy | GPU |
 | `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
+| `scvi` | gex embedding | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `seed`, `scvi_engine` | scvi-tools | scvi-tools | GPU |
+| `scanvi` | gex embedding | `scanvi_label_key`, `scanvi_max_epochs`, `seed`, `scanvi_engine` (and its `scvi` step's) | scvi-tools | scvi-tools | GPU |
+| `peakvi` | atac embedding | `atac_counts_key`, `peakvi_batch_key`, `peakvi_n_hidden`, `peakvi_n_latent`, `peakvi_max_epochs`, `seed`, `peakvi_engine` | scvi-tools | scvi-tools | GPU |
 | `regress` | gex residual regression | `gex_counts_key`, `regress`, `regress_engine` | scanpy | rapids-singlecell | CPU |
 | `harmony` | batch integration (both) | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `seed`, `harmony_engine` | harmonypy | rapids-singlecell | CPU |
 | `wnn` | multiome embedding | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` (and `neighbors_n_neighbors`) | muon | none | CPU |
 | `mofa` | multiome embedding | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` | mofapy2 | none | CPU |
 | `multispectral` | multiome embedding | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` | snapATAC2 | none | CPU |
+| `multivi` | multiome embedding | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multivi_batch_key`, `multivi_n_hidden`, `multivi_n_latent`, `multivi_max_epochs`, `seed`, `multivi_engine` | scvi-tools | scvi-tools | GPU |
 
 An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
 run reads the parameters of its steps; those are the keys its runs-sheet entry may set
@@ -116,11 +132,15 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `accessible` | `SNAPATAC2_SELECTFEATURES_BEFORE`, `SNAPATAC2_SELECTFEATURES_AFTER` | |
 | `lsi` | `ATAC_LSI` | `CUPY_LSI` |
 | `spectral` | `SNAPATAC2_SPECTRAL` | `CUPY_SPECTRAL` |
+| `scvi` | `SCVITOOLS_SCVI` | `SCVITOOLS_SCVI` (one image runs on both) |
+| `scanvi` | `SCVITOOLS_SCANVI` | `SCVITOOLS_SCANVI` |
+| `peakvi` | `SCVITOOLS_PEAKVI` | `SCVITOOLS_PEAKVI` |
 | `regress` | `SCANPY_REGRESSOUT` | `RAPIDSSINGLECELL_REGRESSOUT` |
 | `harmony` | `HARMONYPY_HARMONY` | `RAPIDSSINGLECELL_HARMONY` |
 | `wnn` | `MUON_WNN` | |
 | `mofa` | `MOFAPY2_MOFA` | |
 | `multispectral` | `SNAPATAC2_MULTISPECTRAL` | |
+| `multivi` | `SCVITOOLS_MULTIVI` | `SCVITOOLS_MULTIVI` |
 | `neighbors` | `SCANPY_NEIGHBORS` | `RAPIDSSINGLECELL_NEIGHBORS` |
 | `umap` | `SCANPY_UMAP` | `RAPIDSSINGLECELL_UMAP` |
 | `plots` | `SCANPY_PLOTEMBEDDING` | |

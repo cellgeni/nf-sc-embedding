@@ -25,7 +25,9 @@ integration scores) works on those vectors.
 | [LSI](lsi.md) | factorization | `atac:lsi` | in the pipeline |
 | [Spectral](spectral.md) | factorization | `atac:spectral` | in the pipeline for ATAC; planned for RNA |
 | [NMF](nmf.md) | factorization | none yet | planned (`gex:nmf`) |
-| [scVI](scvi.md) | generative model | none yet | planned (`gex:scvi`) |
+| [scVI](scvi.md) | generative model | `gex:scvi` | in the pipeline (0.4.0) |
+| [scANVI](scanvi.md) | generative model, with labels | `gex:scanvi` | in the pipeline (0.4.0) |
+| [PeakVI](peakvi.md) | generative model | `atac:peakvi` | in the pipeline (0.4.0) |
 
 The steps before the embedding have pages of their own: [Normalisation](../normalisation/index.md) and
 [Feature selection](../selection/index.md). Batch effects are corrected before, inside or after the embedding:
@@ -65,6 +67,17 @@ cell its latent position, which is the embedding.
 They work on raw counts, so they need no log transformation, and they correct batches by giving the decoder the
 batch: the latent space then holds what the batch does not explain. The price is training (minutes to hours on a
 GPU) and results that depend on the seed and the hardware.
+
+| Method | Data | Distribution | Route |
+|---|---|---|---|
+| [scVI](scvi.md) | RNA counts | (zero-inflated) negative binomial | `gex:scvi` |
+| [scANVI](scanvi.md) | RNA counts and cell labels | as scVI, with a label per mixture component | `gex:scanvi` |
+| [PeakVI](peakvi.md) | ATAC accessibility, binarised | Bernoulli | `atac:peakvi` |
+| [MultiVI](../multiome/multivi.md) | both, on the same cells | both | `multiome:multivi` |
+
+The pipeline trains them with scvi-tools, on the GPU by default, and reads the counts in the features the steps
+before them select: by default the genes `gex:pca` reads and the peaks `atac:lsi` reads. Each trained model is
+published with its run ([Outputs](../../reference/outputs.md#models)).
 
 ## ATAC
 

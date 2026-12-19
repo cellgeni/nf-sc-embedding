@@ -10,9 +10,8 @@ redirect_from:
 # scVI integration
 {: .no_toc }
 
-{: .planned }
-Not in the pipeline yet: route `gex:scvi`. The model is described on [scVI](../embedding/scvi.md);
-this page is about its use for integration.
+The model is described on [scVI](../embedding/scvi.md); this page is about its use for integration, which
+[scANVI](../embedding/scanvi.md), [PeakVI](../embedding/peakvi.md) and [MultiVI](../multiome/multivi.md) share.
 
 scVI corrects batches inside the model rather than after it: its decoder is given each cell's batch, so the latent
 space does not need to encode the batch, and cells of the same type from different batches share latent positions.
@@ -24,12 +23,12 @@ complex integration tasks, such as atlases of many labs and protocols.
 
 ## At a glance
 
-| Route | `gex:scvi` (planned) |
+| Route | `gex:scvi`, `gex:scanvi` (and `atac:peakvi`, `multiome:multivi`) |
 |---|---|
-| Input | counts of highly variable genes (often `seurat_v3` within batches), and `--batch_key` |
-| Tool | scvi-tools `SCVI` (scANVI with labels), on GPU |
-| Output | `obsm['X_scvi']`, the latent means |
-| Deterministic | no: depends on the seed and the hardware |
+| Input | counts of the run's genes, and the batch column `scvi_batch_key` (default `--batch_key`) |
+| Tool | scvi-tools `SCVI` (`SCANVI` with labels), on the GPU by default |
+| Output | `X_<run>`, the latent means |
+| Deterministic | on the same hardware and software, given the seed |
 
 ## How it works
 
@@ -45,6 +44,38 @@ batch's effect is carried by $$s_n$$, and $$z_n$$ keeps the rest.
   biology (each disease state in its own batch); scib's bio-conservation metrics show it.
 - **Counterfactuals:** the decoder can predict a cell's expression as if it came from another batch, giving
   batch-corrected expression as well as an embedding.
+
+## In the pipeline
+
+```yaml
+- route: gex:pca                    # pca: uncorrected
+- route: gex:scvi                   # scvi: corrected for --batch_key inside the model
+- route: gex:scvi
+  name: scvi_v3                     # scvi-tools' tutorials' selection: seurat_v3 on the counts, within batches
+  normalize: none
+  hvg_flavor: seurat_v3
+  hvg_batch_key: sample
+- route: gex:scanvi                 # scanvi: scvi's model, continued with --label_key
+```
+
+- **The batch** is `scvi_batch_key` for scVI and scANVI, `peakvi_batch_key` and `multivi_batch_key` for the
+  others, each defaulting to `--batch_key`. `none` models no batch. A dataset without the column counts as one
+  batch, as everywhere in the pipeline: a single sample has no `sample` column, which pooling adds.
+- **Further covariates** (scVI only): `scvi_categorical_covariate_keys` (a donor, a protocol) and
+  `scvi_continuous_covariate_keys` (`pct_counts_mt`), obs columns joined by commas. The decoder is given them as it
+  is the batch, so the latent space need not encode them either.
+- **No `integrate` step:** the correction is the model's, so a generative model's run with `integrate: harmony` is
+  allowed but corrects an already corrected embedding. A dataset with one batch still gets the run: the model then
+  corrects nothing, and the embedding is scVI's.
+- **scib** scores the runs against the folder's PCA baseline, as every gex run
+  ([Scoring with scib](../../guides/scib.md)).
+
+## On the PBMC pair
+
+PBMC10K and the sorted PBMC 10k, pooled, with scVI and scANVI corrected for the sample, next to the uncorrected PCA
+and Harmony:
+
+{% include pbmc_pair.md runs="pca,pca_harmony,scvi,scanvi" %}
 
 ## References
 

@@ -69,8 +69,10 @@ default steps:
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | [log1p(total)](methods/normalisation/log1p.md), [Highly variable genes](methods/selection/hvg.md), [PCA](methods/embedding/pca.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | [Accessible features](methods/selection/accessible.md), [TF-IDF](methods/normalisation/tfidf.md), [LSI](methods/embedding/lsi.md) |
+| `gex:scvi`, `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` (→ `scanvi`), reading the counts of the selected genes | [scVI](methods/embedding/scvi.md), [scANVI](methods/embedding/scanvi.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | the same, and [Spectral](methods/embedding/spectral.md) |
-| `multiome:wnn`, `multiome:mofa`, `multiome:spectral` | `wnn`, `mofa` or `multispectral`, after the entry's `gex_run` and `atac_run` | [WNN](methods/multiome/wnn.md), [MOFA+](methods/multiome/mofa.md), [Joint spectral](methods/multiome/joint-spectral.md) |
+| `atac:peakvi` | `accessible` → `peakvi`, reading the counts of the selected peaks | [PeakVI](methods/embedding/peakvi.md) |
+| `multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi` | `wnn`, `mofa`, `multispectral` or `multivi`, after the entry's `gex_run` and `atac_run` | [WNN](methods/multiome/wnn.md), [MOFA+](methods/multiome/mofa.md), [Joint spectral](methods/multiome/joint-spectral.md), [MultiVI](methods/multiome/multivi.md) |
 
 A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
 `select_on` (`counts` puts the selection before the normalisation, `normalized` after it)

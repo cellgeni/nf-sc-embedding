@@ -36,7 +36,7 @@ results/
   runs.csv                        what each run name stands for (below)
   report.html                     every folder's figures and scores on one page (below)
   index/
-    datasets.csv  embeddings.csv  processed.csv  scib.csv  knn_agreement.csv  assembled.csv
+    datasets.csv  embeddings.csv  processed.csv  models.csv  scib.csv  knn_agreement.csv  assembled.csv
   atlas/                          the runs on the cells both modalities share (below)
     atlas.shared.gex.h5ad         their RNA counts, with the RNA runs' embeddings and UMAPs
     atlas.shared.atac.h5ad        their ATAC counts, with the ATAC runs' embeddings and UMAPs
@@ -83,6 +83,8 @@ atlas/gex/
   embeddings/runs/<run>.npy       one run's embedding, cells x components (float32)
   processed/processed.csv         one row per matrix an embedding read: its name, steps and their parameters
   processed/tasks/<task>.h5ad     one such matrix (X only), named after the task that wrote it
+  models/tasks/<task>/            a trained generative model (scVI, scANVI, PeakVI, MultiVI), named after the task
+                                  that trained it: model.pt (scvi-tools' save) and history.csv (its training curves)
   neighbors/neighbors.csv         one row per run's kNN graph: its embedding, task and parameters
   neighbors/neighbors.json        the same entries, each with its step summary
   neighbors/connectivities/<run>.npz   one run's kNN graph, cells x cells (scipy sparse CSR, float32)
@@ -113,12 +115,13 @@ atlas/
   atlas.shared.gex.h5ad           the shared cells' RNA counts (X, obs and var, as in atlas.gex.h5ad), with every
                                   RNA run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>, with --umap)
   atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP; both objects
-                                  also hold the multiome runs' (multiome:wnn, multiome:mofa, multiome:spectral)
+                                  also hold the multiome runs' (multiome:wnn, multiome:mofa, multiome:spectral,
+                                  multiome:multivi)
   atlas.shared.gex.inspect.json, atlas.shared.atac.inspect.json
   obs_names.txt                   the shared cells, in the row order of every .npy and .npz file
   embeddings/embeddings.csv       one row per run of either modality or of both: its route says which
   embeddings/embeddings.json, runs/<run>.npy
-  processed/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
+  processed/, models/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
   plots/<colour>[.<page>].png     every run of either modality side by side (--umap, two or more runs)
   plots/<colour>/<run>.png        one UMAP per run and colour (--umap)
   scib/runs/<run>.csv             as in a dataset's folder (--scib)
@@ -248,6 +251,40 @@ import anndata as ad
 x = ad.read_h5ad("results/S1/processed/tasks/hvg-01.h5ad")   # cells x selected genes, log-normalised
 ```
 
+## Models
+
+`models/tasks/` holds the generative models the runs trained (`gex:scvi`, `gex:scanvi`, `atac:peakvi`,
+`multiome:multivi`), once per task, named after it: a `gex:scanvi` run has two, its scVI model and the scANVI model
+that continues it, and a `gex:scvi` run with the same `scvi_*` parameters shares the first. For a folder with an
+scVI run and an scANVI run at their defaults:
+
+```
+atlas/gex/models/
+  tasks/scvi/                     read by both runs
+    model.pt                      the model's weights, its parameters and its registry (the obs columns it used)
+    history.csv                   the loss per epoch (elbo_train, reconstruction_loss_train, kl_local_train, ...)
+  tasks/scanvi/
+    model.pt  history.csv
+```
+
+- **No data:** scvi-tools saves a model without its AnnData, so loading it needs the counts object of the same
+  folder, in the same genes: those of the matrix in `processed/` that the run's `processed` cell names (or every
+  gene, for a run with neither a normalisation nor a selection).
+- **Loading:** with the image's scvi-tools version (`software_versions.yml`), for example
+
+  ```python
+  import anndata as ad
+  import scvi
+
+  adata = ad.read_h5ad("results/atlas/gex/atlas.gex.h5ad")
+  genes = ad.read_h5ad("results/atlas/gex/processed/tasks/hvg.h5ad", backed="r").var_names
+  model = scvi.model.SCVI.load("results/atlas/gex/models/tasks/scvi", adata=adata[:, genes].copy())
+  ```
+
+  A MultiVI model loads with a MuData of the shared folder's two objects (`rna` and `atac`).
+- **`index/models.csv`** lists every model: id (`<dataset>.<task>`), dataset, dir, task, step (`scvi`, `scanvi`,
+  `peakvi` or `multivi`) and model (the folder).
+
 ## kNN graphs
 
 Each embedding task gets one kNN graph, by exact search (scanpy with scikit-learn's brute force on the CPU,
@@ -312,6 +349,7 @@ dataset's folder, relative to `--outdir`.
 | `datasets.csv` | id, name, modality, samples (`;`-separated), dir, n_obs, n_batches, n_labels (distinct `--label_key` values among the labelled cells), adata (the counts object; for shared cells, the object that also holds the runs), summary (`inspect.json`) |
 | `embeddings.csv` | id, run, dataset, modality, route, dir, key, umap_key (empty without `--umap`), embeddings (the slim object), embedding_npy, connectivities_npz, distances_npz, umap_npy (empty without `--umap`), adata (the counts object), params (the run's parameters, `key=value` pairs joined by `;`, sorted: what a launch from this sheet shows) |
 | `processed.csv` | id (`<dataset>.<task>`), dataset, dir, task, steps, h5ad (the processed matrix); an empty file when no embedding read one |
+| `models.csv` | id (`<dataset>.<task>`), dataset, dir, task, step, model (the model's folder); an empty file when no run trained one |
 | `scib.csv` | id, dataset (the folder's: `atlas.gex`, or `atlas.shared` for shared cells), dir, table, figure (`--scib`) |
 | `knn_agreement.csv` | id, dataset, dir, table, figure, as `scib.csv` (`--scib`, folders with two or more runs) |
 | `assembled.csv` | id, dataset, dir, assembled (`--assemble`) |

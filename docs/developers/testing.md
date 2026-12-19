@@ -136,8 +136,9 @@ nf-test launches Nextflow in each test's own folder, not the repository root, an
 the repository root. So each test links `tests/data` into its folder first (`Inputs.link(baseDir, launchDir)`, in
 `tests/lib/`): nf-test 0.9.5 reads a `stage` block but stages nothing.
 
-`tests/gpu.nf.test` runs `test_multiome` with `--engine gpu`, so the GPU path is tested end to end: every embedding
-is on the GPU, scib-metrics runs on jax, and the folders and cells are the same as on CPU.
+`tests/gpu.nf.test` runs `test_multiome`, `test_integrate` and `test_models` with `--engine gpu`, so the GPU path is
+tested end to end: every embedding is on the GPU, scib-metrics runs on jax, the models train on CUDA, and the folders
+and cells are the same as on CPU.
 
 | Profile | What it covers |
 |---|---|
@@ -150,7 +151,9 @@ is on the GPU, scib-metrics runs on jax, and the folders and cells are the same 
 | `test_scib` | The grid with scib-metrics: the pooled dataset is scored, the single samples are not |
 | `test_embeddings` | Starting from existing embeddings (an `.h5ad` and a `.zarr` store), scored against a baseline from the counts |
 | `test_steps` | One RNA+ATAC sample with runs that place the normalisation and the selection in every way the runs sheet allows (two as grid axes): five processed matrices, and tasks shared between runs |
-| `test_multiome` | Multiome datasets with `--multiome_mode all` and scib-metrics: shared-cell folders, a sample with RNA only, a pooled dataset whose ATAC lists its cells in another order |
+| `test_multiome` | Multiome datasets with `--multiome_mode all` and scib-metrics: shared-cell folders, a sample with RNA only, a pooled dataset whose ATAC lists its cells in another order; the three classic multiome routes |
+| `test_integrate` | Harmony on PCA and LSI and a residual regression, on the multiome samplesheet, scored |
+| `test_models` | scVI, scANVI (sharing scVI's model), PeakVI and MultiVI on a pooled multiome dataset, a few epochs each, scored; their models in `models/tasks/` |
 
 A profile also runs on its own, from the repository root:
 

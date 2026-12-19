@@ -22,7 +22,7 @@ every feature either way: a cell's total is over all of its features.
 
 | Method | Transformation | `normalize:` | Routes | Status |
 |---|---|---|---|---|
-| [log1p(total)](log1p.md): scale to a common total, log-transform | $$\log(1 + s \, x / t)$$ | `log1pnorm` | `gex:pca` (default) | in the pipeline |
+| [log1p(total)](log1p.md): scale to a common total, log-transform | $$\log(1 + s \, x / t)$$ | `log1pnorm` | `gex:pca`; `gex:scvi`, `gex:scanvi` for their gene selection only (default) | in the pipeline |
 | [TF-IDF](tfidf.md): term frequency, log-transformed, times inverse document frequency | $$\log(1 + s \, x / t) \cdot \log(1 + n / c)$$ | `tfidf` | `atac:lsi` (default), `atac:spectral` (default) | in the pipeline |
 | [Shifted CLR](shifted-clr.md): log with a pseudocount set by the overdispersion, centred per cell | $$\log(1 + 4 \alpha x)$$, minus its mean over the cell's genes | | none yet | planned |
 | [Pearson residuals](pearson.md): residuals of a negative binomial model of the counts | $$(x - \mu)/\sqrt{\mu + \mu^2/\theta}$$ | | none yet | planned |

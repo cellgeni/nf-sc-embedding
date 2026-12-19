@@ -18,14 +18,14 @@ nav_order: 3
 
 | Key | Required | Value |
 |---|---|---|
-| `route` | yes | `gex:pca`, `atac:lsi`, `atac:spectral`, `multiome:wnn`, `multiome:mofa` or `multiome:spectral` ([Routes and steps](routes.md)) |
-| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `lsi`, `spectral`, `wnn`, `mofa`, `multispectral`) |
+| `route` | yes | `gex:pca`, `gex:scvi`, `gex:scanvi`, `atac:lsi`, `atac:spectral`, `atac:peakvi`, `multiome:wnn`, `multiome:mofa`, `multiome:spectral` or `multiome:multivi` ([Routes and steps](routes.md)) |
+| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
 | `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality (a multiome route's: every dataset with shared cells) |
 | `gex_run`, `atac_run` | multiome routes | The names of the gex run and the atac run a multiome route embeds together ([Multiome routes](#multiome-routes)) |
 | `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
 | `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
 | `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
-| `regress` | no | gex only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
+| `regress` | no | `gex:pca` only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
 | `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)) |
 | a parameter the run's steps read | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
 
@@ -45,6 +45,10 @@ The parameters each step reads:
 | `wnn` | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` |
 | `mofa` | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` |
 | `multispectral` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` |
+| `scvi` | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `scvi_engine`, `seed` |
+| `scanvi` | `scanvi_label_key`, `scanvi_max_epochs`, `scanvi_engine`, `seed` |
+| `peakvi` | `atac_counts_key`, `peakvi_batch_key`, `peakvi_n_hidden`, `peakvi_n_latent`, `peakvi_max_epochs`, `peakvi_engine`, `seed` |
+| `multivi` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multivi_batch_key`, `multivi_n_hidden`, `multivi_n_latent`, `multivi_max_epochs`, `multivi_engine`, `seed` |
 
 [Parameters](parameters.md) gives each one's values and default.
 
@@ -57,8 +61,11 @@ those steps:
 | Route | Default steps | Default `normalize`, `select`, `select_on` |
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `log1pnorm`, `hvg`, `normalized` |
+| `gex:scvi` | `log1pnorm` → `hvg` → `scvi` | `log1pnorm`, `hvg`, `normalized` |
+| `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` → `scanvi` | `log1pnorm`, `hvg`, `normalized` |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `tfidf`, `accessible`, `counts` |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `tfidf`, `accessible`, `counts` |
+| `atac:peakvi` | `accessible` → `peakvi` | `none`, `accessible`, `counts` |
 
 - **`select_on: counts`** puts the selection first, on the counts; **`normalized`** puts it after the normalisation,
   on its output ([Feature selection](../methods/selection/index.md#before-or-after-the-normalisation)).
@@ -74,13 +81,19 @@ those steps:
 - **`integrate: harmony`** puts a `harmony` step after the embedding, which corrects it for the obs column
   `harmony_batch_key` (default: `--batch_key`). `integrate: [none, harmony]` makes one run plain and one corrected,
   which share every task up to the embedding.
+- **The generative models read the counts** (`scvi`, `scanvi`, `peakvi`), in the features the step before them
+  selects, so a normalisation serves them only for a selection on its values: a run that normalises and selects on
+  the counts, or does not select, is refused. `gex:scvi` and `gex:scanvi` at their defaults share `gex:pca`'s tasks;
+  `normalize: none` with `hvg_flavor: seurat_v3` selects on the counts instead.
+- **A `gex:scanvi` run has an `scvi` step,** which reads the `scvi_*` parameters: a `gex:scvi` run with the same
+  values shares its model, and the scANVI step continues it.
 - **A run reads the parameters of its steps.** An entry that sets a parameter none of its runs reads is refused:
   `log1pnorm_target_sum` with `normalize: none`, `hvg_flavor` with `select: none`, `harmony_theta` without
   `integrate: harmony`.
 
 ## Multiome routes
 
-A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) embeds a multiome dataset's two modalities
+A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`, `multiome:multivi`) embeds a multiome dataset's two modalities
 together, on its shared cells ([Datasets](../guides/datasets.md#multiome-datasets)). Its entry names a gex run and an
 atac run of the same sheet, whose products it reads:
 
@@ -144,6 +157,9 @@ atac run of the same sheet, whose products it reads:
   integrate: [none, harmony]
 - route: gex:pca                  # pca_regress: log1pnorm → hvg → regress → pca
   regress: total_counts,n_genes_by_counts
+- route: gex:scvi                 # scvi_latent-01 (10), -02 (30): scVI on pca's genes
+  name: scvi_latent
+  scvi_n_latent: [10, 30]
 ```
 
 The same in JSON:
@@ -155,7 +171,8 @@ The same in JSON:
   {"route": "atac:spectral", "datasets": ["atlas"], "spectral_engine": "gpu"},
   {"route": "gex:pca", "name": "pca_order", "hvg_flavor": "seurat_v3", "select_on": ["counts", "normalized"]},
   {"route": "gex:pca", "name": "pca_harmony", "integrate": ["none", "harmony"]},
-  {"route": "gex:pca", "regress": "total_counts,n_genes_by_counts"}
+  {"route": "gex:pca", "regress": "total_counts,n_genes_by_counts"},
+  {"route": "gex:scvi", "name": "scvi_latent", "scvi_n_latent": [10, 30]}
 ]
 ```
 
@@ -164,8 +181,9 @@ The same in JSON:
 At launch, before any task runs, the pipeline stops on:
 
 - an unknown route, a key none of the entry's runs reads, or a value of the wrong type (so a typo never runs);
-- a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse;
-- `regress` on an atac route, or a `regress` value with a quote or an empty column name;
+- a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse (a
+  generative model after a normalisation it would not read);
+- `regress` on a route other than `gex:pca`, or a `regress` value with a quote or an empty column name;
 - two entries that make the same run name, even of different modalities: give each a `name`;
 - a run named `pca_baseline` or `lsi_baseline`, the names of scib's baselines ([Scoring with scib](../guides/scib.md));
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;
@@ -179,4 +197,5 @@ At launch, before any task runs, the pipeline stops on:
 
 A run that integrates batches leaves out the datasets whose batch column (`--batch_key`) has one value, with a
 warning: there is nothing to correct. The regression step stops its task on a column the dataset does not have, or
-on missing values in one.
+on missing values in one, and so do the generative models on their batch, covariate and (scANVI) label columns, and
+on counts that are not whole numbers. scANVI keeps cells without a label.

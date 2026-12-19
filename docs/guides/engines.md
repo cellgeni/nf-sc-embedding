@@ -23,6 +23,7 @@ a runs-sheet entry (`pca_engine: gpu`).
 | PCA | `--pca_engine` | CPU | scanpy | rapids-singlecell |
 | LSI | `--lsi_engine` | GPU | SciPy (ARPACK), numba products | CuPy (cupyx svds) |
 | spectral | `--spectral_engine` | GPU | snapATAC2 | CuPy port of snapATAC2's algorithm |
+| scVI, scANVI, PeakVI, MultiVI | `--scvi_engine`, `--scanvi_engine`, `--peakvi_engine`, `--multivi_engine` | GPU | scvi-tools (PyTorch) | the same image, on CUDA |
 | UMAP | `--umap_engine` | GPU | scanpy | rapids-singlecell |
 | scib | `--scib_engine` | GPU | jax on CPU | jax on GPU |
 | normalisation (`log1pnorm`, `tfidf`), feature selection (`hvg`, `accessible`), figures | none | CPU | scanpy, NumPy, snapATAC2 | |
@@ -31,7 +32,8 @@ a runs-sheet entry (`pca_engine: gpu`).
 seconds on a CPU, so it stays there. Normalisation and feature selection have no GPU path.
 
 Each engine has a process of its own: a GPU PCA runs as `RAPIDSSINGLECELL_PCA`, a CPU one as `SCANPY_PCA`
-([Routes and steps](../reference/routes.md#processes) lists them all). A config that sets a step's resources names
+([Routes and steps](../reference/routes.md#processes) lists them all). scib-metrics and the scvi-tools models are
+the exceptions: one image and one process run on both engines. A config that sets a step's resources names
 both (`withName: '.*:ATAC_LSI|.*:CUPY_LSI'`).
 
 The engine is part of a step's parameters: a CPU run and a GPU run never share a task, so a runs sheet can compare

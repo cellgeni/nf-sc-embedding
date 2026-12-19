@@ -48,12 +48,16 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 
 | Parameter | Default | |
 |---|---|---|
-| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, `neighbors`, `umap` and `scib` on the GPU, `pca` on the CPU. Normalisation and feature selection always run on the CPU. |
+| `--engine` | `auto` | Every GPU-capable step. `auto` puts `lsi`, `spectral`, the generative models, `neighbors`, `umap` and `scib` on the GPU, `pca` on the CPU. Normalisation and feature selection always run on the CPU. |
 | `--pca_engine` | `--engine` | **Per run.** PCA. |
 | `--lsi_engine` | `--engine` | **Per run.** LSI. |
 | `--spectral_engine` | `--engine` | **Per run.** The ATAC spectral embedding. |
 | `--regress_engine` | `--engine` | **Per run.** The residual regression (`auto`: CPU). |
 | `--harmony_engine` | `--engine` | **Per run.** Harmony (`auto`: CPU). |
+| `--scvi_engine` | `--engine` | **Per run.** scVI (`gex:scvi`, and `gex:scanvi`'s scVI model; `auto`: GPU). |
+| `--scanvi_engine` | `--engine` | **Per run.** scANVI (`auto`: GPU). |
+| `--peakvi_engine` | `--engine` | **Per run.** PeakVI (`auto`: GPU). |
+| `--multivi_engine` | `--engine` | **Per run.** MultiVI (`auto`: GPU). |
 | `--neighbors_engine` | `--engine` | kNN graphs. |
 | `--umap_engine` | `--engine` | UMAPs. |
 | `--scib_engine` | `--engine` | scib-metrics. |
@@ -87,7 +91,7 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--lsi_drop_first` | `false` | **Per run.** Drop the first LSI component, which mostly follows sequencing depth. |
 | `--spectral_n_comps` | `50` | **Per run.** Spectral components (at least 1). |
 | `--spectral_weighted_by_sd` | `true` | **Per run.** Keep positive eigenvalues only, and scale each eigenvector by its eigenvalue's square root. |
-| `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embedding, UMAP and scib's subsample. |
+| `--seed` | `4` | **Per run.** Random seed of PCA, LSI, the spectral embeddings, the generative models, MOFA+, UMAP and scib's subsample. |
 
 [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md),
 [LSI](../methods/embedding/lsi.md) and [Spectral](../methods/embedding/spectral.md)
@@ -121,6 +125,40 @@ gex and atac runs its entry names (`gex_run`, `atac_run`: runs-sheet keys, with 
 | `--multispectral_weighted_by_sd` | `true` | **Per run.** Keep the joint spectral embedding's positive eigenvalues only, and scale each eigenvector by its square root. |
 
 [Modality integration](../methods/multiome/index.md) explains the three methods.
+
+## Generative models
+
+scvi-tools models of the counts ([Routes and steps](routes.md#routes)): scVI and scANVI (`gex:scvi`, `gex:scanvi`),
+PeakVI (`atac:peakvi`) and MultiVI (`multiome:multivi`). Each reads the counts in its run's features, trains on the
+GPU by default, and publishes its model ([Outputs](outputs.md#models)). A batch key of `none` models no batch; a
+dataset without the column stops the task.
+
+| Parameter | Default | |
+|---|---|---|
+| `--scvi_batch_key` | `--batch_key` | **Per run.** The obs column scVI models as the batch. |
+| `--scvi_categorical_covariate_keys` | | **Per run.** Further categorical obs columns scVI models, joined by commas. |
+| `--scvi_continuous_covariate_keys` | | **Per run.** Continuous obs columns scVI models, joined by commas (`pct_counts_mt`). |
+| `--scvi_n_latent` | `10` | **Per run.** Latent dimensions: the embedding's (`gex:scvi`, `gex:scanvi`). |
+| `--scvi_n_hidden` | `128` | **Per run.** Hidden units per layer of the encoder and decoder. |
+| `--scvi_n_layers` | `1` | **Per run.** Hidden layers of the encoder and decoder. |
+| `--scvi_dropout_rate` | `0.1` | **Per run.** Dropout rate of the networks. |
+| `--scvi_gene_likelihood` | `zinb` | **Per run.** The count distribution: `zinb` (zero-inflated negative binomial), `nb` or `poisson`. |
+| `--scvi_max_epochs` | | **Per run.** Training epochs. Default: scvi-tools' heuristic, 400 up to 20,000 cells, then 400 × 20,000 / cells. |
+| `--scvi_batch_size` | `128` | **Per run.** Cells per minibatch. |
+| `--scvi_lr` | `0.001` | **Per run.** The learning rate (Adam). |
+| `--scanvi_label_key` | `--label_key` | **Per run.** The obs column of the labels scANVI trains with; cells without one are kept, unlabelled. |
+| `--scanvi_max_epochs` | | **Per run.** scANVI's epochs after its scVI model. Default: scvi-tools', a third of scVI's heuristic, from 2 to 10. |
+| `--peakvi_batch_key` | `--batch_key` | **Per run.** The obs column PeakVI models as the batch. |
+| `--peakvi_n_hidden` | | **Per run.** Hidden units of PeakVI's networks. Default: the square root of the peaks. |
+| `--peakvi_n_latent` | | **Per run.** Latent dimensions. Default: the square root of the hidden units. |
+| `--peakvi_max_epochs` | `500` | **Per run.** Most training epochs: training stops earlier when the validation loss stops improving. |
+| `--multivi_batch_key` | `--batch_key` | **Per run.** The obs column MultiVI models as the batch, from the gex object. |
+| `--multivi_n_hidden` | | **Per run.** Hidden units. Default: the square root of the peaks. |
+| `--multivi_n_latent` | | **Per run.** Latent dimensions. Default: the square root of the hidden units. |
+| `--multivi_max_epochs` | `500` | **Per run.** Most training epochs, with early stopping as PeakVI's. |
+
+[scVI](../methods/embedding/scvi.md), [scANVI](../methods/embedding/scanvi.md),
+[PeakVI](../methods/embedding/peakvi.md) and [MultiVI](../methods/multiome/multivi.md) explain them.
 
 ## kNN graph
 
@@ -161,7 +199,7 @@ Read only with `-profile sanger`.
 | Parameter | Default | |
 |---|---|---|
 | `--gpu_queue` | `gpu` | LSF queue of GPU tasks: `gpu`, `tiger22-inference` or `cub22-inference`. |
-| `--gpu_gmem` | `40000` | GPU memory (MB) asked for per GPU task, 8000 more on each retry. 40000 or more keeps RAPIDS jobs off V100s. |
+| `--gpu_gmem` | `40000` | GPU memory (MB) asked for per GPU task, 8000 more on each retry. 40000 or more keeps RAPIDS jobs off V100s. The scvi-tools models (`scvi`, `scanvi`, `peakvi`, `multivi`) ask for 10000 instead, which V100s can take. |
 | `--costcode` | | LSF cost code (`-G`): `s4690` for `tiger22-inference` and `cub22-inference`. |
 
 ## Help
@@ -177,7 +215,7 @@ These take one dash.
 
 | Option | |
 |---|---|
-| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`, `test_steps`. |
+| `-profile` | Comma-separated: a container engine (`singularity`, `apptainer`, `docker`), `sanger` (LSF and Singularity on the Sanger farm), `local`, or a test profile: `test`, `test_atac`, `test_paired`, `test_10x`, `test_split`, `test_grid`, `test_scib`, `test_embeddings`, `test_steps`, `test_integrate`, `test_multiome`, `test_models`. |
 | `-resume` | Reuse the tasks of the last run that have not changed ([Reruns and `-resume`](../guides/reruns.md)). |
 | `-c <file>` | A config file: resources, `ext.args` for a step, executor settings. |
 | `-params-file <file>` | Parameters as YAML or JSON. |

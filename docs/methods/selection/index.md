@@ -18,8 +18,8 @@ numbers ([The counts](../normalisation/index.md#the-counts)).
 
 | Method | `select:` | Routes | Status |
 |---|---|---|---|
-| [Highly variable genes](hvg.md): the genes that vary most for their mean | `hvg` | `gex:pca` (default) | in the pipeline |
-| [Accessible features](accessible.md): the most accessible peaks, after quantile filters | `accessible` | `atac:lsi` (default), `atac:spectral` (default) | in the pipeline |
+| [Highly variable genes](hvg.md): the genes that vary most for their mean | `hvg` | `gex:pca`, `gex:scvi`, `gex:scanvi` (default) | in the pipeline |
+| [Accessible features](accessible.md): the most accessible peaks, after quantile filters | `accessible` | `atac:lsi`, `atac:spectral`, `atac:peakvi` (default) | in the pipeline |
 
 1. TOC
 {:toc}
@@ -38,8 +38,13 @@ Each route has its own default order:
 | Route | Default steps | `select_on` |
 |---|---|---|
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `normalized` |
+| `gex:scvi`, `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` (→ `scanvi`) | `normalized` |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `counts` |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `counts` |
+| `atac:peakvi` | `accessible` → `peakvi` | `counts` |
+
+The generative models read the counts of the features the selection keeps: their `log1pnorm` only serves an `hvg`
+on its values, and `atac:peakvi` has no normalisation.
 
 The two orders are different selections when the method reads the values it is given: `accessible` ranks peaks by
 their total counts, or by their total TF-IDF. `hvg`'s `seurat` and `cell_ranger` flavours measure the dispersion of
