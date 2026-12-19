@@ -56,6 +56,13 @@ process SCIB_METRICS_IMAGE {
     'true'
 }
 
+process OPENTSNE_IMAGE {
+    conda "${projectDir}/../opentsne/environment.yml"
+
+    script:
+    'true'
+}
+
 workflow {
     SCANPY_IMAGE()
     SNAPATAC2_IMAGE()
@@ -65,4 +72,5 @@ workflow {
     PYBANKSY_IMAGE()
     SCANPY_1_13_IMAGE()
     SCIB_METRICS_IMAGE()
+    OPENTSNE_IMAGE()
 }
