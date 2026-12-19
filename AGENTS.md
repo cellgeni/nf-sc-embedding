@@ -74,7 +74,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   (`gpu.nf.test` files, tag `gpu`, and `tests/python -k gpu`; `GPU_QUEUE`, default `cub22-inference` with `COSTCODE`
   s4690) and the Python tests in the scanpy, snapatac2 and scib-metrics images. `UPDATE=1` updates snapshots and merges
   the entries each job wrote back (`merge_snapshots.py`). Logs, JUnit reports and `summary.txt` go to `tests/logs/<date-time>/`. One module:
-  `bsub -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`.
+  `bsub -env "all, N=1, TESTS=modules/cellgeni/<tool>/<step>/tests/main.nf.test" < tests/scripts/run_tests.bsub`. Jobs
+  copy the repository into `.nf-test-shards/cpu-<index>`, so two jobs at once need `COPY=<name>` each.
   GitHub runs only lint and the Python tests in the scanpy and snapatac2 images. A job that fails at checkout
   ("Failed to connect to github.com port 443") hit a GitHub network error: `gh run rerun <id> --failed`.
 - **Output checks:** `python3 tests/scripts/check_outputs.py <outdir>` (standard library only) checks the output
