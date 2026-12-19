@@ -1,0 +1,14 @@
+# Joint embeddings of RNA and ATAC on CPU: WNN (muon/wnn) and MOFA+ (mofapy2/mofa), built by Seqera Containers (Wave):
+# see docker/README.md. Conda packages only: Wave builds pip packages for signed-in users only. scanpy 1.12.5 is
+# conda-forge's last for Python 3.12; anndata and pandas as in docker/scanpy (pandas < 3: AGENTS.md).
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.12
+  - conda-forge::muon=0.2.2
+  - conda-forge::mudata=0.4.2
+  - bioconda::mofapy2=0.7.5
+  - conda-forge::scanpy=1.12.5
+  - conda-forge::anndata=0.13.4
+  - conda-forge::pandas=2.3.3

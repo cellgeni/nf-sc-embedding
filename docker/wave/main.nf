@@ -21,6 +21,13 @@ process HARMONYPY_IMAGE {
     'true'
 }
 
+process MUON_IMAGE {
+    conda "${projectDir}/../muon/environment.yml"
+
+    script:
+    'true'
+}
+
 process SCIB_METRICS_IMAGE {
     conda "${projectDir}/../scib-metrics/environment.yml"
 
@@ -32,5 +39,6 @@ workflow {
     SCANPY_IMAGE()
     SNAPATAC2_IMAGE()
     HARMONYPY_IMAGE()
+    MUON_IMAGE()
     SCIB_METRICS_IMAGE()
 }
