@@ -381,8 +381,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 
 - **Scaling** (built): a `scale` chain step for `gex:pca`, `zscore` or `robust` ((x − median) / (1.4826 MAD), the
   standard deviation where the MAD is 0), across all cells or within each group of `--scale_by`; it replaces
-  `pca_scale` (breaking, hence 0.6.0). scanpy has no per-group or robust option (a comment on scverse/scanpy#2572,
-  with #4502's robust flavour, is drafted).
+  `pca_scale` (breaking, hence 0.6.0). scanpy has no per-group or robust option: asked on scverse/scanpy#2572
+  (2026-12-19), with #4502's robust flavour; the module keeps its own code until scanpy has them.
 - **Normalisation:** Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals` and
   `normalize: pflog`, with their PBMC10K figures; Shifted CLR needs scanpy ≥ 1.13 (Python ≥ 3.13) in its image.
 - **The report:** redesigned for three uses (choosing a run per dataset, checking that a run worked, handing results
@@ -408,8 +408,10 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 **Upkeep**, to fit in between releases:
 
 - upstream requests drafted but not sent: adata-cli `subset` keeping the names file's order (ANNDATA_INTERSECT works
-  around it with anndata), scanpy transforms that do not copy the matrix, scanpy scaling within batches and a robust
-  flavour (`.dev/scanpy-scale/`), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
+  around it with anndata), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
+- upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637), and
+  scanpy scaling within batches with a robust flavour (a comment on scverse/scanpy#2572: on sparse input a `mask` loop
+  takes 17–161 s for 2–200 batches where one pass takes 2.5 s);
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
