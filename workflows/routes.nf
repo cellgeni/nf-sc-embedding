@@ -7,9 +7,10 @@ include { RunSpec } from './types'
  * The route catalogue, the run specs built from it, and each step's arguments (docs/developers/architecture.md,
  * "Routes and runs").
  *
- * A route names an embedding. Each of its runs chains up to three steps: a feature selection and a normalisation,
- * which the runs sheet's normalize, select and select_on choose and place, then the embedding. A run spec is one
- * route with one chain and one resolved set of parameters, before it meets a dataset. Each step reads the parameters
+ * A route names an embedding. Each of its runs chains steps around it: a feature selection and a normalisation,
+ * which the runs sheet's normalize, select and select_on choose and place, a residual regression before a gex
+ * embedding (regress), then the embedding, then a batch integration of it (integrate). A run spec is one route with
+ * one chain and one resolved set of parameters, before it meets a dataset. Each step reads the parameters
  * listed in stepParams(); a step's task name is shared by every spec that resolves those parameters, and those of
  * the steps before it, to the same values, so shared steps run once. All parameter values are kept as strings: they
  * only ever reach a command line.
@@ -24,22 +25,27 @@ def routeEmbedding() -> Map<String, String> {
     ]
 }
 
-// The steps a run of each modality can put before its embedding: the runs sheet's normalize: and select: take one of
-// these, or none
+// The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
+// take one of these, or none. regress: (gex only) takes the obs columns to regress out, or none.
 def modalitySteps() -> Map<String, Map<String, List<String>>> {
     return [
-        gex: [normalize: ['log1pnorm'], select: ['hvg']],
-        atac: [normalize: ['tfidf'], select: ['accessible']],
+        gex: [normalize: ['log1pnorm'], select: ['hvg'], integrate: ['harmony']],
+        atac: [normalize: ['tfidf'], select: ['accessible'], integrate: ['harmony']],
     ]
 }
 
-// Each route's normalize, select and select_on when the runs sheet leaves them out. Without a normalize step,
-// select_on defaults to counts, its only order.
+// The runs-sheet keys that choose and place a run's steps (chainPoints), rather than set a step's parameter
+def chainKeys() -> List<String> {
+    return ['normalize', 'select', 'select_on', 'regress', 'integrate']
+}
+
+// Each route's normalize, select, select_on, regress (gex) and integrate when the runs sheet leaves them out. Without
+// a normalize step, select_on defaults to counts, its only order.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
-        'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized'],
-        'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts'],
-        'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts'],
+        'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', integrate: 'none'],
+        'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
+        'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
     ]
 }
 
@@ -55,6 +61,8 @@ def stepParams() -> Map<String, List<String>> {
                      'accessible_filter_upper_quantile'],
         lsi: ['atac_counts_key', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
         spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_weighted_by_sd', 'seed', 'spectral_engine'],
+        regress: ['gex_counts_key', 'regress', 'regress_engine'],
+        harmony: ['harmony_batch_key', 'harmony_theta', 'harmony_max_iter', 'seed', 'harmony_engine'],
     ]
 }
 
@@ -65,15 +73,17 @@ def autoGpuSteps() -> List<String> {
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['pca', 'lsi', 'spectral', 'neighbors', 'umap', 'scib']
+    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'neighbors', 'umap', 'scib']
 }
 
-// A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, then
-// the route's embedding. `none` leaves a step out, and select_on places the selection.
+// A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
+// residual regression (gex), the route's embedding, then its integration. `none` leaves a step out, and select_on
+// places the selection.
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: normalized]         ->  [log1pnorm, hvg, pca]
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: counts]             ->  [hvg, log1pnorm, pca]
 //   'atac:spectral', [normalize: none, select: accessible, select_on: counts]     ->  [accessible, spectral]
 //   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
+//   'gex:pca', [..., regress: total_counts, integrate: harmony]  ->  [log1pnorm, hvg, regress, pca, harmony]
 def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     def selecting = chain['select'] != 'none'
     def steps = []
@@ -86,7 +96,14 @@ def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     if (selecting && chain['select_on'] == 'normalized') {
         steps = steps + [chain['select']]
     }
-    return (steps + [routeEmbedding()[route]]).collect { s -> "${s}" }.toList()
+    if ((chain['regress'] ?: 'none') != 'none') {
+        steps = steps + ['regress']
+    }
+    steps = steps + [routeEmbedding()[route]]
+    if ((chain['integrate'] ?: 'none') != 'none') {
+        steps = steps + [chain['integrate']]
+    }
+    return steps.collect { s -> "${s}" }.toList()
 }
 
 // The step before a run's step, whose output it reads, or null for its first step (which reads the counts object)
@@ -180,12 +197,15 @@ def given(row: Map) -> Map {
     return row.subMap(row.keySet().findAll { k -> row[k] != null && row[k] != [] })
 }
 
-// The route exists, normalize and select name steps of its modality (or none), select_on is counts or normalized,
-// and some run of the entry reads every parameter the entry sets (select_on is read by the runs that select)
+// The route exists, normalize, select and integrate name steps of its modality (or none), select_on is counts or
+// normalized, regress (gex only) names obs columns joined by commas (or none), and some run of the entry reads every
+// parameter the entry sets (select_on is read by the runs that select)
 //   [route: gex:pca, pca_n_comps: 30]                      ->  ok
 //   [route: gex:pca, lsi_n_comps: 30]                      ->  error: Route gex:pca does not read lsi_n_comps
 //   [route: gex:pca, normalize: tfidf]                     ->  error: ... normalize takes log1pnorm or none ...
 //   [route: gex:pca, normalize: none, log1pnorm_target_sum: 1e4]  ->  error: ... does not read log1pnorm_target_sum
+//   [route: atac:lsi, regress: total_counts]               ->  error: ... regress is for gex routes ...
+//   [route: gex:pca, integrate: harmony, harmony_theta: 1] ->  ok
 def checkEntry(entry: Map) {
     def route = entry['route'].toString()
     if (!routeEmbedding().containsKey(route)) {
@@ -196,7 +216,16 @@ def checkEntry(entry: Map) {
         normalize: modalitySteps()[modality]['normalize'] + ['none'],
         select: modalitySteps()[modality]['select'] + ['none'],
         select_on: ['counts', 'normalized'],
+        integrate: modalitySteps()[modality]['integrate'] + ['none'],
     ]
+    def regresses = valuesOf(entry, 'regress')
+    if (regresses && !routeDefaults()[route].containsKey('regress')) {
+        error("Route ${route}: regress is for gex routes (it regresses obs columns out of each gene before the PCA)")
+    }
+    def badRegress = regresses.findAll { v -> v.contains("'") || v.tokenize(',').any { k -> !k.trim() } }.toList()
+    if (badRegress) {
+        error("Route ${route}: regress takes obs column names joined by commas, or none, not ${badRegress.join(', ')}")
+    }
     allowed.entrySet().each { a ->
         def bad = valuesOf(entry, a.key).findAll { v -> !(v in a.value) }
         if (bad) {
@@ -205,7 +234,8 @@ def checkEntry(entry: Map) {
     }
     def chains = chainPoints(entry)
     def read = chains.collectMany { c -> runSteps(route, c).collectMany { s -> stepParams()[s] } }.toList() +
-        ['normalize', 'select'] + (chains.any { c -> c['select'] != 'none' } ? ['select_on'] : [])
+        ['normalize', 'select', 'regress', 'integrate'] +
+            (chains.any { c -> c['select'] != 'none' } ? ['select_on'] : [])
     def unused = entry.keySet().collect { k -> "${k}" }.findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in read) }
         .toList()
     if (unused) {
@@ -228,14 +258,17 @@ def valuesOf(entry: Map, key: String) -> List<String> {
     return ["${v}"]
 }
 
-// Each combination of an entry's normalize, select and select_on, the route's defaults filling those it leaves out.
-// Without a normalize step select_on defaults to counts, and select_on normalized is refused; with select none,
-// select_on is left out (nothing is placed). Duplicates are dropped.
-//   [route: gex:pca]                                 ->  [[normalize: log1pnorm, select: hvg, select_on: normalized]]
-//   [route: gex:pca, select_on: counts]              ->  [[normalize: log1pnorm, select: hvg, select_on: counts]]
-//   [route: gex:pca, normalize: [log1pnorm, none]]   ->  [[normalize: log1pnorm, ..., select_on: normalized],
-//                                                         [normalize: none, select: hvg, select_on: counts]]
-//   [route: atac:lsi, select: none]                  ->  [[normalize: tfidf, select: none]]
+// Each combination of an entry's normalize, select, select_on, regress (gex) and integrate, the route's defaults
+// filling those it leaves out. Without a normalize step select_on defaults to counts, and select_on normalized is
+// refused; with select none, select_on is left out (nothing is placed). regress's columns are trimmed. Duplicates are
+// dropped.
+//   [route: gex:pca]                                 ->  [[normalize: log1pnorm, select: hvg, select_on: normalized,
+//                                                          regress: none, integrate: none]]
+//   [route: gex:pca, select_on: counts]              ->  [[..., select_on: counts, regress: none, integrate: none]]
+//   [route: gex:pca, normalize: [log1pnorm, none]]   ->  [[normalize: log1pnorm, ..., select_on: normalized, ...],
+//                                                         [normalize: none, select: hvg, select_on: counts, ...]]
+//   [route: atac:lsi, select: none]                  ->  [[normalize: tfidf, select: none, integrate: none]]
+//   [route: atac:lsi, integrate: [none, harmony]]    ->  [[..., integrate: none], [..., integrate: harmony]]
 //   [route: gex:pca, normalize: none, select_on: normalized]  ->  error: select_on normalized needs a normalize step
 def chainPoints(entry: Map) -> List<Map<String, String>> {
     def route = entry['route'].toString()
@@ -243,16 +276,24 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
     def normalizes = valuesOf(entry, 'normalize') ?: ["${defaults['normalize']}"]
     def selects = valuesOf(entry, 'select') ?: ["${defaults['select']}"]
     def ons = valuesOf(entry, 'select_on')
+    def regresses = defaults.containsKey('regress')
+        ? (valuesOf(entry, 'regress') ?: ["${defaults['regress']}"])
+            .collect { v -> v.tokenize(',').collect { k -> k.trim() }.join(',') }.toList()
+        : ['']
+    def integrates = valuesOf(entry, 'integrate') ?: ["${defaults['integrate']}"]
     def chains = normalizes.collectMany { n ->
         selects.collectMany { s ->
             def places = ons ?: [n == 'none' ? 'counts' : "${defaults['select_on']}"]
-            places.collect { o ->
+            places.collectMany { o ->
                 if (s != 'none' && o == 'normalized' && n == 'none') {
                     error("Route ${route}: select_on normalized needs a normalize step, and this run has normalize none" +
                           " (without one, the selection reads the counts: leave select_on out, or give the" +
                           " combination its own entry)")
                 }
-                s == 'none' ? [normalize: n, select: s] : [normalize: n, select: s, select_on: o]
+                def placed = s == 'none' ? [normalize: n, select: s] : [normalize: n, select: s, select_on: o]
+                regresses.collectMany { g ->
+                    integrates.collect { i -> placed + (g ? [regress: g] : [:]) + [integrate: i] }
+                }
             }
         }
     }.toList()
@@ -262,7 +303,8 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
 }
 
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
-// `name`, or else the route's method, plus -01, -02, ... in a grid. normalize, select and select_on are expanded
+// `name`, or else the route's method (with _regress and _harmony when every run of the entry regresses or
+// integrates), plus -01, -02, ... in a grid. normalize, select and select_on are expanded
 // first (chainPoints); each of their combinations has its own steps, which give its parameter axes. Its values are
 // normalize, select and select_on, then every parameter its steps read: the entry's, else the pipeline's
 // (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
@@ -279,14 +321,18 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
     def points = chainPoints(entry).collectMany { chain ->
         def steps = runSteps(route, chain)
         def used = steps.collectMany { s -> stepParams()[s] }.toUnique().toList()
-        def axes = entry.keySet().findAll { k -> k in used && entry[k] instanceof List }.toList()
+        // regress is both a chain key and the regress step's parameter: chainPoints has expanded it
+        def own = used.findAll { k -> !(k in chainKeys()) }.toList()
+        def axes = entry.keySet().findAll { k -> k in own && entry[k] instanceof List }.toList()
         def grid = axes.inject([[:]]) { acc, k ->
             acc.collectMany { m -> (entry[k] as List).collect { v -> m + [(k): v] } }.toList()
         }
-        def pipeline = stringValues(defaults).subMap(used)
-        grid.collect { g -> [steps: steps, values: chain + pipeline + stringValues(entry.subMap(used) + (g as Map))] }
+        def pipeline = stringValues(defaults).subMap(own)
+        grid.collect { g -> [steps: steps, values: chain + pipeline + stringValues(entry.subMap(own) + (g as Map))] }
     }.toList()
-    def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1]
+    def regressed = points.every { p -> 'regress' in (p['steps'] as List) } ? '_regress' : ''
+    def integrated = points.every { p -> 'harmony' in (p['steps'] as List) } ? '_harmony' : ''
+    def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1] + regressed + integrated
     return points.withIndex().collect { pair ->
         def name = points.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
         def point = pair[0] as Map
@@ -448,11 +494,32 @@ def accessibleArgs(values: Map<String, String>) -> String {
     ].join(' ')
 }
 
-// The matrix an embedding reads: X of the normalised object when the run normalises, else the counts
-//   [normalize: log1pnorm, gex_counts_key: layers/counts], 'gex_counts_key'  ->  'X'
-//   [normalize: none, gex_counts_key: layers/counts], 'gex_counts_key'       ->  'layers/counts'
+// The matrix an embedding reads: X of the normalised object when the run normalises, or of the regressed one when it
+// regresses, else the counts
+//   [normalize: log1pnorm, gex_counts_key: layers/counts], 'gex_counts_key'                 ->  'X'
+//   [normalize: none, gex_counts_key: layers/counts], 'gex_counts_key'                      ->  'layers/counts'
+//   [normalize: none, regress: total_counts, gex_counts_key: layers/counts], 'gex_counts_key'  ->  'X'
 def matrixKey(values: Map<String, String>, countsKey: String) -> String {
-    return values['normalize'] == 'none' ? "${values[countsKey]}" : 'X'
+    return values['normalize'] == 'none' && (values['regress'] ?: 'none') == 'none' ? "${values[countsKey]}" : 'X'
+}
+
+// The regression reads X of the normalised object when the run normalises, else the counts; it reads the counts
+// (--counts-key) too when it computes total_counts or n_genes_by_counts, which the counts object may not hold
+def regressArgs(values: Map<String, String>) -> String {
+    return [
+        "--matrix-key '${values['normalize'] == 'none' ? values['gex_counts_key'] : 'X'}'",
+        "--counts-key '${values['gex_counts_key']}'",
+        "--keys '${values['regress']}'",
+    ].join(' ')
+}
+
+def harmonyArgs(values: Map<String, String>) -> String {
+    return [
+        "--batch-key '${values['harmony_batch_key']}'",
+        "--theta ${values['harmony_theta']}",
+        "--max-iter ${values['harmony_max_iter']}",
+        "--seed ${values['seed']}",
+    ].join(' ')
 }
 
 // The kNN graph and the UMAP take the pipeline's parameters, the same for every run (as main.nf passes them)

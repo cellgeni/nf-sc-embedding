@@ -113,7 +113,7 @@
           "exists": true,
           "pattern": "^\\S+\\.(ya?ml|json)$",
           "description": "Runs sheet (YAML/JSON): the routes to run, with hyperparameter grids. Needed with --input.",
-          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), `normalize`, `select` and `select_on` (the steps before the embedding, defaults per route), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See https://cellgeni.github.io/nf-sc-embedding/reference/runs-sheet/."
+          "help_text": "One entry per route: `route`, an optional `name` and `datasets` (glob patterns of dataset names), `normalize`, `select` and `select_on` (the steps before the embedding, defaults per route), `regress` (gex: obs columns to regress out before the PCA) and `integrate` (harmony, after the embedding), and step parameters by their pipeline names. A list value is a grid axis (the entry runs the cartesian product), a scalar is fixed, a missing key takes the pipeline parameter. See https://cellgeni.github.io/nf-sc-embedding/reference/runs-sheet/."
         }
       }
     },
@@ -127,11 +127,13 @@
           "default": "auto",
           "enum": ["cpu", "gpu", "auto"],
           "description": "Where GPU-capable steps run: cpu, gpu, or auto (per tool, the measured winner).",
-          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU and pca on the CPU. Normalisation and feature selection always run on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
+          "help_text": "auto puts lsi, spectral, neighbors, umap and scib on the GPU, and pca, the residual regression and Harmony on the CPU. Normalisation and feature selection always run on the CPU. A per-tool --<tool>_engine overrides it, and so can a runs-sheet entry."
         },
         "pca_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PCA." },
         "lsi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ATAC LSI." },
         "spectral_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the ATAC spectral embedding." },
+        "regress_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the residual regression (runs-sheet regress)." },
+        "harmony_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of Harmony (runs-sheet integrate: harmony)." },
         "neighbors_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the kNN graphs (exact search on both)." },
         "umap_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of the UMAPs behind the figures." },
         "scib_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scib-metrics (jax)." }
@@ -171,6 +173,20 @@
         "seed": { "type": "integer", "default": 4, "description": "Random seed of PCA, LSI, spectral, UMAP and the scib subsample." }
       }
     },
+    "integration_options": {
+      "title": "Batch integration",
+      "type": "object",
+      "fa_icon": "fas fa-layer-group",
+      "properties": {
+        "harmony_batch_key": {
+          "type": "string",
+          "description": "obs column Harmony corrects (default: --batch_key).",
+          "help_text": "Runs with integrate: harmony apply only to datasets with two or more batches in --batch_key. A runs-sheet entry can name another column (a chemistry, a lab); a dataset where it has one value fails."
+        },
+        "harmony_theta": { "type": "number", "default": 2.0, "minimum": 0, "description": "Harmony's diversity penalty: higher values mix batches more." },
+        "harmony_max_iter": { "type": "integer", "default": 10, "minimum": 1, "description": "Harmony's maximum iterations." }
+      }
+    },
     "neighbors_options": {
       "title": "kNN graph",
       "type": "object",
@@ -207,8 +223,8 @@
       "properties": {
         "scib": {
           "type": "boolean",
-          "description": "Score every run of datasets with two or more batches with scib-metrics.",
-          "help_text": "Each dataset's plain gex:pca (or atac:lsi) run is its unintegrated baseline for pcr_comparison; one with default parameters is added when the runs have none."
+          "description": "Score every run with scib-metrics (datasets with two or more batches, or with labels), and compare each folder's runs by the agreement of their kNN graphs.",
+          "help_text": "A dataset with two or more batches gets every metric, against its unintegrated baseline (a gex:pca or atac:lsi run with the pipeline's parameters, which --scib adds) for pcr_comparison; one with one batch and labels gets the bio-conservation metrics. Every folder with two or more runs also gets scib/<folder>.knn_agreement.csv: the mean fraction of kNN neighbours each pair of runs shares, which needs neither labels nor batches."
         },
         "scib_fraction": {
           "type": "number",
@@ -228,6 +244,11 @@
           "type": "boolean",
           "default": false,
           "description": "Also write a copy of each dataset's counts object with every run's embedding and UMAP in obsm (the slim <dataset>.embeddings.h5ad, without counts, is always written)."
+        },
+        "report": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write report.html: every folder's comparison figures, scib-metrics table and kNN agreement, and the runs, on one self-contained page."
         }
       }
     },
@@ -257,6 +278,7 @@
     { "$ref": "#/$defs/engine_options" },
     { "$ref": "#/$defs/gex_options" },
     { "$ref": "#/$defs/atac_options" },
+    { "$ref": "#/$defs/integration_options" },
     { "$ref": "#/$defs/neighbors_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },

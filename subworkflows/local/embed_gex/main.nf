@@ -3,16 +3,19 @@ nextflow.enable.types = true
 include { SCANPY_HVG as SCANPY_HVG_BEFORE } from '../../../modules/cellgeni/scanpy/hvg'
 include { SCANPY_LOG1PNORM } from '../../../modules/cellgeni/scanpy/log1pnorm'
 include { SCANPY_HVG as SCANPY_HVG_AFTER } from '../../../modules/cellgeni/scanpy/hvg'
+include { SCANPY_REGRESSOUT } from '../../../modules/cellgeni/scanpy/regressout'
+include { RAPIDSSINGLECELL_REGRESSOUT } from '../../../modules/cellgeni/rapidssinglecell/regressout'
 include { SCANPY_PCA } from '../../../modules/cellgeni/scanpy/pca'
 include { RAPIDSSINGLECELL_PCA } from '../../../modules/cellgeni/rapidssinglecell/pca'
 include { Run; Embedding } from '../../../workflows/types'
-include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows/routes'
+include { hvgArgs; log1pnormArgs; pcaArgs; regressArgs; stepBefore } from '../../../workflows/routes'
 
 /*
  * EMBED_GEX: the gex routes, from runs to embeddings. A run's steps (workflows/routes.nf, runSteps) are
- *   gex:pca  [hvg on the counts] [log1pnorm] [hvg on the normalised values] pca
- * where normalize: and select: leave steps out and select_on places the selection; the default is
- * log1pnorm > hvg > pca.
+ *   gex:pca  [hvg on the counts] [log1pnorm] [hvg on the normalised values] [regress] pca
+ * where normalize: and select: leave steps out, select_on places the selection and regress: adds the residual
+ * regression; the default is log1pnorm > hvg > pca. A run that integrates (integrate: harmony) gets its PCA here, and
+ * INTEGRATE corrects it.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
@@ -22,20 +25,23 @@ include { hvgArgs; log1pnormArgs; pcaArgs; stepBefore } from '../../../workflows
  *                               normalised to a total count and log1p-transformed
  *   STEP 3   SCANPY_HVG_AFTER   once per HVG task on the normalised values: the selected genes of its normalisation
  *                               task's object
- *   STEP 4   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts;
+ *   STEP 4   SCANPY_REGRESSOUT  once per regression task (regress: obs columns): the residuals of the matrix the step
+ *                               before it wrote, a dense X; RAPIDSSINGLECELL_REGRESSOUT for the tasks whose engine is
+ *                               gpu (regress_engine)
+ *   STEP 5   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts;
  *            RAPIDSSINGLECELL_PCA for the tasks whose engine is gpu (pca_engine)
- *   STEP 5   back to runs       each run picks up its PCA task's files
+ *   STEP 6   back to runs       each run picks up its PCA task's files
  *
  * Runs share tasks. Two runs whose parameters agree on a step, and on every step before it in the same order, get
  * the same task name for that step (planned in workflows/routes.nf, `nameTasks`). So each step first turns the runs
  * into tasks and drops the duplicates. A task joins what the step before it wrote by that task's id (many tasks to
  * one), or reads the counts object when it is its run's first step. Each output becomes a product: the task's id
  * (upstream, for the tasks after it), the matrix it wrote or the mask (selected), and the summaries of its chain up to
- * it. Step 5 hands each PCA task's output to every run that named it.
+ * it. Step 6 hands each PCA task's output to every run that named it.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
  * dataset atlas.gex, where 5 runs and the scib baseline need 1 normalisation task, 2 HVG tasks and 4 PCA tasks, all on
- * the default chain log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE task):
+ * the default chain log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE or regression task):
  *
  *   run           hvg_n_top_genes  pca_n_comps  tasks
  *   pca           5000             50           log1pnorm > hvg-01 > pca-01
@@ -111,7 +117,40 @@ workflow EMBED_GEX {
     subsets = after_inputs.join(after.map { o -> record(id: o.id, subset: o.selected, summary: o.summary) }, by: 'id')
         .map { t -> record(upstream: t.id, matrix: t.subset, selected: null, summaries: t.summaries + [t.summary]) }
 
-    // STEP 4: SCANPY_PCA or RAPIDSSINGLECELL_PCA, once per PCA task, by its engine
+    // STEP 4: SCANPY_REGRESSOUT or RAPIDSSINGLECELL_REGRESSOUT, once per regression task, by its engine
+    // regress_tasks: record(id, upstream, adata, nnz, args, engine), none on atlas.gex; a run with regress:
+    // total_counts would give one, e.g. atlas.gex.regress, whose upstream is atlas.gex.hvg-01
+    regress_tasks = runs.filter { r -> 'regress' in r.steps }
+        .map { r -> record(id: taskId(r, 'regress'), upstream: upstreamId(r, 'regress'), adata: r.adata, nnz: r.nnz,
+                           args: regressArgs(r.params), engine: r.params['regress_engine']) }
+        .unique()
+    // regress_inputs: each task with the product of the step before it, joined by that task's id, or none for a run
+    // whose first step is the regression (it reads the counts)
+    regress_inputs = regress_tasks.filter { t -> t.upstream == null }
+        .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, engine: t.engine, matrix: null,
+                           selected: null, summaries: []) }
+        .mix(regress_tasks.filter { t -> t.upstream != null }.join(masks.mix(matrices).mix(subsets), by: 'upstream')
+            .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, engine: t.engine, matrix: t.matrix,
+                               selected: t.selected, summaries: t.summaries) })
+    // regressed_out: record(id, regressed, summary), e.g. atlas.gex.regress (atlas.gex.regress.regress.h5ad: the
+    // residuals of hvg-01's genes, dense), from the CPU tasks and the GPU ones
+    regressed_cpu = SCANPY_REGRESSOUT(
+        regress_inputs.filter { t -> t.engine != 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, matrix: t.matrix, selected: t.selected,
+                               scanpy_regressout_args: t.args, output_prefix: t.id) }
+    )
+    regressed_gpu = RAPIDSSINGLECELL_REGRESSOUT(
+        regress_inputs.filter { t -> t.engine == 'gpu' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, matrix: t.matrix, selected: t.selected,
+                               rapidssinglecell_regressout_args: t.args, output_prefix: t.id) }
+    )
+    // residuals: product, e.g. atlas.gex.regress's residuals, its output joined back on its input by id
+    residuals = regress_inputs.join(regressed_cpu.mix(regressed_gpu)
+                                        .map { o -> record(id: o.id, regressed: o.regressed, summary: o.summary) },
+                                    by: 'id')
+        .map { t -> record(upstream: t.id, matrix: t.regressed, selected: null, summaries: t.summaries + [t.summary]) }
+
+    // STEP 5: SCANPY_PCA or RAPIDSSINGLECELL_PCA, once per PCA task, by its engine
     // pca_tasks: record(id, upstream, adata, nnz, args, engine), 4 on atlas.gex, e.g. atlas.gex.pca-02, whose
     // upstream is atlas.gex.hvg-02
     pca_tasks = runs.filter { r -> 'pca' in r.steps }
@@ -119,12 +158,13 @@ workflow EMBED_GEX {
                            args: pcaArgs(r.params), engine: r.params['pca_engine']) }
         .unique()
     // pca_inputs: record(id, upstream, adata, nnz, args, engine, matrix, selected, summaries), 4 on atlas.gex: each
-    // task with the product of the step before it (a mask, a normalised object or its selected genes), joined by
-    // that task's id, or none for a run whose only step is PCA (normalize none, select none)
+    // task with the product of the step before it (a mask, a normalised object, its selected genes or their
+    // residuals), joined by that task's id, or none for a run whose only step is PCA (normalize none, select none)
     pca_inputs = pca_tasks.filter { t -> t.upstream == null }
         .map { t -> record(id: t.id, upstream: null, adata: t.adata, nnz: t.nnz, args: t.args, engine: t.engine,
                            matrix: null, selected: null, summaries: []) }
-        .mix(pca_tasks.filter { t -> t.upstream != null }.join(masks.mix(matrices).mix(subsets), by: 'upstream')
+        .mix(pca_tasks.filter { t -> t.upstream != null }
+            .join(masks.mix(matrices).mix(subsets).mix(residuals), by: 'upstream')
             .map { t -> record(id: t.id, upstream: t.upstream, adata: t.adata, nnz: t.nnz, args: t.args,
                                engine: t.engine, matrix: t.matrix, selected: t.selected, summaries: t.summaries) })
     // pca: record(id, embedding, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02 (atlas.gex.pca-02.pca.h5ad:
@@ -149,19 +189,21 @@ workflow EMBED_GEX {
                            processed: t.matrix, processed_task: t.matrix ? t.upstream : null) }
 
     emit:
-    // STEP 5. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files, its
+    // STEP 6. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files, its
     // chain's summaries and the matrix it read, joined by task id (many runs to one task: pca, pca_grid-04 and
     // pca_baseline get atlas.gex.pca-01's)
     embeddings: Channel<Embedding> = runs.filter { r -> r.route == 'gex:pca' }
         .map { r -> record(task: taskId(r, 'pca'), id: r.id, run: r.run, dataset: r.dataset, unit: r.unit,
-                           modality: r.modality, dir: r.dir, route: r.route, steps: r.steps, params: r.params,
-                           adata: r.adata, nnz: r.nnz, n_batches: r.n_batches, n_runs: r.n_runs) }
+                           modality: r.modality, dir: r.dir, route: r.route, steps: r.steps, tasks: r.tasks,
+                           params: r.params, adata: r.adata, nnz: r.nnz, n_batches: r.n_batches,
+                           n_labels: r.n_labels, n_runs: r.n_runs) }
         .join(embedded, by: 'task')
         .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir,
-                           route: e.route, steps: e.steps, task: e.task, key: 'X_pca', embedding: e.embedding,
-                           summaries: e.summaries,
+                           route: e.route, steps: e.steps, tasks: e.tasks, task: e.task, key: 'X_pca',
+                           embedding: e.embedding, summaries: e.summaries,
                            processed: e.processed, processed_task: e.processed_task, params: e.params,
-                           adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_runs: e.n_runs) }
+                           adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_labels: e.n_labels,
+                           n_runs: e.n_runs) }
 }
 
 // A run's task id for one step: its dataset's id, then the step's task name from the run's `tasks` map.

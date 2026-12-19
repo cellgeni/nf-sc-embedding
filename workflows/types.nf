@@ -105,7 +105,8 @@ record Assay {
 // the two datasets of a shared folder. dir and shared are its Members' (a shared dataset's dir is its unit's folder,
 // and its shared is null); a dataset whose dir is null is only the input of its shared one. n_batches counts the
 // values of the --batch_key column (1 without it); nnz, the stored values of the largest matrix, sizes the memory of
-// the steps that load it; summary is ANNDATA_INSPECT's.
+// the steps that load it; n_labels counts the distinct labels of the --label_key column among the cells with one (0
+// without it); summary is ANNDATA_INSPECT's.
 record Dataset {
     id: String
     name: String
@@ -117,13 +118,14 @@ record Dataset {
     adata: Path
     n_obs: Integer
     n_batches: Integer
+    n_labels: Integer
     nnz: Long
     summary: Path
 }
 
 // One run on one dataset; id = <dataset>.<run>. It carries what later steps need from its dataset (unit, adata, nnz,
-// n_batches) and how many runs its unit has (n_runs, both modalities' in a shared folder): steps that gather a unit's
-// runs go on as soon as that many have arrived. steps, tasks and params come from its RunSpec.
+// n_batches, n_labels) and how many runs its unit has (n_runs, both modalities' in a shared folder): steps that gather
+// a unit's runs go on as soon as that many have arrived. steps, tasks and params come from its RunSpec.
 record Run {
     id: String
     run: String
@@ -138,16 +140,19 @@ record Run {
     adata: Path
     nnz: Long
     n_batches: Integer
+    n_labels: Integer
     n_runs: Integer
 }
 
 // The embedding a run produced, with its run's dataset fields. key is the obsm key inside the slim object
 // (X_<step>), task the id of the task that computed it (<dataset>.<task name>, shared by runs that resolve to the
-// same parameters), steps the run's steps in order, summaries the step summaries of its tasks in that order (e.g.
-// log1pnorm, hvg, pca), params the run's resolved parameters (its RunSpec's). processed is the matrix the embedding
-// read, written by the task processed_task (the step before it), or null when it read the counts object. An embedding
-// from the embeddings sheet (FROM_EMBEDDINGS) is obsm['X_<run>'] of its dataset's slim object of imported embeddings,
-// its task is its own id, and it has no steps, summaries, parameters or processed matrix.
+// same parameters: the integration's when the run integrates, else the embedding's), steps the run's steps in order
+// and tasks their task names (its RunSpec's), summaries the step summaries of its tasks in that order (e.g.
+// log1pnorm, hvg, pca, harmony), params the run's resolved parameters (its RunSpec's). processed is the matrix the
+// route's embedding step read, written by the task processed_task (the step before it), or null when it read the
+// counts object. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is obsm['X_<run>'] of its dataset's slim
+// object of imported embeddings, its task is its own id, and it has no steps, tasks, summaries, parameters or
+// processed matrix.
 record Embedding {
     id: String
     run: String
@@ -157,6 +162,7 @@ record Embedding {
     dir: String
     route: String
     steps: List<String>
+    tasks: Map<String, String>
     task: String
     key: String
     embedding: Path
@@ -167,6 +173,7 @@ record Embedding {
     adata: Path
     nnz: Long
     n_batches: Integer
+    n_labels: Integer
     n_runs: Integer
 }
 
@@ -281,10 +288,11 @@ record Assembled {
     assembled: Path
 }
 
-// One row of datasets.csv: a dataset, its samples (;-separated), its folder and its counts object and summary. copy
-// is the counts object to publish into the folder (the same file as adata, so the index names the copy): a shared
-// dataset's is its counts with its runs' embeddings and UMAPs (ASSEMBLE). It is null for a launch from the embeddings
-// sheet, whose counts objects stay where the sheet points (the index names them there). The index leaves copy out.
+// One row of datasets.csv: a dataset, its samples (;-separated), its folder, its cells, batches and labels (counted
+// as in Dataset), and its counts object and summary. copy is the counts object to publish into the folder (the same
+// file as adata, so the index names the copy): a shared dataset's is its counts with its runs' embeddings and UMAPs
+// (ASSEMBLE). It is null for a launch from the embeddings sheet, whose counts objects stay where the sheet points (the
+// index names them there). The index leaves copy out.
 record DatasetRow {
     id: String
     name: String
@@ -293,6 +301,7 @@ record DatasetRow {
     dir: String
     n_obs: Integer
     n_batches: Integer
+    n_labels: Integer
     adata: Path
     summary: Path
     copy: Path?

@@ -14,10 +14,12 @@ nextflow.enable.types = true
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected; SHARED, the cells both
  *                              modalities of a multiome dataset share (--multiome_mode shared or all)
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
- *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run
+ *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run; INTEGRATE corrects those of the runs that integrate
  *   STEP 6   NEIGHBORS         the kNN graph of every embedding
- *   STEP 7   VISUALISE (--umap), EVALUATE (--scib), ASSEMBLE (the slim objects, listings and arrays, per folder; the
- *            objects of the shared cells; copies of the other counts objects with --assemble)
+ *   STEP 7   VISUALISE (--umap), EVALUATE (--scib: scib-metrics and the kNN agreement of each folder's runs),
+ *            ASSEMBLE (the slim objects, listings and arrays, per folder; the objects of the shared cells; copies of
+ *            the other counts objects with --assemble)
+ *   STEP 8   REPORT_HTML (--report): one page with every folder's figures and scores, and the runs
  *
  * A launch can instead start from existing embeddings (--embeddings, the format of index/embeddings.csv, in place of
  * --input and --runs): FROM_EMBEDDINGS gives its datasets (STEP 3) and embeddings (STEP 5), and STEP 4 and 5 compute
@@ -50,11 +52,13 @@ include { DATASETS } from './subworkflows/local/datasets'
 include { SHARED } from './subworkflows/local/shared'
 include { EMBED_GEX } from './subworkflows/local/embed_gex'
 include { EMBED_ATAC } from './subworkflows/local/embed_atac'
+include { INTEGRATE } from './subworkflows/local/integrate'
 include { NEIGHBORS } from './subworkflows/local/neighbors'
 include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
 include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
+include { REPORT_HTML } from './modules/cellgeni/report/html'
 include { baselineRuns; baselineSpecs; matchesAny; resolveEngine; runSpecs } from './workflows/routes'
 include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Plots } from './workflows/types'
 include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
@@ -84,6 +88,8 @@ params {
     pca_engine: String?
     lsi_engine: String?
     spectral_engine: String?
+    regress_engine: String?
+    harmony_engine: String?
     neighbors_engine: String?
     umap_engine: String?
     scib_engine: String?
@@ -107,6 +113,11 @@ params {
     spectral_weighted_by_sd: Boolean = true
     seed: Integer = 4
 
+    // Batch integration: Harmony (the runs sheet's integrate: harmony); its batch column defaults to --batch_key
+    harmony_batch_key: String?
+    harmony_theta: Float = 2.0
+    harmony_max_iter: Integer = 10
+
     // kNN graph of every embedding
     neighbors_n_neighbors: Integer = 15
 
@@ -122,6 +133,9 @@ params {
 
     // Each dataset's counts object with every embedding (the slim object of embeddings is always written)
     assemble: Boolean = false
+
+    // report.html: every folder's figures and scores, and the runs, on one self-contained page
+    report: Boolean = true
 
     // --help, --help <param>, --helpFull
     help: String?
@@ -178,6 +192,11 @@ workflow {
         spectral_n_comps: params.spectral_n_comps,
         spectral_weighted_by_sd: params.spectral_weighted_by_sd,
         spectral_engine: params.spectral_engine,
+        regress_engine: params.regress_engine,
+        harmony_batch_key: params.harmony_batch_key ?: params.batch_key,
+        harmony_theta: params.harmony_theta,
+        harmony_max_iter: params.harmony_max_iter,
+        harmony_engine: params.harmony_engine,
         seed: params.seed,
     ]
     def specs = params.runs != null
@@ -284,26 +303,35 @@ workflow {
     // (pca_scaled's 'pbmc.*' matches it), atlas.atac 2, and the unit atlas.shared 7, the 5 of atlas.shared.gex and the
     // 2 of atlas.shared.atac. A dataset scib scores (two or more batches) also gets its modality's baseline, scib's
     // reference, which n_runs leaves out: atlas.gex's and atlas.shared.gex's pca_baseline, atlas.atac's and
-    // atlas.shared.atac's lsi_baseline.
+    // atlas.shared.atac's lsi_baseline. A run that integrates batches (integrate: harmony) applies only to datasets
+    // with two or more batches; the others leave it out, with a warning, and a dataset left with no run is not
+    // published.
     runs = datasets.flatMap { d ->
         def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac']
-        def applies = specs.findAll { s ->
-            s.modality in unit && s.run != baselines[s.modality] && matchesAny(d.name, s.datasets)
-        }.toList()
+        def matching = unitSpecs(specs, baselines, unit, d.name, 2)
+        def applies = unitSpecs(specs, baselines, unit, d.name, d.n_batches)
+        def applied = applies.collect { s -> s.run }.toList()
+        def unbatched = matching.findAll { s -> s.modality == d.modality && !applied.contains(s.run) }
+            .collect { s -> s.run }.toList()
         def mine = applies.findAll { s -> s.modality == d.modality }.toList()
+        if (unbatched) {
+            log.warn("Dataset ${d.id} has one batch in ${params.batch_key}, so the runs that integrate batches leave " +
+                     "it out: ${unbatched.join(', ')}" + (mine ? '' : '. It has no run left, so it is not published'))
+        }
         def reference = specs.findAll { s -> s.run == baselines[d.modality] && d.n_batches > 1 }.toList()
         (mine + reference).collect { s ->
             record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, unit: d.unit, modality: d.modality, dir: d.dir,
                    route: s.route, steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
-                   n_batches: d.n_batches, n_runs: applies.size())
+                   n_batches: d.n_batches, n_labels: d.n_labels, n_runs: applies.size())
         }.toList()
     }
 
     // STEP 5: the embeddings. computed: Embedding, 59 (49 gex, 10 atac), e.g. atlas.gex.pca_grid-01. A baseline
     // shares its task with a run of the same parameters (atlas.gex's pca_baseline is pca's PCA), so it costs nothing
     // more then.
-    computed = EMBED_GEX(runs.filter { r -> r.modality == 'gex' })
-        .mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
+    computed = INTEGRATE(
+        EMBED_GEX(runs.filter { r -> r.modality == 'gex' }).mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
+    )
     // embeddings: Embedding, 55, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
     // the embeddings sheet, given.embeddings)
     embeddings = computed.filter { e -> e.run != baselines[e.modality] }.mix(given.embeddings)
@@ -323,7 +351,8 @@ workflow {
         plot_args
     )
     // ev.scores: Scores, 14, e.g. atlas.gex.pca_grid-01; ev.tables: ScoreTable, 3, e.g. atlas.shared
-    ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine)
+    ev = EVALUATE(embeddings.filter { _e -> params.scib }, references, scib_args, scib_engine,
+                  graphs.filter { _g -> params.scib })
     // asm.master: Master, 12, e.g. atlas.gex (atlas.gex.embeddings.h5ad and its listings); asm.arrays: Arrays, 55,
     // e.g. atlas.gex.pca_grid-01 (its numpy and npz files); asm.assembled: Assembled, 9 with --assemble, else none,
     // e.g. atlas.gex (atlas.gex.assembled.h5ad); asm.shared: Assembled, 6, e.g. atlas.shared.gex
@@ -333,15 +362,66 @@ workflow {
     // with_arrays: Embedding with embedding_npy, connectivities_npz, distances_npz and umap_npy, 55, e.g.
     // atlas.gex.pca_grid-01: each run with its numpy and npz files (asm.arrays, joined back by id)
     with_arrays = embeddings.join(asm.arrays, by: 'id')
+    // run_rows: Map, 10, e.g. pca_grid-01, the rows of runs.csv: one per run name, with every resolved parameter
+    // (runRows, below), the baselines left out; from the embeddings sheet, one per run name and parameters, e.g. scvi
+    // (importedRunRows, below)
+    run_rows = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
+        .mix(sheet.flatMap { list -> importedRunRows(importedOf(list)) })
+
+    // STEP 8: REPORT_HTML, once, when every folder's figures and scores are in
+    // report_items: record(unit, dir, kind, name, file), e.g. atlas.gex's comparison figure celltype.png: a line per
+    // folder (kind unit, no file), its comparison figures, its scib table and figure and its kNN agreement table and
+    // figure (with --umap and --scib)
+    report_items = asm.master.map { m -> record(unit: m.id, dir: m.dir, kind: 'unit', name: m.id, file: null) }
+        .mix(vis.plots.flatMap { p ->
+            p.plots.findAll { f -> f.parent.name == 'plots' }
+                .collect { f -> record(unit: p.id, dir: p.dir, kind: 'figure', name: f.baseName, file: f) }.toList()
+        })
+        .mix(ev.tables.flatMap { t ->
+            [record(unit: t.id, dir: t.dir, kind: 'scib_table', name: 'scib', file: t.table),
+             record(unit: t.id, dir: t.dir, kind: 'scib_figure', name: 'scib', file: t.figure)]
+        })
+        .mix(ev.agreements.flatMap { t ->
+            [record(unit: t.id, dir: t.dir, kind: 'agreement_table', name: 'knn_agreement', file: t.table),
+             record(unit: t.id, dir: t.dir, kind: 'agreement_figure', name: 'knn_agreement', file: t.figure)]
+        })
+    // report_inputs: record(id, files, manifest, runs), once: the items in a fixed order, the manifest saying what
+    // each file is (its position in files), and runs.csv's text
+    report_inputs = report_items.filter { _i -> params.report }
+        .collect()
+        .flatMap { items ->
+            def sorted = items.toSorted { i -> "${i.unit}\t${i.kind}\t${i.name}" }
+            def files = sorted.findAll { i -> i.file != null }.toList()
+            def keys = files.collect { i -> "${i.unit}\t${i.kind}\t${i.name}" }.toList()
+            def manifest = sorted.collect { i ->
+                def position = i.file != null ? keys.indexOf("${i.unit}\t${i.kind}\t${i.name}") : -1
+                "${i.unit}\t${i.dir}\t${i.kind}\t${i.name}\t${position}"
+            }.join('\n')
+            [record(id: 'report', files: files.collect { i -> i.file }.toList(), manifest: manifest)]
+        }
+        .join(run_rows.filter { _r -> params.report }.collect()
+                  .flatMap { list -> [record(id: 'report', runs: csvText(list.toSorted { r -> r['run'] }.toList()))] },
+              by: 'id')
+    // report: record(id, report), once: report.html
+    report = REPORT_HTML(
+        report_inputs.map { r -> record(id: r.id, files: r.files, manifest: r.manifest, runs: r.runs,
+                                        report_html_args: "--version '${workflow.manifest.version}'",
+                                        output_prefix: 'report') }
+    )
 
     publish:
     // datasets: DatasetRow, 15, e.g. atlas.gex (samples 'S1;S2;S3'), the rows of index/datasets.csv: each counts
     // object is copied into its folder, unless it comes from the embeddings sheet; a shared dataset's is its counts
-    // with its runs' obsm entries (asm.shared, joined by id), e.g. atlas.shared.gex (samples 'S1;S2')
+    // with its runs' obsm entries (asm.shared, joined by id), e.g. atlas.shared.gex (samples 'S1;S2'). A dataset left
+    // with no run (its only runs integrate batches, and it has one) is not published; a shared one then has no
+    // assembled object, so the join leaves it out.
     datasets = datasets.filter { d -> d.unit == d.id }
+        .filter { d ->
+            params.embeddings != null || unitSpecs(specs, baselines, [d.modality], d.name, d.n_batches).size() > 0
+        }
         .map { d ->
             record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
-                   n_obs: d.n_obs, n_batches: d.n_batches, adata: d.adata, summary: d.summary,
+                   n_obs: d.n_obs, n_batches: d.n_batches, n_labels: d.n_labels, adata: d.adata, summary: d.summary,
                    copy: params.embeddings != null ? null : d.adata)
         }
         .mix(
@@ -349,8 +429,8 @@ workflow {
                 .join(asm.shared.map { a -> record(id: a.id, object: a.assembled) }, by: 'id')
                 .map { d ->
                     record(id: d.id, name: d.name, modality: d.modality, samples: d.samples.join(';'), dir: d.dir,
-                           n_obs: d.n_obs, n_batches: d.n_batches, adata: d.object, summary: d.summary,
-                           copy: d.object)
+                           n_obs: d.n_obs, n_batches: d.n_batches, n_labels: d.n_labels, adata: d.object,
+                           summary: d.summary, copy: d.object)
                 }
         )
     // embeddings: EmbeddingRow, 55, e.g. atlas.gex.pca_grid-01, the rows of index/embeddings.csv: the run's obsm keys
@@ -374,16 +454,15 @@ workflow {
                        : "${workflow.outputDir}/${e.dir}/${e.dataset}.${e.adata.extension}"),
                params: paramsText(e.params))
     }
-    // runs: Map, 10, e.g. pca_grid-01, the rows of runs.csv: one per run name, with every resolved parameter
-    // (runRows, below), the baselines left out; from the embeddings sheet, one per run name and parameters, e.g. scvi
-    // (importedRunRows, below)
-    runs = channel.fromList(runRows(specs.findAll { s -> !(s.run in baselines.values()) }.toList()))
-        .mix(sheet.flatMap { list -> importedRunRows(importedOf(list)) })
+    // runs: Map, 10, e.g. pca_grid-01, the rows of runs.csv (run_rows)
+    runs = run_rows
     // The subworkflows' channels as they are: plots (12), scores (14), scib (the score tables, 3), master (12) and
     // assembled (9 with --assemble)
     plots = vis.plots
     scores = ev.scores
     scib = ev.tables
+    agreement = ev.agreements
+    report = report.map { r -> r.report }
     master = asm.master
     assembled = asm.assembled
     // processed: ProcessedRow, 24, e.g. atlas.gex.hvg-01, the rows of index/processed.csv: each matrix an embedding
@@ -423,7 +502,7 @@ output {
         }
         index {
             path 'index/datasets.csv'
-            header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'adata', 'summary'])
+            header(['id', 'name', 'modality', 'samples', 'dir', 'n_obs', 'n_batches', 'n_labels', 'adata', 'summary'])
         }
     }
     // index/embeddings.csv, and each run's embedding, kNN graph and UMAP as numpy and npz files, in subfolders of what
@@ -486,6 +565,21 @@ output {
             m.umap_listing >> "${m.dir}/umap/umap.json"
             m.obs_names >> "${m.dir}/obs_names.txt"
         }
+    }
+    // index/knn_agreement.csv, and each folder's kNN agreement table and heatmap in its scib/:
+    // atlas/gex/scib/atlas.gex.knn_agreement.csv and .svg (folders with two or more runs)
+    agreement: Channel<ScoreTable> {
+        enabled params.scib
+        path { t -> "${t.dir}/scib/" }
+        index {
+            path 'index/knn_agreement.csv'
+            header true
+        }
+    }
+    // report.html, at the top
+    report: Channel<Path> {
+        enabled params.report
+        path '.'
     }
     // with --assemble: index/assembled.csv, and atlas/gex/atlas.gex.assembled.h5ad
     assembled: Channel<Assembled> {
@@ -619,6 +713,18 @@ def sharedNames(rows: List<Row>, mode: String) -> List<String> {
 //     a multiome sample S1, 'all'                    -> ['Dataset S1: its shared-cell runs need runs of both
 //                                                        modalities, but no atac run applies to it ...']
 //   rows and runs that agree                         -> []
+// The run specs that apply to a dataset's unit (both modalities' for a shared dataset): those of its modalities whose
+// `datasets` patterns match its name, without scib's baselines, and without the runs that integrate batches when it
+// has one batch (n_batches 2 or more keeps them, which gives the runs that match)
+//   unitSpecs(specs, baselines, ['gex'], 'S1', 1)  ->  [pca, pca_regress]    (pca_harmony left out)
+def unitSpecs(specs: List<RunSpec>, baselines: Map<String, String>, modalities: List<String>, name: String,
+              nBatches: Integer) -> List<RunSpec> {
+    return specs.findAll { s ->
+        s.modality in modalities && s.run != baselines[s.modality] && matchesAny(name, s.datasets)
+            && (nBatches > 1 || !('harmony' in s.steps))
+    }.toList()
+}
+
 def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<String> {
     def files = rows.groupBy { r -> r.id }.entrySet().collectMany { e ->
         def given = [
@@ -843,6 +949,25 @@ def importedRunRows(rows: List<Imported>) -> List<Map<String, String>> {
         def fixed = [run: r.run, route: r.route, datasets: datasets.join(';'), steps: '']
         fixed + keys.inject([:]) { acc, k -> acc + [(k): r.params[k] ?: ''] }
     }.toList()
+}
+
+// runs.csv's text, for the report: the columns of the first row, in its order, quoted where a value needs it
+//   [[run: 'pca', route: 'gex:pca', regress: 'total_counts,n_genes_by_counts']]
+//     -> 'run,route,regress\npca,gex:pca,"total_counts,n_genes_by_counts"\n'
+def csvText(rows: List<Map<String, String>>) -> String {
+    if (!rows) {
+        return ''
+    }
+    def columns = rows[0].keySet().collect { k -> "${k}" }.toList()
+    def lines = [columns.collect { c -> csvQuote(c) }.join(',')] +
+        rows.collect { r -> columns.collect { c -> csvQuote("${r[c] ?: ''}") }.join(',') }.toList()
+    return lines.join('\n') + '\n'
+}
+
+def csvQuote(value: String) -> String {
+    return value.contains(',') || value.contains('"') || value.contains('\n')
+        ? '"' + value.replace('"', '""') + '"'
+        : value
 }
 
 // software_versions.yml, as nf-core pipelines write it: each process (the name after the last ':') with its tools'

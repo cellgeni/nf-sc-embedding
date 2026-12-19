@@ -4,7 +4,7 @@ include { ANNDATA_ASSEMBLE } from '../../../modules/cellgeni/anndata/assemble'
 include { ANNDATA_ASSEMBLE as ANNDATA_ASSEMBLE_EMBEDDINGS } from '../../../modules/cellgeni/anndata/assemble'
 include { ANNDATA_ASSEMBLE as ANNDATA_ASSEMBLE_SHARED } from '../../../modules/cellgeni/anndata/assemble'
 include { Embedding; Neighbors; Umap; Master; Arrays; Assembled; ProcessedRow; ProcessedListing } from '../../../workflows/types'
-include { stepParams } from '../../../workflows/routes'
+include { routeEmbedding; stepParams } from '../../../workflows/routes'
 
 /*
  * ASSEMBLE: each unit's embeddings, kNN graphs and UMAPs, with a listing of each. A unit is a folder: a dataset, or
@@ -174,7 +174,8 @@ workflow ASSEMBLE {
         .map { group ->
             def made = group[1].findAll { e -> e.processed != null }.toSorted { e -> e.processed_task }
             def all = made.collect { e ->
-                def steps = e.steps.findAll { s -> s != e.steps.last() }.toList()
+                def cut = e.steps.indexOf(routeEmbedding()[e.route])
+                def steps = (0..<cut).collect { i -> e.steps[i] }.toList()
                 def keys = steps.collectMany { s -> stepParams()[s] }.toUnique().toList()
                 record(id: e.processed_task, dataset: e.dataset, dir: e.dir, task: localTask(e.processed_task, e.dataset),
                        steps: steps.join('>'), h5ad: e.processed, params: e.params.subMap(keys))

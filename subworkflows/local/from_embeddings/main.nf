@@ -41,7 +41,7 @@ workflow FROM_EMBEDDINGS {
         }
 
     // STEP 2: ANNDATA_INSPECT, once per dataset
-    // inspected: record(id, summary, n_obs, n_batches, nnz), 2, e.g. S2.gex. The counts are the text of a file
+    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz), 2, e.g. S2.gex. The counts are the text of a file
     // each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
         per_dataset.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
@@ -72,7 +72,8 @@ workflow FROM_EMBEDDINGS {
     datasets = per_dataset.join(inspected, by: 'id')
         .map { d -> record(id: d.id, name: d.name, unit: d.unit, modality: d.modality, samples: [], dir: d.dir,
                            shared: null, adata: d.adata, n_obs: d.n_obs.trim().toInteger(),
-                           n_batches: d.n_batches.trim().toInteger(), nnz: d.nnz.trim().toLong(),
+                           n_batches: d.n_batches.trim().toInteger(), n_labels: d.n_labels.trim().toInteger(),
+                           nnz: d.nnz.trim().toLong(),
                            summary: d.summary) }
 
     emit:
@@ -81,13 +82,14 @@ workflow FROM_EMBEDDINGS {
     // embeddings: Embedding, 4, e.g. S2.gex.scvi: each row with its dataset's counts and slim object, joined by
     // dataset (many rows to one); its embedding is obsm['X_<run>'] there
     embeddings: Channel<Embedding> = imported
-        .join(datasets.map { d -> record(dataset: d.id, nnz: d.nnz, n_batches: d.n_batches) }, by: 'dataset')
+        .join(datasets.map { d -> record(dataset: d.id, nnz: d.nnz, n_batches: d.n_batches, n_labels: d.n_labels) },
+              by: 'dataset')
         .join(slim.map { s -> record(dataset: s.id, slim: s.assembled) }, by: 'dataset')
         .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, unit: i.unit, modality: i.modality, dir: i.dir,
                            route: i.route,
-                           steps: [], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
+                           steps: [], tasks: [:], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
                            processed: null, processed_task: null, params: i.params, adata: i.adata, nnz: i.nnz,
-                           n_batches: i.n_batches, n_runs: i.n_runs) }
+                           n_batches: i.n_batches, n_labels: i.n_labels, n_runs: i.n_runs) }
 }
 
 // The embeddings of a dataset's slim object of imported embeddings that lack some of its cells, as messages, from the
