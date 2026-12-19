@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs pytest in a module's container image: tests/scripts/pytest_in.sh <image> [--nv] <pytest arguments>. The images
-# have no pytest, so a pip --target copy of it goes on PYTHONPATH: pytest is pure Python and the images all run
-# Python 3.12, so one copy, installed with the scanpy image's pip (the rapids-singlecell image has none), serves them
-# all. Run from the repository root.
+# have no pytest, so a pip --target copy of it goes on PYTHONPATH: pytest is pure Python, so one copy, installed with
+# the scanpy image's pip (Python 3.12; the rapids-singlecell image has none), serves them all, the scanpy 1.13 image's
+# Python 3.13 too. Run from the repository root.
 set -euo pipefail
 
 image=${1:?usage: tests/scripts/pytest_in.sh <image> [--nv] <pytest arguments>}

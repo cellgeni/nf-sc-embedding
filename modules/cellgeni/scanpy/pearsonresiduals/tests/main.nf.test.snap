@@ -1,0 +1,24 @@
+{
+    "every gene, theta 100 and clip sqrt(n)": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars_in": 1000,
+                "n_vars": 1000,
+                "params": {
+                    "counts_key": "X",
+                    "theta": 100.0,
+                    "clip": null,
+                    "selected": false
+                },
+                "clip_used": 20.0,
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T15:30:32.332527562",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

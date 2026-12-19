@@ -1,0 +1,22 @@
+{
+    "every gene, alpha estimated": {
+        "content": [
+            {
+                "n_obs": 400,
+                "n_vars_in": 1000,
+                "n_vars": 1000,
+                "params": {
+                    "counts_key": "X",
+                    "alpha": null,
+                    "selected": false
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T15:31:05.629328782",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
