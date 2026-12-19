@@ -7,8 +7,9 @@ nav_order: 5
 # Routes and steps
 {: .no_toc }
 
-A route names an embedding; each of its runs chains up to five steps: a feature selection and a normalisation,
-which the runs sheet chooses and places, a residual regression (`gex:pca`), the embedding, and a batch integration.
+A route names an embedding; each of its runs chains up to six steps: a feature selection and a normalisation,
+which the runs sheet chooses and places, a residual regression and a scaling (`gex:pca`), the embedding, and a batch
+integration.
 `gex:scanvi` and `gex:scviva` put an scVI model before their embedding, which continues it. A multiome route has one step, which embeds
 a gex run and an atac run together. A run is a route with one chain and one
 set of parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
@@ -67,11 +68,12 @@ them out gets its route's defaults (the table above).
 | `select` | `hvg` or `none` | `accessible` or `none` | the feature selection |
 | `select_on` | `counts` or `normalized` | `counts` or `normalized` | where the selection runs: before the normalisation, on the counts, or after it |
 | `regress` | obs columns joined by commas, or `none` | | a residual regression just before the PCA |
+| `scale` | `zscore`, `robust` or `none` | | a scaling of each gene just before the PCA (after the regression) |
 | `integrate` | `harmony` or `none` | `harmony` or `none` | a batch integration of the embedding |
 
 A run's steps are, in order: the selection if it runs on the counts, the normalisation, the selection if it runs on
-the normalised values, the regression, the embedding, then the integration. `none` leaves a step out; `regress` and
-`integrate` default to `none`.
+the normalised values, the regression, the scaling, the embedding, then the integration. `none` leaves a step out;
+`regress`, `scale` and `integrate` default to `none`.
 
 | Entry | Steps |
 |---|---|
@@ -81,6 +83,7 @@ the normalised values, the regression, the embedding, then the integration. `non
 | `route: atac:lsi`, `select_on: normalized` | `tfidf` → `accessible` → `lsi` |
 | `route: atac:spectral`, `normalize: none` | `accessible` → `spectral` |
 | `route: gex:pca`, `regress: total_counts` | `log1pnorm` → `hvg` → `regress` → `pca` |
+| `route: gex:pca`, `scale: robust`, `scale_by: sample` | `log1pnorm` → `hvg` → `scale` → `pca` |
 | `route: atac:lsi`, `integrate: harmony` | `accessible` → `tfidf` → `lsi` → `harmony` |
 
 Without a normalisation, `select_on` defaults to `counts`, and `normalized` is refused; with `select: none` it is
@@ -92,7 +95,7 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 |---|---|---|---|---|---|
 | `log1pnorm` | gex normalisation | `gex_counts_key`, `log1pnorm_target_sum` | scanpy | none | CPU |
 | `hvg` | gex selection | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` | scanpy | none | CPU |
-| `pca` | gex embedding | `gex_counts_key`, `pca_n_comps`, `pca_scale`, `seed`, `pca_engine` | scanpy | rapids-singlecell | CPU |
+| `pca` | gex embedding | `gex_counts_key`, `pca_n_comps`, `seed`, `pca_engine` | scanpy | rapids-singlecell | CPU |
 | `tfidf` | atac normalisation | `atac_counts_key`, `tfidf_scale_factor` | NumPy | none | CPU |
 | `accessible` | atac selection | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` | snapATAC2 | none | CPU |
 | `lsi` | atac embedding | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `seed`, `lsi_engine` | SciPy's ARPACK | CuPy | GPU |
@@ -104,6 +107,7 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 | `banksy` | gex embedding | `gex_counts_key`, `spatial_key`, `slice_key`, `banksy_lambda`, `banksy_k_geom`, `banksy_max_m`, `banksy_n_comps`, `seed` | pybanksy | none | CPU |
 | `peakvi` | atac embedding | `atac_counts_key`, `peakvi_batch_key`, `peakvi_n_hidden`, `peakvi_n_latent`, `peakvi_max_epochs`, `seed`, `peakvi_engine` | scvi-tools | scvi-tools | GPU |
 | `regress` | gex residual regression | `gex_counts_key`, `regress`, `regress_engine` | scanpy | rapids-singlecell | CPU |
+| `scale` | gex scaling | `gex_counts_key`, `scale`, `scale_by`, `scale_max_value` | scanpy, NumPy (`robust`) | none | CPU |
 | `harmony` | batch integration (both) | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `seed`, `harmony_engine` | harmonypy | rapids-singlecell | CPU |
 | `wnn` | multiome embedding | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` (and `neighbors_n_neighbors`) | muon | none | CPU |
 | `mofa` | multiome embedding | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` | mofapy2 | none | CPU |
@@ -150,6 +154,7 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `scviva` | `SCVITOOLS_SCVIVA` | `SCVITOOLS_SCVIVA` |
 | `banksy` | `PYBANKSY_BANKSY` | |
 | `regress` | `SCANPY_REGRESSOUT` | `RAPIDSSINGLECELL_REGRESSOUT` |
+| `scale` | `SCANPY_SCALE` | |
 | `harmony` | `HARMONYPY_HARMONY` | `RAPIDSSINGLECELL_HARMONY` |
 | `wnn` | `MUON_WNN` | |
 | `mofa` | `MOFAPY2_MOFA` | |

@@ -33,8 +33,8 @@ the trailing ones mostly noise.
 Let $$X$$ be the cells × genes matrix of log-normalised expression ($$n$$ cells, $$p$$ genes), and $$\mu$$ the
 genes' means.
 
-1. **Centre** each gene: $$\tilde X = X - \mathbf{1}\mu^\top$$. With `pca_scale`, also divide each gene by its
-   standard deviation and clip the values at 10, so every gene weighs the same.
+1. **Centre** each gene: $$\tilde X = X - \mathbf{1}\mu^\top$$. A run with a `scale` step has divided each gene
+   by its standard deviation (or MAD) already, so every gene weighs the same ([Scaling](../batch-correction/scaling.md)).
 2. **Truncated SVD:** $$\tilde X \approx U_k \Sigma_k V_k^\top$$, with the $$k$$ largest singular values
    $$\sigma_1 \ge \dots \ge \sigma_k$$, computed by ARPACK (Lanczos iterations) without forming
    $$\tilde X$$ densely.
@@ -49,14 +49,13 @@ selected first: without that, sequencing depth and a few highly expressed genes 
 components (`uns['pca']` in the step's output) fall off after the biological signal ends. A grid on `pca_n_comps`
 shows how the UMAP and the scib scores depend on it.
 
-**Scaling.** Without scaling (the default), highly variable genes with a large variance weigh more. Scaling gives every gene unit variance, which lifts lowly expressed genes and their noise.
+**Scaling.** Without scaling (the default), highly variable genes with a large variance weigh more. Scaling gives every gene unit variance, which lifts lowly expressed genes and their noise. It is a step of its own, `scale` ([Scaling](../batch-correction/scaling.md)), which can also scale within each sample.
 
 ## In the pipeline
 
 | Parameter | Default | |
 |---|---|---|
 | `pca_n_comps` | 50 | components; capped at one less than the number of cells or genes |
-| `pca_scale` | false | scale each gene to unit variance, clipped at 10, before the PCA |
 | `seed` | 4 | ARPACK's start vector |
 | `pca_engine` | `auto` (CPU) | `cpu` or `gpu` |
 | `gex_counts_key` | `X` | where the counts are, read when no step before normalises |

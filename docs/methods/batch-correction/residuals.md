@@ -34,7 +34,7 @@ matrix of an intercept and $$q$$ covariates:
 1. **Least squares:** $$\hat\beta_g = (C^\top C)^{-1} C^\top y_g$$.
 2. **Residuals:** $$r_g = y_g - C \hat\beta_g$$. With the intercept in $$C$$, each gene's residuals have mean 0;
    the PCA centres genes anyway.
-3. **PCA** of the residuals, after scaling each gene to unit variance (clipped at 10) if asked (`pca_scale`).
+3. **PCA** of the residuals, after scaling each gene if the run has a `scale` step ([Scaling](scaling.md)).
 
 A categorical covariate (a batch) enters as indicator columns, which removes each batch's mean per gene.
 

@@ -171,10 +171,10 @@ parameters up to that step) share an embedding, a graph and a UMAP.
 For REQ-85978's pooled RNA dataset, where `pca_grid-04` asks for the same parameters as `pca`:
 
 ```
-name,key,route,task,processed,gex_counts_key,hvg_flavor,hvg_n_top_genes,log1pnorm_target_sum,normalize,pca_engine,pca_n_comps,pca_scale,seed,select,select_on,n_dims,n_missing,device,runtime_s
-pca,X_pca,gex:pca,pca-01,hvg-01,X,seurat,5000,10000.0,log1pnorm,cpu,50,false,4,hvg,normalized,50,0,cpu,11.6
-pca_grid-02,X_pca_grid-02,gex:pca,pca-03,hvg-02,X,seurat,2000,10000.0,log1pnorm,cpu,50,false,4,hvg,normalized,50,0,cpu,6.3
-pca_grid-04,X_pca_grid-04,gex:pca,pca-01,hvg-01,X,seurat,5000,10000.0,log1pnorm,cpu,50,false,4,hvg,normalized,50,0,cpu,11.6
+name,key,route,task,processed,gex_counts_key,hvg_flavor,hvg_n_top_genes,log1pnorm_target_sum,normalize,pca_engine,pca_n_comps,seed,select,select_on,n_dims,n_missing,device,runtime_s
+pca,X_pca,gex:pca,pca-01,hvg-01,X,seurat,5000,10000.0,log1pnorm,cpu,50,4,hvg,normalized,50,0,cpu,11.6
+pca_grid-02,X_pca_grid-02,gex:pca,pca-03,hvg-02,X,seurat,2000,10000.0,log1pnorm,cpu,50,4,hvg,normalized,50,0,cpu,6.3
+pca_grid-04,X_pca_grid-04,gex:pca,pca-01,hvg-01,X,seurat,5000,10000.0,log1pnorm,cpu,50,4,hvg,normalized,50,0,cpu,11.6
 ```
 
 | Column of `neighbors/neighbors.csv` | |

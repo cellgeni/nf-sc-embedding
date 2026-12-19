@@ -79,14 +79,14 @@ steps:
 A runs-sheet entry changes them with `normalize` (a normalisation or `none`), `select` (a selection or `none`) and
 `select_on` (`counts` puts the selection before the normalisation, `normalized` after it)
 ([Feature selection](methods/selection/index.md#before-or-after-the-normalisation)), `regress` (obs columns to regress
-out before a PCA) and `integrate` (`harmony` after the embedding: [Batch correction](methods/batch-correction/index.md)).
+out before a PCA), `scale` (`zscore` or `robust` scaling of each gene before a PCA, within the groups of `scale_by`)
+and `integrate` (`harmony` after the embedding: [Batch correction](methods/batch-correction/index.md)).
 Each step writes standard AnnData for the next; the matrix an embedding reads is published in `processed/`.
 
 Routes are named for their method, not for a tool: `pca` runs scanpy on a CPU and rapids-singlecell on a GPU, and
 the tool behind a step can change without renaming the route.
 
-Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `pca_scale`, `seed`, `pca_engine` and the
-counts key). A
+Each step reads a fixed set of parameters (`pca` reads `pca_n_comps`, `seed`, `pca_engine` and the counts key). A
 runs-sheet entry fixes some of them or lists values to try; the others take the pipeline's parameters. Each
 combination of an entry's lists is a **spec** (`pca_grid-01`), and a spec on one dataset is a **run**
 (`atlas.gex.pca_grid-01`). Run names never contain parameter values: `runs.csv`, at the top of the results, maps each name to its values.

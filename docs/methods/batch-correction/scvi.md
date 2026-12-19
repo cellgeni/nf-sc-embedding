@@ -2,7 +2,7 @@
 title: scVI integration
 parent: Batch correction
 grand_parent: Methods
-nav_order: 3
+nav_order: 4
 redirect_from:
   - /batch-correction/gex/scvi/
 ---

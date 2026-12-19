@@ -26,6 +26,7 @@ nav_order: 3
 | `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
 | `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
 | `regress` | no | `gex:pca` only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
+| `scale` | no | `gex:pca` only: scale each gene before the PCA, `zscore` or `robust`, across all cells or within each group of `scale_by`, or `none` (the default) ([Scaling](../methods/batch-correction/scaling.md)) |
 | `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)) |
 | a parameter the run's steps read | no | A scalar is fixed for every run of the entry; a list is a grid axis. Left out, it takes the pipeline parameter of the same name |
 
@@ -35,12 +36,13 @@ The parameters each step reads:
 |---|---|
 | `log1pnorm` | `gex_counts_key`, `log1pnorm_target_sum` |
 | `hvg` | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` |
-| `pca` | `gex_counts_key`, `pca_n_comps`, `pca_scale`, `pca_engine`, `seed` |
+| `pca` | `gex_counts_key`, `pca_n_comps`, `pca_engine`, `seed` |
 | `tfidf` | `atac_counts_key`, `tfidf_scale_factor` |
 | `accessible` | `atac_counts_key`, `accessible_n_features`, `accessible_filter_lower_quantile`, `accessible_filter_upper_quantile` |
 | `lsi` | `atac_counts_key`, `lsi_n_comps`, `lsi_drop_first`, `lsi_engine`, `seed` |
 | `spectral` | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `spectral_engine`, `seed` |
 | `regress` | `gex_counts_key`, `regress_engine` |
+| `scale` | `gex_counts_key`, `scale_by`, `scale_max_value` |
 | `harmony` | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `harmony_engine`, `seed` |
 | `wnn` | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` |
 | `mofa` | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` |
@@ -59,7 +61,7 @@ The parameters each step reads:
 ## Steps
 
 `normalize`, `select` and `select_on` choose the steps before the embedding, `regress` adds a residual regression
-just before a PCA, and `integrate` a batch integration after the embedding. The entry's other keys must be read by
+and `scale` a scaling just before a PCA, and `integrate` a batch integration after the embedding. The entry's other keys must be read by
 those steps:
 
 | Route | Default steps | Default `normalize`, `select`, `select_on` |
@@ -82,6 +84,11 @@ those steps:
   obs: `total_counts` and `n_genes_by_counts` are computed from the counts when the obs has no such column. Several
   columns must all be numeric; one categorical column (a batch) is allowed alone. A list (`regress: [none,
   total_counts]`) is a grid axis.
+- **`scale`** puts a `scale` step just before the PCA (after the regression, if any), which then reads its scaled
+  values: `zscore` divides each gene's deviation from its mean by its standard deviation, `robust` its deviation from
+  its median by its MAD (times 1.4826). `scale_by` names an obs column whose groups are scaled separately (default:
+  all cells together), and `scale_max_value` (default 10) clips the result. `scale_by` and `scale_max_value` are read
+  only by runs that scale.
 - **`integrate: harmony`** puts a `harmony` step after the embedding, which corrects it for the obs column
   `harmony_batch_key` (default: `--batch_key`). `integrate: [none, harmony]` makes one run plain and one corrected,
   which share every task up to the embedding.
@@ -116,7 +123,7 @@ atac run of the same sheet, whose products it reads:
 
 - **`gex_run` and `atac_run` are required,** and each must name a run of its modality (not a grid's base name: one
   of its runs, `pca_grid-03`). A list is not allowed.
-- **A multiome entry has no chain keys:** `normalize`, `select`, `select_on`, `regress` and `integrate` are refused,
+- **A multiome entry has no chain keys:** `normalize`, `select`, `select_on`, `regress`, `scale` and `integrate` are refused,
   since its gex and atac runs chain their own steps.
 - **It runs on every dataset with shared cells** that its `datasets` patterns match, and where its gex and atac runs
   run too: give the three the same `datasets`.
@@ -127,12 +134,12 @@ atac run of the same sheet, whose products it reads:
 
 - **An entry makes one run per combination of its lists' values** (the cartesian product). With one combination,
   the run is named `name`; with more, `<name>-01`, `<name>-02`, …, numbered across every combination.
-  `normalize`, `select`, `select_on`, `regress` and `integrate` change slowest, in that order; then the parameters
+  `normalize`, `select`, `select_on`, `regress`, `scale` and `integrate` change slowest, in that order; then the parameters
   of each combination's steps, in the order of the lists, the last one changing fastest. `datasets` is a filter, not
   an axis.
-- **Without a `name`,** the run is named after the route's embedding step, with `_regress` when every run of the
-  entry regresses and `_harmony` when every run integrates: `pca_regress`, `lsi_harmony`. `multiome:spectral`'s runs
-  are named `multispectral`, since `spectral` names the ATAC route's.
+- **Without a `name`,** the run is named after the route's embedding step, with `_regress`, `_scale` and `_harmony`
+  when every run of the entry regresses, scales or integrates: `pca_regress`, `pca_scale`, `lsi_harmony`.
+  `multiome:spectral`'s runs are named `multispectral`, since `spectral` names the ATAC route's.
 - **Each combination of steps has its own axes:** a parameter list multiplies only the combinations whose steps read
   it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
@@ -187,7 +194,8 @@ At launch, before any task runs, the pipeline stops on:
 - an unknown route, a key none of the entry's runs reads, or a value of the wrong type (so a typo never runs);
 - a `normalize` or `select` value of another modality, or a combination the [Steps](#steps) rules refuse (a
   generative model after a normalisation it would not read);
-- `regress` on a route other than `gex:pca`, or a `regress` value with a quote or an empty column name;
+- `regress` or `scale` on a route other than `gex:pca`, a `regress` value with a quote or an empty column name, or a
+  `scale` value other than `zscore`, `robust` and `none`;
 - two entries that make the same run name, even of different modalities: give each a `name`;
 - a run named `pca_baseline` or `lsi_baseline`, the names of scib's baselines ([Scoring with scib](../guides/scib.md));
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;
@@ -200,6 +208,6 @@ At launch, before any task runs, the pipeline stops on:
   `atac_run` does not.
 
 A run that integrates batches leaves out the datasets whose batch column (`--batch_key`) has one value, with a
-warning: there is nothing to correct. The regression step stops its task on a column the dataset does not have, or
-on missing values in one, and so do the generative models on their batch, covariate and (scANVI) label columns, and
+warning: there is nothing to correct. The regression and scaling steps stop their task on a column the dataset does
+not have, or on missing values in one (and the scaling on a `scale_by` group of one cell), and so do the generative models on their batch, covariate and (scANVI) label columns, and
 on counts that are not whole numbers. scANVI keeps cells without a label.

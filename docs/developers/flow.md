@@ -69,8 +69,8 @@ The RNA runs on `atlas.gex`, and the tasks they share:
 | `pca_grid-04` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
 | `pca_baseline` | 5000 | 50 | `log1pnorm` | `hvg-01` | `pca-01` |
 
-Every run takes the route's default steps, `log1pnorm` → `hvg` → `pca`. `pca_scaled` (on the pbmc parts only) is
-`pca-05`, after the same `log1pnorm` and `hvg-01`. On `atlas.atac`, `lsi` and `lsi_baseline` run the tasks
+Every run takes the route's default steps, `log1pnorm` → `hvg` → `pca`. `pca_scaled` (on the pbmc parts only) adds
+a scaling step (`scale: zscore`): `log1pnorm` → `hvg-01` → `scale` → `pca-05`. On `atlas.atac`, `lsi` and `lsi_baseline` run the tasks
 `accessible`, `tfidf` and `lsi`, and `spectral` the same `accessible` and `tfidf` and then `spectral`. A task name is
 numbered only when its step has more than one distinct signature among the runs; a signature is the step's
 parameters and the steps before it, in order, with theirs.

@@ -21,7 +21,7 @@ share its task.
   datasets: [atlas, 'S*']         # glob patterns of dataset names (default: every dataset of the modality)
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis
   pca_n_comps: [30, 50]
-  pca_scale: true                 # a scalar is fixed
+  scale: zscore                   # a scalar is fixed: here a scaling step before the PCA
   pca_engine: gpu                 # engines too, e.g. to compare CPU and GPU
 ```
 

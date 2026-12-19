@@ -77,11 +77,12 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | `--hvg_flavor` | `seurat` | **Per run.** Highly variable gene flavour: `seurat` and `cell_ranger` select on log-normalised values, `seurat_v3` and `seurat_v3_paper` on counts (the only ones `select_on: counts` takes). |
 | `--hvg_n_top_genes` | `5000` | **Per run.** Number of highly variable genes (at least 2). |
 | `--hvg_batch_key` | | **Per run.** An obs column: select genes within each batch, then merge. |
+| `--scale_by` | | **Per run.** An obs column whose groups the scale step (runs-sheet `scale`) scales separately, such as the sample; unset, it scales across all cells. |
+| `--scale_max_value` | `10` | **Per run.** The scale step clips the scaled values to [−`scale_max_value`, `scale_max_value`]. |
 | `--pca_n_comps` | `50` | **Per run.** Principal components (at least 1; capped by the data). |
-| `--pca_scale` | `false` | **Per run.** Scale genes to unit variance, clipped at 10, before PCA. |
 
-[log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md) and
-[PCA](../methods/embedding/pca.md) explain them.
+[log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md),
+[Scaling](../methods/batch-correction/scaling.md) and [PCA](../methods/embedding/pca.md) explain them.
 
 ## ATAC: feature selection, TF-IDF, LSI, spectral embedding
 
