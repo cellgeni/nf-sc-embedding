@@ -1,6 +1,6 @@
 # cellgeni/muon/wnn
 
-WNN (weighted nearest neighbours) of a multiome dataset's RNA and ATAC embeddings (slim objects, matched by cell name) with muon on CPU: one kNN graph whose neighbours are weighted by how well each modality predicts them, and that graph's spectral embedding, obsm['X_wnn'].
+WNN (weighted nearest neighbours) of a multiome dataset's RNA and ATAC embeddings (slim objects, matched by cell name, each scaled to unit length per cell) with muon on CPU: one kNN graph whose neighbours are weighted by how well each modality predicts them, and that graph's spectral embedding, obsm['X_wnn'].
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.

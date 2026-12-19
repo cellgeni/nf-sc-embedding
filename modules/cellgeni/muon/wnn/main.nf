@@ -2,8 +2,9 @@ nextflow.enable.types = true
 
 /*
  * WNN (weighted nearest neighbours, Hao et al. 2021): one kNN graph of a multiome dataset's cells from an RNA and an
- * ATAC embedding (slim objects, matched by cell name), each cell's neighbours weighted by how well each modality
- * predicts its neighbourhood (muon's pp.neighbors), and the graph's spectral embedding. Writes a slim embedding (cell
+ * ATAC embedding (slim objects, matched by cell name, each scaled to unit length per cell as Seurat does), each
+ * cell's neighbours weighted by how well each modality predicts its neighbourhood (muon's pp.neighbors), and the
+ * graph's spectral embedding. Writes a slim embedding (cell
  * names, obsm['X_wnn'], obs gex_weight and atac_weight), the graph (obsp connectivities and distances, without each
  * cell's link to itself) and a JSON summary; cells follow the gex object's order. muon, on CPU. Options in
  * muon_wnn_args (per item) or ext.args (users): --gex-key and --atac-key (default: each object's first obsm entry),

@@ -4,9 +4,10 @@
 cell's neighbourhood (muon's pp.neighbors, after Hao et al. 2021), on CPU.
 
 --gex and --atac are slim objects (cell names and obsm), --gex-key and --atac-key their embeddings (default: each
-one's first obsm entry). The two must hold the same cells, in any order: the output follows --gex's. Each modality's
-own kNN graph is exact (--n-neighbors neighbours, scikit-learn); muon then finds each cell's multimodal neighbours
-among both modalities' 200 nearest candidates (NN-descent) and builds the WNN graph with --n-neighbors neighbours.
+one's first obsm entry). The two must hold the same cells, in any order: the output follows --gex's. Each embedding
+is scaled to unit length per cell (Seurat's l2.norm, muon's pp.l2norm), then each modality's own kNN graph is exact
+(--n-neighbors neighbours, scikit-learn); muon finds each cell's multimodal neighbours among both modalities' 200
+nearest candidates (NN-descent) and builds the WNN graph with --n-neighbors neighbours.
 
 A graph is not an embedding, so the step also embeds it: the first --n-comps nontrivial eigenvectors of the WNN
 graph's normalised Laplacian (scikit-learn's spectral_embedding, seeded by --seed), which the pipeline scores and
@@ -43,6 +44,14 @@ def read_embedding(path, key):
     if slim.obs_names.has_duplicates:
         raise SystemExit(f"{path} has duplicate cell names")
     return slim.obs_names, key, np.asarray(slim.obsm[key], dtype=np.float32)
+
+
+def unit_rows(values):
+    """Each row scaled to unit L2 norm (a row of zeros stays zero), as Seurat's FindMultiModalNeighbors does by default."""
+    import numpy as np
+
+    norms = np.linalg.norm(values, axis=1, keepdims=True)
+    return np.divide(values, norms, out=np.zeros_like(values), where=norms > 0)
 
 
 def modality(names, values, n_neighbors, seed):
@@ -109,8 +118,8 @@ def main(argv=None):
     import mudata as md
     import muon as mu
 
-    mdata = md.MuData({"gex": modality(names, gex, args.n_neighbors, args.seed),
-                       "atac": modality(names, atac, args.n_neighbors, args.seed)})
+    mdata = md.MuData({"gex": modality(names, unit_rows(gex), args.n_neighbors, args.seed),
+                       "atac": modality(names, unit_rows(atac), args.n_neighbors, args.seed)})
     mu.pp.neighbors(mdata, n_neighbors=args.n_neighbors, key_added="wnn", random_state=args.seed)
     # muon keeps each cell as its own neighbour; the neighbors modules drop the diagonal from both matrices
     connectivities, distances = (no_diagonal(mdata.obsp[f"wnn_{m}"]) for m in ("connectivities", "distances"))

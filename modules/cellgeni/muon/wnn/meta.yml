@@ -4,8 +4,8 @@ version: 0.1.0
 kind: Process
 description: >
   WNN (weighted nearest neighbours) of a multiome dataset's RNA and ATAC embeddings (slim objects, matched by cell
-  name) with muon on CPU: one kNN graph whose neighbours are weighted by how well each modality predicts them, and
-  that graph's spectral embedding, obsm['X_wnn'].
+  name, each scaled to unit length per cell) with muon on CPU: one kNN graph whose neighbours are weighted by how
+  well each modality predicts them, and that graph's spectral embedding, obsm['X_wnn'].
 keywords:
   - wnn
   - muon
