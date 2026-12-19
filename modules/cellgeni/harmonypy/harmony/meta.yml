@@ -1,0 +1,70 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/harmonypy/harmony
+version: 0.1.0
+kind: Process
+description: >
+  Harmony batch correction of a slim embedding (normally a PCA or LSI) for an obs column of the dataset, matched by
+  cell name, with harmonypy (the C++ port) on CPU; writes a slim embedding with obsm['X_harmony'].
+  cellgeni/rapidssinglecell/harmony is the GPU module, with the same options and outputs.
+keywords:
+  - harmony
+  - harmonypy
+  - batch-correction
+  - integration
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - harmonypy:
+      description: Harmony batch correction, a C++ port of the R package.
+      homepage: https://github.com/slowkow/harmonypy
+      license:
+        - GPL-3.0-or-later
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: adata
+      type: file
+      description: The dataset, whose obs holds the batch column (read without its matrices).
+      pattern: "*.{h5ad,zarr}"
+    - name: embedding
+      type: file
+      description: Slim embedding to correct (cell names and obsm).
+      pattern: "*.h5ad"
+    - name: embedding_key
+      type: string
+      description: Optional obsm key of the embedding (default its first entry).
+    - name: harmonypy_harmony_args
+      type: string
+      description: Per-item options (--batch-key, required, --theta, --max-iter, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: The corrected slim embedding, obsm['X_harmony'].
+      pattern: "*.harmony.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.harmony.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `harmonypy`.
+    - name: version
+      type: string
+      description: versions topic, the harmonypy version.

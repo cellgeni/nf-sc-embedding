@@ -1,0 +1,36 @@
+nextflow_process {
+
+    name "Test Process RAPIDSSINGLECELL_HARMONY"
+    script "../main.nf"
+    process "RAPIDSSINGLECELL_HARMONY"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "rapidssinglecell/harmony"
+
+    test("S1's 30 PCA components corrected for its two batches, on a GPU") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.harmony', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  embedding_key: 'X_pca',
+                                  rapidssinglecell_harmony_args: '--batch-key batch --theta 2.0 --max-iter 10 --seed 4',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/../../harmonypy/harmony/tests/main.nf.test.snap"))
+            def expected = cpu["S1's 30 PCA components corrected for its two batches"].content[0]
+            def same = ['key', 'input_key', 'n_obs', 'n_dims', 'n_batches', 'finite', 'params']
+            assertAll(
+                { assert process.success },
+                { assert summary.device == 'gpu' },
+                { assert summary.subMap(same) == expected.subMap(same) }
+            )
+        }
+    }
+}

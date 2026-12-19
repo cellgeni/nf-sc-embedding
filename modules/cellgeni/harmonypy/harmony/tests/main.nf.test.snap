@@ -1,0 +1,26 @@
+{
+    "S1's 30 PCA components corrected for its two batches": {
+        "content": [
+            {
+                "key": "X_harmony",
+                "input_key": "X_pca",
+                "n_obs": 400,
+                "n_dims": 30,
+                "n_batches": 2,
+                "finite": true,
+                "params": {
+                    "batch_key": "batch",
+                    "theta": 2.0,
+                    "max_iter": 10,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T00:09:35.87874001",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

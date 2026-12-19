@@ -1,0 +1,67 @@
+nextflow_process {
+
+    name "Test Process HARMONYPY_HARMONY"
+    script "../main.nf"
+    process "HARMONYPY_HARMONY"
+
+    tag "modules"
+    tag "harmonypy/harmony"
+
+    test("S1's 30 PCA components corrected for its two batches") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.harmony', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  embedding_key: 'X_pca',
+                                  harmonypy_harmony_args: '--batch-key batch --theta 2.0 --max-iter 10 --seed 4',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.rna.harmony.harmony.h5ad' },
+                { assert snapshot(summary.subMap(['key', 'input_key', 'n_obs', 'n_dims', 'n_batches', 'finite', 'params',
+                                                  'device'])).match() }
+            )
+        }
+    }
+
+    test("a batch column the object does not have") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.harmony', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  embedding_key: 'X_pca', harmonypy_harmony_args: '--batch-key no_such_column',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains('no obs column no_such_column') } || process.stderr.any { line -> line.contains('no obs column no_such_column') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna.harmony', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  embedding_key: 'X_pca', harmonypy_harmony_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.rna.harmony.harmony.h5ad'
+        }
+    }
+}
