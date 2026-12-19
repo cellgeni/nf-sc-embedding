@@ -1,0 +1,69 @@
+nextflow_process {
+
+    name "Test Process MUON_WNN"
+    script "../main.nf"
+    process "MUON_WNN"
+
+    tag "modules"
+    tag "muon/wnn"
+
+    test("S1's PCA and a second embedding of its cells, joined") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.wnn',
+                                  gex: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  atac: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  muon_wnn_args: '--gex-key X_pca --atac-key X_scvi --n-neighbors 15 --n-comps 30 --seed 4',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.shared.gex.wnn.wnn.h5ad' },
+                { assert file(out.graph).name == 'S1.shared.gex.wnn.wnn.neighbors.h5ad' },
+                { assert summary.mean_weight.gex + summary.mean_weight.atac > 0.99 },
+                { assert snapshot(summary.subMap(['key', 'input_keys', 'n_obs', 'n_dims', 'n_neighbors', 'finite',
+                                                  'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("an obsm key the object does not have") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.wnn',
+                                  gex: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  atac: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  muon_wnn_args: '--gex-key X_pca --atac-key X_none', output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.wnn',
+                                  gex: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  atac: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                                  muon_wnn_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.shared.gex.wnn.wnn.h5ad'
+        }
+    }
+}

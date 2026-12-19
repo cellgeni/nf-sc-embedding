@@ -1,0 +1,71 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/muon/wnn
+version: 0.1.0
+kind: Process
+description: >
+  WNN (weighted nearest neighbours) of a multiome dataset's RNA and ATAC embeddings (slim objects, matched by cell
+  name) with muon on CPU: one kNN graph whose neighbours are weighted by how well each modality predicts them, and
+  that graph's spectral embedding, obsm['X_wnn'].
+keywords:
+  - wnn
+  - muon
+  - multiome
+  - integration
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - muon:
+      description: Multimodal omics analysis framework; its pp.neighbors computes WNN.
+      homepage: https://github.com/scverse/muon
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: gex
+      type: file
+      description: Slim object with the RNA embedding (cell names and obsm).
+      pattern: "*.h5ad"
+    - name: atac
+      type: file
+      description: Slim object with the ATAC embedding, on the same cells.
+      pattern: "*.h5ad"
+    - name: muon_wnn_args
+      type: string
+      description: Per-item options (--gex-key, --atac-key, --n-neighbors, --n-comps, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_wnn'], with obs gex_weight and atac_weight (each cell's modality weights).
+      pattern: "*.wnn.h5ad"
+    - name: graph
+      type: file
+      description: The WNN graph, obsp connectivities and distances without each cell's link to itself.
+      pattern: "*.wnn.neighbors.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.wnn.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `muon`.
+    - name: version
+      type: string
+      description: versions topic, the muon version.

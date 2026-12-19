@@ -1,0 +1,28 @@
+{
+    "S1's PCA and a second embedding of its cells, joined": {
+        "content": [
+            {
+                "key": "X_wnn",
+                "input_keys": {
+                    "gex": "X_pca",
+                    "atac": "X_scvi"
+                },
+                "n_obs": 400,
+                "n_dims": 30,
+                "n_neighbors": 15,
+                "finite": true,
+                "params": {
+                    "n_neighbors": 15,
+                    "n_comps": 30,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T01:13:45.604751718",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
