@@ -73,6 +73,10 @@ labels by construction.
 
 {% include pbmc10k.md modality="gex" runs="scvi,scanvi" %}
 
+In ten epochs, scANVI separates the T-cell subsets further than scVI: the effector-memory cytotoxic and the MAIT
+cells form a group beside the helper T cells, and the naive cytotoxic cells sit at one edge. That separation comes
+from the labels; it is not evidence that the expression separates them.
+
 ## References
 
 - Xu et al. 2021, Probabilistic harmonization and annotation of single-cell transcriptomics data with deep generative

@@ -72,6 +72,10 @@ PeakVI on the counts of the 100,000 peaks LSI reads, trained on a GPU, next to L
 
 {% include pbmc10k.md modality="atac" runs="lsi,peakvi" %}
 
+PeakVI's 17 dimensions (its default, from the number of peaks) separate the groups LSI's 50 do: the B cells, the
+monocytes with the DC2, the NK cells and the pDCs apart, the T cells together, with the naive cytotoxic T cells to
+one side. Early stopping ended its training at epoch 131 of 500.
+
 ## References
 
 - Ashuach, Reidenbach, Gayoso & Yosef 2022, PeakVI: a deep generative model for single-cell chromatin accessibility

@@ -50,6 +50,30 @@
         "scipy": "1.18.1"
       }
     },
+    "peakvi": {
+      "device": "gpu",
+      "figure": "assets/pbmc10k/atac.peakvi.png",
+      "key": "X_peakvi",
+      "n_dims": 17,
+      "n_obs": 10849,
+      "params": {
+        "batch_key": null,
+        "counts_key": "X",
+        "max_epochs": 500,
+        "n_hidden": 316,
+        "n_latent": 17,
+        "seed": 4
+      },
+      "route": "atac:peakvi",
+      "runtime_s": 366.1,
+      "step": "peakvi",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scvi-tools": "1.5.3",
+        "torch": "2.12.1"
+      }
+    },
     "spectral": {
       "device": "cpu",
       "figure": "assets/pbmc10k/atac.spectral.png",
@@ -144,6 +168,155 @@
         "anndata": "0.13.4",
         "python": "3.12.16",
         "scanpy": "1.12.6"
+      }
+    },
+    "scanvi": {
+      "device": "gpu",
+      "figure": "assets/pbmc10k/gex.scanvi.png",
+      "key": "X_scanvi",
+      "n_dims": 10,
+      "n_obs": 10849,
+      "params": {
+        "counts_key": "X",
+        "label_key": "celltype",
+        "max_epochs": null,
+        "seed": 4
+      },
+      "route": "gex:scanvi",
+      "runtime_s": 24.2,
+      "step": "scanvi",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scvi-tools": "1.5.3",
+        "torch": "2.12.1"
+      }
+    },
+    "scvi": {
+      "device": "gpu",
+      "figure": "assets/pbmc10k/gex.scvi.png",
+      "key": "X_scvi",
+      "n_dims": 10,
+      "n_obs": 10849,
+      "params": {
+        "batch_key": null,
+        "batch_size": 128,
+        "categorical_covariate_keys": [],
+        "continuous_covariate_keys": [],
+        "counts_key": "X",
+        "dropout_rate": 0.1,
+        "gene_likelihood": "zinb",
+        "lr": 0.001,
+        "max_epochs": null,
+        "n_hidden": 128,
+        "n_latent": 10,
+        "n_layers": 1,
+        "seed": 4
+      },
+      "route": "gex:scvi",
+      "runtime_s": 218.9,
+      "step": "scvi",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "scvi-tools": "1.5.3",
+        "torch": "2.12.1"
+      }
+    }
+  },
+  "multiome": {
+    "mofa": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/multiome.mofa.png",
+      "key": "X_mofa",
+      "n_dims": 10,
+      "n_obs": 10849,
+      "params": {
+        "atac_key": "X",
+        "gex_key": "X",
+        "n_factors": 10,
+        "seed": 4
+      },
+      "route": "multiome:mofa",
+      "runtime_s": 29773.8,
+      "step": "mofa",
+      "versions": {
+        "anndata": "0.13.4",
+        "mofapy2": "0.7.5",
+        "mudata": "0.4.2",
+        "muon": "0.2.2",
+        "python": "3.12.16"
+      }
+    },
+    "multispectral": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/multiome.multispectral.png",
+      "key": "X_multispectral",
+      "n_dims": 30,
+      "n_obs": 10849,
+      "params": {
+        "atac_key": "X",
+        "gex_key": "X",
+        "n_comps": 30,
+        "seed": 4,
+        "weighted_by_sd": true
+      },
+      "route": "multiome:spectral",
+      "runtime_s": 168.2,
+      "step": "multispectral",
+      "versions": {
+        "anndata": "0.13.4",
+        "python": "3.12.16",
+        "snapatac2": "2.10.0"
+      }
+    },
+    "multivi": {
+      "device": "gpu",
+      "figure": "assets/pbmc10k/multiome.multivi.png",
+      "key": "X_multivi",
+      "n_dims": 11,
+      "n_obs": 10849,
+      "params": {
+        "atac_key": "X",
+        "batch_key": null,
+        "gex_key": "X",
+        "max_epochs": 500,
+        "n_hidden": 128,
+        "n_latent": 11,
+        "seed": 4
+      },
+      "route": "multiome:multivi",
+      "runtime_s": 770.8,
+      "step": "multivi",
+      "versions": {
+        "anndata": "0.13.4",
+        "mudata": "0.4.2",
+        "python": "3.12.16",
+        "scvi-tools": "1.5.3",
+        "torch": "2.12.1"
+      }
+    },
+    "wnn": {
+      "device": "cpu",
+      "figure": "assets/pbmc10k/multiome.wnn.png",
+      "key": "X_wnn",
+      "n_dims": 30,
+      "n_obs": 10849,
+      "params": {
+        "n_comps": 30,
+        "n_neighbors": 15,
+        "seed": 4
+      },
+      "route": "multiome:wnn",
+      "runtime_s": 207.3,
+      "step": "wnn",
+      "versions": {
+        "anndata": "0.13.4",
+        "mudata": "0.4.2",
+        "muon": "0.2.2",
+        "python": "3.12.16",
+        "scanpy": "1.12.5",
+        "scikit-learn": "1.10.0"
       }
     }
   }

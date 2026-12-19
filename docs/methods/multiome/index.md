@@ -74,9 +74,15 @@ dataset where the multiome run applies but its gex or atac run does not ([Runs s
 
 ## On PBMC10K
 
-The three methods on PBMC10K's 10,849 cells, from the `pca` (RNA) and `lsi` (ATAC) runs, which are shown with them.
+The four methods on PBMC10K's 10,849 cells, shown with the runs they read: WNN, MOFA+ and the joint spectral
+embedding read the `pca` (RNA) and `lsi` (ATAC) runs, MultiVI the `scvi` and `peakvi` runs' features.
 
-{% include pbmc10k.md modality="multiome" runs="wnn,mofa,multispectral" compare=true %}
+{% include pbmc10k.md modality="multiome" runs="wnn,mofa,multispectral,multivi" compare=true %}
+
+Every embedding, of one modality or both, keeps the B cells, the myeloid cells (classical and non-classical
+monocytes, DC2) and the pDCs apart, and puts the T-cell subsets in one group, with the NK cells beside or within
+it. The four joint methods agree on that. MOFA+ took 8 h on the CPU and the others 3 to 13 min ([MOFA+](mofa.md)
+explains its cost).
 
 ## References
 

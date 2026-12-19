@@ -74,6 +74,10 @@ MultiVI from the scVI and PeakVI runs' features, trained on a GPU, on the 10,849
 
 {% include pbmc10k.md modality="multiome" runs="multivi" %}
 
+MultiVI separates the groups both of its inputs do, the B cells, the myeloid cells, the NK cells and the pDCs, and
+sets the naive cytotoxic T cells apart from the other T cells, as PeakVI does. Early stopping ended its training at
+epoch 229 of 500. The [Multiome](index.md#on-pbmc10k) page shows it beside the `scvi` and `peakvi` runs it reads.
+
 ## References
 
 - Ashuach et al. 2023, MultiVI: deep generative model for the integration of multimodal data, *Nature Methods*

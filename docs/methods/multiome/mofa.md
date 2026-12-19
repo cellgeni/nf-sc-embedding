@@ -50,11 +50,13 @@ Both matrices enter as Gaussian, after their normalisation: MOFA+'s Bernoulli an
 counts, but the pipeline keeps the normalisation in the runs.
 
 **Its cost:** mofapy2 holds both matrices dense, in float32, with copies: about 17 bytes per cell and feature. On
-PBMC10K's 10,849 cells, 5,000 genes and 100,000 peaks (4.6 GB as one dense matrix) it peaked at 19.5 GB.
+PBMC10K's 10,849 cells, 5,000 genes and 100,000 peaks (4.6 GB as one dense matrix) it peaked at 19.7 GB and took
+8 h 16 min to converge, keeping 1.3 of its 8 CPUs busy on average: mofapy2's updates run mostly on one core.
 
 {: .warning }
 MOFA+ is not recommended for large datasets: 100,000 cells with 5,000 genes and 100,000 peaks would need about
-180 GB. Use fewer peaks (`accessible_n_features` in the atac run) or another method.
+180 GB, and its time grows with the cells times the features too. Use fewer peaks (`accessible_n_features` in the
+atac run) or another method.
 
 ## In the pipeline
 

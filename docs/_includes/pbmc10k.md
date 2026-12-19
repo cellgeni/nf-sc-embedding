@@ -1,6 +1,6 @@
 {% comment %}
 PBMC10K figures and numbers of some runs, from _data/pbmc10k.json (written by _scripts/pbmc10k/collect_figures.py).
-  modality: gex or atac
+  modality: gex, atac or multiome (the runs of a multiome route)
   runs:     comma-separated run names, e.g. "lsi,lsi_drop_first"
   compare:  true to show the modality's comparison figure (every run side by side) instead of each run's figure
 {% endcomment %}

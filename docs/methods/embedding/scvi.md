@@ -93,6 +93,10 @@ scVI at its defaults, on the counts of the 5,000 highly variable genes the PCA r
 
 {% include pbmc10k.md modality="gex" runs="scvi" %}
 
+scVI trained for 400 epochs (its heuristic for 10,849 cells). Its ten dimensions keep the groups the PCA's fifty
+do: the B cells, the myeloid cells, the NK cells and the pDCs apart, and the T-cell subsets together in one group.
+GPU UMAPs differ between GPU models, so compare runs by their groups rather than their coordinates.
+
 ## References
 
 - Lopez, Regier, Cole, Jordan & Yosef 2018, Deep generative modeling for single-cell transcriptomics, *Nature
