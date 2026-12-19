@@ -7,6 +7,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 |---|---|---|
 | [samplesheet.csv](samplesheet.csv) | `--input` | The input objects, and how they make datasets |
 | [runs.yml](runs.yml) | `--runs` | The embeddings to compute, with hyperparameter grids |
+| [runs_scvi_grid.yml](runs_scvi_grid.yml) | `--runs` | tic-4101's 36 scVI configurations as one grid |
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
 | [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
 | [req85978_samplesheet.csv](req85978_samplesheet.csv), [req85978_runs.yml](req85978_runs.yml), [req85978.config](req85978.config) | `-c req85978.config` | A real run on the Sanger farm (below) |
@@ -167,7 +168,9 @@ sequencing batch. They are checked at the end of every development phase, on top
 
 Every gex dataset gets `pca`, the `pca_grid` runs and `pca_regress` (depth regressed out before the PCA), every ATAC
 dataset `lsi` and `spectral`, and `sko`, the only dataset with several samples, Harmony on its PCA (`pca_harmony` on
-the CPU, `pca_harmony_gpu` on the GPU) and on its LSI (`lsi_harmony`).
+the CPU, `pca_harmony_gpu` on the GPU) and on its LSI (`lsi_harmony`), and the generative models, trained on the GPU
+and corrected for `sample_id`: `scvi`, `scanvi` (with the cell types, continuing `scvi`'s model) and `peakvi`. Their
+models are in `sko/gex/models/` and `sko/atac/models/`.
 
 `sko` is multiome too, but its RNA and ATAC come from different rows (`sko4` gives its ATAC), so no sample is paired
 in it: `--multiome_mode all` leaves it out of the shared runs, with a warning, and the default `shared` would stop the

@@ -1,6 +1,7 @@
 # Runs sheet of the REQ-85978 example (req85978.config): PCA with the pipeline's parameters and a 2 x 2 grid on every
-# gex dataset, LSI and spectral on every ATAC dataset, a residual regression of depth before the PCA, and Harmony on
-# the four pooled samples (sko), on each engine for PCA. --scib adds pca_baseline and lsi_baseline.
+# gex dataset, LSI and spectral on every ATAC dataset, a residual regression of depth before the PCA, Harmony on the
+# four pooled samples (sko), on each engine for PCA, and the generative models on sko, on the GPU: scVI, scANVI with
+# the cell types (sharing scVI's model) and PeakVI. --scib adds pca_baseline and lsi_baseline.
 - route: gex:pca
 
 - route: gex:pca
@@ -27,4 +28,13 @@
 
 - route: atac:lsi
   integrate: harmony
+  datasets: [sko]
+
+- route: gex:scvi
+  datasets: [sko]
+
+- route: gex:scanvi
+  datasets: [sko]
+
+- route: atac:peakvi
   datasets: [sko]

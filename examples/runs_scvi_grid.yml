@@ -1,0 +1,20 @@
+# The tic-4101 scVI search as a runs sheet: 36 configurations (3 x 3 x 2 x 2) of one entry, scvi_grid-01 to -36, on
+# the GPU. tic-4101 trained 100 epochs of minibatches of 512 cells at learning rate 0.0001, on a batch column that
+# combined several covariates (give it with scvi_batch_key). Genes: seurat_v3 on the counts within batches, the
+# selection scvi-tools' tutorials use (tic-4101 had its own; normalize: none, since scVI reads the counts). The
+# models are published in each folder's models/tasks/, one per configuration.
+- route: gex:scvi
+  name: scvi_grid
+  normalize: none
+  hvg_flavor: seurat_v3
+  hvg_n_top_genes: 5000
+  hvg_batch_key: sample
+  scvi_batch_key: sample
+  scvi_n_hidden: [512, 1024, 2048]
+  scvi_n_latent: [26, 28, 30]
+  scvi_n_layers: [2, 3]
+  scvi_gene_likelihood: [zinb, nb]
+  scvi_dropout_rate: 0.1
+  scvi_lr: 0.0001
+  scvi_batch_size: 512
+  scvi_max_epochs: 100
