@@ -58,6 +58,24 @@ nextflow_process {
         }
     }
 
+    test("a pearson_residuals mask within batches, counts from a layer") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna_layercounts.h5ad", checkIfExists: true),
+                                  normalized: null, scanpy_hvg_args: '--counts-key layers/counts --flavor pearson_residuals --n-top-genes 300 --batch-key batch',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assert process.success
+            assert summary.n_selected == 300
+            assert summary.params.flavor == 'pearson_residuals'
+        }
+    }
+
     test("seurat without a normalised object is refused") {
         when {
             process {

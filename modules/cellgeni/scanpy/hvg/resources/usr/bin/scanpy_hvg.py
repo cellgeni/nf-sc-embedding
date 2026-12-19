@@ -6,8 +6,9 @@ var['selected'] and the selection statistics, and no cells. With --normalized (t
 the selected genes of that object instead: X float32 CSR, the cell names and the statistics. Also <prefix>.hvg.json,
 a summary. CPU only.
 
-Flavours seurat and cell_ranger select on log-normalised values, so they need --normalized; seurat_v3 and
-seurat_v3_paper select on the counts. --batch-key selects within each batch and merges. Counts are read from
+Flavours seurat and cell_ranger select on log-normalised values, so they need --normalized; seurat_v3,
+seurat_v3_paper and pearson_residuals (scanpy's experimental highly_variable_genes: the genes whose analytic Pearson
+residuals vary most, with scanpy's theta 100 and clipping) select on the counts. --batch-key selects within each batch and merges. Counts are read from
 --adata's --counts-key (X, layers/<name> or raw/X) and must be whole numbers. Genes without counts are never selected:
 they are left out before the selection, as scanpy's recipe_zheng17 does. cell_ranger bins genes by percentiles of their
 mean, which fails when more than 10% of them have no counts (pandas: "Bin edges must be unique") and otherwise skews
@@ -23,7 +24,7 @@ import platform
 import sys
 import time
 
-COUNT_FLAVORS = ("seurat_v3", "seurat_v3_paper")
+COUNT_FLAVORS = ("seurat_v3", "seurat_v3_paper", "pearson_residuals")
 log = logging.getLogger("hvg")
 
 
@@ -144,8 +145,12 @@ def main(argv=None):
         if args.batch_key not in obs:
             raise SystemExit(f"--batch-key {args.batch_key} is not an obs column")
         adata.obs[args.batch_key] = pd.Categorical(obs[args.batch_key].astype(str).to_numpy())
-    sc.pp.highly_variable_genes(adata, flavor=args.flavor, n_top_genes=args.n_top_genes, batch_key=args.batch_key,
-                                layer="counts" if args.flavor in COUNT_FLAVORS else None)
+    if args.flavor == "pearson_residuals":
+        sc.experimental.pp.highly_variable_genes(adata, flavor="pearson_residuals", n_top_genes=args.n_top_genes,
+                                                 batch_key=args.batch_key, layer="counts")
+    else:
+        sc.pp.highly_variable_genes(adata, flavor=args.flavor, n_top_genes=args.n_top_genes, batch_key=args.batch_key,
+                                    layer="counts" if args.flavor in COUNT_FLAVORS else None)
 
     # Genes left out get no statistics: NaN, or False in a boolean column (an object column of NaN and booleans would
     # not write)

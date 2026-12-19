@@ -3,10 +3,10 @@ nextflow.enable.types = true
 /*
  * Select highly variable genes with scanpy. Without `normalized`, into a feature mask: every gene with var['selected']
  * and the selection statistics, and no cells. With `normalized` (from scanpy/log1pnorm), into the selected genes of
- * that object. seurat and cell_ranger select on the normalised values, so they need it; seurat_v3 and seurat_v3_paper
- * select on the counts of `adata`. CPU only. Options in scanpy_hvg_args (per item) or ext.args (users): --counts-key
- * (default X), --flavor (seurat, cell_ranger, seurat_v3, seurat_v3_paper), --n-top-genes (default 5000),
- * --batch-key.
+ * that object. seurat and cell_ranger select on the normalised values, so they need it; seurat_v3, seurat_v3_paper and
+ * pearson_residuals (scanpy's experimental highly_variable_genes) select on the counts of `adata`. CPU only. Options
+ * in scanpy_hvg_args (per item) or ext.args (users): --counts-key (default X), --flavor (seurat, cell_ranger,
+ * seurat_v3, seurat_v3_paper, pearson_residuals), --n-top-genes (default 5000), --batch-key.
  * `nnz`, the stored values of the input's largest matrix (from anndata/inspect), is for memory config.
  */
 process SCANPY_HVG {
