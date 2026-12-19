@@ -14,7 +14,7 @@ include { routeEmbedding; stepParams } from '../../../workflows/routes'
  * processed matrix it read); each embedding and UMAP as a numpy file and each graph as two npz files (rows in the slim
  * object's cell order, which obs_names.txt gives); and the processed matrices its embeddings read, with a listing of
  * them. A shared folder's slim object is not published: each of its datasets instead gets its counts object with its
- * own runs' obsm entries. With --assemble, every other unit also gets a copy of its counts object with the obsm
+ * own runs' obsm entries and the folder's multiome runs'. With --assemble, every other unit also gets a copy of its counts object with the obsm
  * entries. Graphs are never put in an object.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
@@ -24,8 +24,8 @@ include { routeEmbedding; stepParams } from '../../../workflows/routes'
  *                                          (--slim --arrays)
  *   STEP 3   ANNDATA_ASSEMBLE              once per unit of one dataset, with --assemble: the counts object with the
  *                                          obsm entries
- *            ANNDATA_ASSEMBLE_SHARED       once per dataset of a shared folder: its counts object with its runs' obsm
- *                                          entries
+ *            ANNDATA_ASSEMBLE_SHARED       once per dataset of a shared folder: its counts object with its runs' and
+ *                                          the multiome runs' obsm entries
  *   STEP 4   back to runs                  each run picks up its numpy and npz files
  *   STEP 5   processed matrices            once per unit: the matrices its embeddings read, one per task that wrote
  *                                          one, and their listing
@@ -85,7 +85,7 @@ workflow ASSEMBLE {
                     .toUnique().toSorted()
                 def fields = columns.inject(p.fixed) { acc, k -> "${acc};${k}=${p.params[k] ?: ''}" }
                 record(dataset: p.dataset, adata: p.adata, group: p.group, name: p.name, file: p.file, key: p.key,
-                       target: p.target, fields: fields, summaries: p.summaries)
+                       target: p.target, fields: fields, summaries: p.summaries, joint: p.modality == 'multiome')
             }.toList()
             def gex = sorted.find { p -> p.modality == 'gex' } ?: sorted[0]
             record(unit: "${group[0]}", dir: sorted[0].dir, adata: gex.adata,
@@ -126,11 +126,13 @@ workflow ASSEMBLE {
             }
     )
     // shared_sets: record(id, dir, adata, parts), 6, e.g. atlas.shared.gex: each dataset of a shared folder with its
-    // own runs' obsm entries (graphs left out)
+    // own runs' obsm entries and the multiome runs' (which are runs of the gex dataset; graphs left out), its own
+    // first
     shared_sets = per_unit.filter { d -> !d.own }
         .flatMap { d ->
             d.parts.collect { p -> p.dataset }.toUnique().collect { dataset ->
-                def entries = d.parts.findAll { p -> p.dataset == dataset && p.key != 'obsp' }.toList()
+                def entries = d.parts.findAll { p -> p.dataset == dataset && p.key != 'obsp' }.toList() +
+                    d.parts.findAll { p -> p.joint && p.dataset != dataset && p.key != 'obsp' }.toList()
                 record(id: dataset, dir: d.dir, adata: entries[0].adata, parts: entries)
             }.toList()
         }

@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/cellgeni/nf-sc-embedding/main/assets/schema_runs.json",
   "title": "cellgeni/nf-sc-embedding runs sheet",
-  "description": "One entry per route and grid (YAML or JSON list). A list value is a grid axis, a scalar is fixed, a missing key takes the pipeline parameter of the same name. normalize and select pick a run's normalisation and feature selection (none leaves the step out) and select_on places the selection before (counts) or after (normalized) the normalisation; regress (gex) names obs columns, joined by commas, to regress out of each gene before the PCA, and integrate a batch integration of the embedding (harmony); left out, they take the route's defaults (none for both). Every property is marked `meta`, so the pipeline reads each entry as a map of the keys it gives.",
+  "description": "One entry per route and grid (YAML or JSON list). A list value is a grid axis, a scalar is fixed, a missing key takes the pipeline parameter of the same name. normalize and select pick a run's normalisation and feature selection (none leaves the step out) and select_on places the selection before (counts) or after (normalized) the normalisation; regress (gex) names obs columns, joined by commas, to regress out of each gene before the PCA, and integrate a batch integration of the embedding (harmony); left out, they take the route's defaults (none for both). A multiome route (multiome:wnn, multiome:mofa, multiome:spectral) embeds a shared-cell folder's two modalities together from the runs its gex_run and atac_run name, and takes none of those. Every property is marked `meta`, so the pipeline reads each entry as a map of the keys it gives.",
   "type": "array",
   "items": {
     "type": "object",
     "additionalProperties": false,
     "required": ["route"],
     "properties": {
-      "route": { "type": "string", "enum": ["gex:pca", "atac:lsi", "atac:spectral"], "meta": ["route"] },
+      "route": { "type": "string", "enum": ["gex:pca", "atac:lsi", "atac:spectral", "multiome:wnn", "multiome:mofa", "multiome:spectral"], "meta": ["route"] },
       "name": { "type": "string", "pattern": "^[A-Za-z0-9_]+$", "errorMessage": "name must be letters, digits or '_'", "meta": ["name"] },
       "datasets": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9_.*?-]+$" }, "meta": ["datasets"] },
       "normalize": { "type": ["string", "array"], "items": { "type": "string", "enum": ["log1pnorm", "tfidf", "none"] }, "meta": ["normalize"] },
@@ -17,6 +17,8 @@
       "select_on": { "type": ["string", "array"], "items": { "type": "string", "enum": ["counts", "normalized"] }, "meta": ["select_on"] },
       "regress": { "type": ["string", "array"], "items": { "type": "string", "pattern": "^[^',]+(,[^',]+)*$" }, "errorMessage": "regress takes obs column names joined by commas, or none", "meta": ["regress"] },
       "integrate": { "type": ["string", "array"], "items": { "type": "string", "enum": ["harmony", "none"] }, "meta": ["integrate"] },
+      "gex_run": { "type": ["string", "array"], "items": { "type": "string", "pattern": "^[A-Za-z0-9_]+(-[0-9]{2,})?$" }, "errorMessage": "gex_run names a gex run of the runs sheet", "meta": ["gex_run"] },
+      "atac_run": { "type": ["string", "array"], "items": { "type": "string", "pattern": "^[A-Za-z0-9_]+(-[0-9]{2,})?$" }, "errorMessage": "atac_run names an atac run of the runs sheet", "meta": ["atac_run"] },
       "gex_counts_key": { "type": ["string", "array"], "items": { "type": "string" }, "meta": ["gex_counts_key"] },
       "log1pnorm_target_sum": { "type": ["number", "array"], "items": { "type": "number" }, "meta": ["log1pnorm_target_sum"] },
       "hvg_flavor": { "type": ["string", "array"], "items": { "type": "string", "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"] }, "meta": ["hvg_flavor"] },
@@ -41,6 +43,10 @@
       "harmony_theta": { "type": ["number", "array"], "items": { "type": "number", "minimum": 0 }, "meta": ["harmony_theta"] },
       "harmony_max_iter": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 }, "meta": ["harmony_max_iter"] },
       "harmony_engine": { "type": ["string", "array"], "items": { "type": "string", "enum": ["cpu", "gpu", "auto"] }, "meta": ["harmony_engine"] },
+      "wnn_n_comps": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 }, "meta": ["wnn_n_comps"] },
+      "mofa_n_factors": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 }, "meta": ["mofa_n_factors"] },
+      "multispectral_n_comps": { "type": ["integer", "array"], "items": { "type": "integer", "minimum": 1 }, "meta": ["multispectral_n_comps"] },
+      "multispectral_weighted_by_sd": { "type": ["boolean", "array"], "items": { "type": "boolean" }, "meta": ["multispectral_weighted_by_sd"] },
       "seed": { "type": ["integer", "array"], "items": { "type": "integer" }, "meta": ["seed"] }
     }
   }

@@ -187,6 +187,30 @@
         "harmony_max_iter": { "type": "integer", "default": 10, "minimum": 1, "description": "Harmony's maximum iterations." }
       }
     },
+    "multiome_options": {
+      "title": "Multiome integration",
+      "type": "object",
+      "fa_icon": "fas fa-link",
+      "description": "The runs sheet's multiome routes embed both modalities of a shared-cell folder together, from a gex run and an atac run of it (gex_run, atac_run).",
+      "properties": {
+        "wnn_n_comps": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "description": "Dimensions of the WNN graph's spectral embedding (multiome:wnn).",
+          "help_text": "WNN's neighbours per cell are the kNN graph's (--neighbors_n_neighbors), and its graph stands in for the run's kNN graph."
+        },
+        "mofa_n_factors": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "description": "MOFA+ factors (multiome:mofa).",
+          "help_text": "MOFA+ holds both matrices dense in memory: cells x (genes + peaks) x 4 bytes."
+        },
+        "multispectral_n_comps": { "type": "integer", "default": 30, "minimum": 1, "description": "Dimensions of the joint spectral embedding (multiome:spectral)." },
+        "multispectral_weighted_by_sd": { "type": "boolean", "default": true, "description": "Keep positive eigenvalues only and scale vectors by their square roots (multiome:spectral)." }
+      }
+    },
     "neighbors_options": {
       "title": "kNN graph",
       "type": "object",
@@ -279,6 +303,7 @@
     { "$ref": "#/$defs/gex_options" },
     { "$ref": "#/$defs/atac_options" },
     { "$ref": "#/$defs/integration_options" },
+    { "$ref": "#/$defs/multiome_options" },
     { "$ref": "#/$defs/neighbors_options" },
     { "$ref": "#/$defs/figure_options" },
     { "$ref": "#/$defs/scib_options" },

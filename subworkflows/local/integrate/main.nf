@@ -57,14 +57,16 @@ workflow INTEGRATE {
                 .map { e -> record(harmony_task: "${e.dataset}.${e.tasks['harmony']}", id: e.id, run: e.run,
                                    dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir, route: e.route,
                                    steps: e.steps, tasks: e.tasks, summaries: e.summaries, processed: e.processed,
-                                   processed_task: e.processed_task, params: e.params, adata: e.adata, nnz: e.nnz,
+                                   processed_task: e.processed_task, selected: e.selected, params: e.params, adata: e.adata,
+                                   nnz: e.nnz,
                                    n_batches: e.n_batches, n_labels: e.n_labels, n_runs: e.n_runs) }
                 .join(corrected.map { c -> record(harmony_task: c.id, corrected: c.embedding, summary: c.summary) },
                       by: 'harmony_task')
                 .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality,
                                    dir: e.dir, route: e.route, steps: e.steps, tasks: e.tasks, task: e.harmony_task,
                                    key: 'X_harmony', embedding: e.corrected, summaries: e.summaries + [e.summary],
-                                   processed: e.processed, processed_task: e.processed_task, params: e.params,
+                                   processed: e.processed, processed_task: e.processed_task, selected: e.selected,
+                                   graph: null, params: e.params,
                                    adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_labels: e.n_labels,
                                    n_runs: e.n_runs) }
         )

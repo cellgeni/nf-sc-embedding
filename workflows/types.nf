@@ -124,8 +124,10 @@ record Dataset {
 }
 
 // One run on one dataset; id = <dataset>.<run>. It carries what later steps need from its dataset (unit, adata, nnz,
-// n_batches, n_labels) and how many runs its unit has (n_runs, both modalities' in a shared folder): steps that gather
-// a unit's runs go on as soon as that many have arrived. steps, tasks and params come from its RunSpec.
+// n_batches, n_labels) and how many runs its unit has (n_runs, both modalities' and the multiome runs in a shared
+// folder): steps that gather a unit's runs go on as soon as that many have arrived. steps, tasks and params come from
+// its RunSpec. A multiome run (modality multiome) is a run of its shared folder's gex dataset (dataset
+// <name>.shared.gex, adata its counts object), and its params name its two input runs (gex_run, atac_run).
 record Run {
     id: String
     run: String
@@ -150,9 +152,11 @@ record Run {
 // and tasks their task names (its RunSpec's), summaries the step summaries of its tasks in that order (e.g.
 // log1pnorm, hvg, pca, harmony), params the run's resolved parameters (its RunSpec's). processed is the matrix the
 // route's embedding step read, written by the task processed_task (the step before it), or null when it read the
-// counts object. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is obsm['X_<run>'] of its dataset's slim
-// object of imported embeddings, its task is its own id, and it has no steps, tasks, summaries, parameters or
-// processed matrix.
+// counts object; selected is the feature mask it read that matrix through (a selection on the counts that no
+// normalisation followed), else null. graph is a kNN graph the embedding step made itself (WNN's), which NEIGHBORS
+// takes instead of computing one, else null. An embedding from the embeddings sheet (FROM_EMBEDDINGS) is
+// obsm['X_<run>'] of its dataset's slim object of imported embeddings, its task is its own id, and it has no steps,
+// tasks, summaries, parameters, processed matrix, mask or graph.
 record Embedding {
     id: String
     run: String
@@ -169,6 +173,8 @@ record Embedding {
     summaries: List<Path>
     processed: Path?
     processed_task: String?
+    selected: Path?
+    graph: Path?
     params: Map<String, String>
     adata: Path
     nnz: Long

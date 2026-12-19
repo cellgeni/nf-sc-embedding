@@ -175,15 +175,17 @@ workflow EMBED_ATAC {
     )
     spectral = spectral_cpu.mix(spectral_gpu)
 
-    // embedded: record(task, key, embedding, summaries, processed, processed_task), one per embedding task, 2 on
-    // atlas.atac: atlas.atac.lsi (X_lsi) and atlas.atac.spectral (X_spectral), each output joined back on its input
-    // by id, with the matrix it read and the task that wrote it (atlas.atac.tfidf), none when it read the counts
+    // embedded: record(task, key, embedding, summaries, processed, processed_task, selected), one per embedding task,
+    // 2 on atlas.atac: atlas.atac.lsi (X_lsi) and atlas.atac.spectral (X_spectral), each output joined back on its
+    // input by id, with the matrix it read and the task that wrote it (atlas.atac.tfidf), none when it read the
+    // counts, and the mask it read the matrix through, if any
     embedded = lsi_inputs.join(lsi.map { o -> record(id: o.id, key: 'X_lsi', embedding: o.embedding, summary: o.summary) },
                                by: 'id')
         .mix(spectral_inputs.join(spectral.map { o -> record(id: o.id, key: 'X_spectral', embedding: o.embedding,
                                                              summary: o.summary) }, by: 'id'))
         .map { t -> record(task: t.id, key: t.key, embedding: t.embedding, summaries: t.summaries + [t.summary],
-                           processed: t.matrix, processed_task: t.matrix ? t.upstream : null) }
+                           processed: t.matrix, processed_task: t.matrix ? t.upstream : null,
+                           selected: t.selected) }
 
     emit:
     // STEP 6. Channel<Embedding>, 5, e.g. atlas.atac.spectral: each run with its embedding task's files, its chain's
@@ -198,7 +200,8 @@ workflow EMBED_ATAC {
         .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir,
                            route: e.route, steps: e.steps, tasks: e.tasks, task: e.task, key: e.key,
                            embedding: e.embedding, summaries: e.summaries,
-                           processed: e.processed, processed_task: e.processed_task, params: e.params,
+                           processed: e.processed, processed_task: e.processed_task, selected: e.selected, graph: null,
+                           params: e.params,
                            adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_labels: e.n_labels,
                            n_runs: e.n_runs) }
 }

@@ -80,16 +80,19 @@ workflow FROM_EMBEDDINGS {
     // datasets: Dataset, 2, e.g. S2.gex
     datasets: Channel<Dataset> = datasets
     // embeddings: Embedding, 4, e.g. S2.gex.scvi: each row with its dataset's counts and slim object, joined by
-    // dataset (many rows to one); its embedding is obsm['X_<run>'] there
+    // dataset (many rows to one); its embedding is obsm['X_<run>'] there. A row of a multiome route (a gex row of a
+    // shared folder in index/embeddings.csv) is a multiome embedding again, which ASSEMBLE puts in both of the folder's
+    // objects; its WNN graph is not in the sheet, so NEIGHBORS computes a kNN graph of the embedding instead.
     embeddings: Channel<Embedding> = imported
         .join(datasets.map { d -> record(dataset: d.id, nnz: d.nnz, n_batches: d.n_batches, n_labels: d.n_labels) },
               by: 'dataset')
         .join(slim.map { s -> record(dataset: s.id, slim: s.assembled) }, by: 'dataset')
-        .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, unit: i.unit, modality: i.modality, dir: i.dir,
-                           route: i.route,
-                           steps: [], tasks: [:], task: i.id, key: "X_${i.run}", embedding: i.slim, summaries: [],
-                           processed: null, processed_task: null, params: i.params, adata: i.adata, nnz: i.nnz,
-                           n_batches: i.n_batches, n_labels: i.n_labels, n_runs: i.n_runs) }
+        .map { i -> record(id: i.id, run: i.run, dataset: i.dataset, unit: i.unit,
+                           modality: i.route.startsWith('multiome:') ? 'multiome' : i.modality, dir: i.dir,
+                           route: i.route, steps: [], tasks: [:], task: i.id, key: "X_${i.run}", embedding: i.slim,
+                           summaries: [], processed: null, processed_task: null, selected: null, graph: null,
+                           params: i.params, adata: i.adata, nnz: i.nnz, n_batches: i.n_batches,
+                           n_labels: i.n_labels, n_runs: i.n_runs) }
 }
 
 // The embeddings of a dataset's slim object of imported embeddings that lack some of its cells, as messages, from the

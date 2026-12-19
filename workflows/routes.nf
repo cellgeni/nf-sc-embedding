@@ -9,7 +9,9 @@ include { RunSpec } from './types'
  *
  * A route names an embedding. Each of its runs chains steps around it: a feature selection and a normalisation,
  * which the runs sheet's normalize, select and select_on choose and place, a residual regression before a gex
- * embedding (regress), then the embedding, then a batch integration of it (integrate). A run spec is one route with
+ * embedding (regress), then the embedding, then a batch integration of it (integrate). A multiome route embeds both
+ * modalities of a shared-cell folder in one step, from a gex run and an atac run of that folder (gex_run, atac_run),
+ * which chain their own steps. A run spec is one route with
  * one chain and one resolved set of parameters, before it meets a dataset. Each step reads the parameters
  * listed in stepParams(); a step's task name is shared by every spec that resolves those parameters, and those of
  * the steps before it, to the same values, so shared steps run once. All parameter values are kept as strings: they
@@ -22,11 +24,15 @@ def routeEmbedding() -> Map<String, String> {
         'gex:pca': 'pca',
         'atac:lsi': 'lsi',
         'atac:spectral': 'spectral',
+        'multiome:wnn': 'wnn',
+        'multiome:mofa': 'mofa',
+        'multiome:spectral': 'multispectral',
     ]
 }
 
 // The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
-// take one of these, or none. regress: (gex only) takes the obs columns to regress out, or none.
+// take one of these, or none. regress: (gex only) takes the obs columns to regress out, or none. A multiome run has
+// none: its gex and atac runs chain theirs.
 def modalitySteps() -> Map<String, Map<String, List<String>>> {
     return [
         gex: [normalize: ['log1pnorm'], select: ['hvg'], integrate: ['harmony']],
@@ -46,6 +52,9 @@ def routeDefaults() -> Map<String, Map<String, String>> {
         'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', integrate: 'none'],
         'atac:lsi': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
         'atac:spectral': [normalize: 'tfidf', select: 'accessible', select_on: 'counts', integrate: 'none'],
+        'multiome:wnn': [:],
+        'multiome:mofa': [:],
+        'multiome:spectral': [:],
     ]
 }
 
@@ -63,7 +72,19 @@ def stepParams() -> Map<String, List<String>> {
         spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_weighted_by_sd', 'seed', 'spectral_engine'],
         regress: ['gex_counts_key', 'regress', 'regress_engine'],
         harmony: ['harmony_batch_key', 'harmony_theta', 'harmony_max_iter', 'seed', 'harmony_engine'],
+        // A multiome step reads its two runs' embeddings (wnn) or matrices (mofa, multispectral), which its gex_run and
+        // atac_run name; WNN's neighbours per cell are the kNN graph's, --neighbors_n_neighbors
+        wnn: ['gex_run', 'atac_run', 'wnn_n_comps', 'seed'],
+        mofa: ['gex_run', 'atac_run', 'mofa_n_factors', 'seed'],
+        multispectral: ['gex_run', 'atac_run', 'gex_counts_key', 'atac_counts_key', 'multispectral_n_comps',
+                        'multispectral_weighted_by_sd', 'seed'],
     ]
+}
+
+// The runs-sheet keys of a multiome entry that name its input runs, required: a gex run and an atac run of the same
+// shared-cell folder
+def jointInputs() -> List<String> {
+    return ['gex_run', 'atac_run']
 }
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
@@ -84,7 +105,11 @@ def gpuSteps() -> List<String> {
 //   'atac:spectral', [normalize: none, select: accessible, select_on: counts]     ->  [accessible, spectral]
 //   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
 //   'gex:pca', [..., regress: total_counts, integrate: harmony]  ->  [log1pnorm, hvg, regress, pca, harmony]
+//   'multiome:wnn', [:]                                           ->  [wnn]
 def runSteps(route: String, chain: Map<String, String>) -> List<String> {
+    if (route.tokenize(':')[0] == 'multiome') {
+        return ["${routeEmbedding()[route]}"]
+    }
     def selecting = chain['select'] != 'none'
     def steps = []
     if (selecting && chain['select_on'] == 'counts') {
@@ -157,7 +182,8 @@ def runSpecs(runs: Path, scib: Boolean, engine: String, defaults: Map) -> List<R
         error("Run name ${reserved.join(', ')} is reserved for scib's baseline: give the runs-sheet entry another `name`")
     }
     if (scib) {
-        def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }.toUnique().toList()
+        def routed = entries.collect { e -> e['route'].toString().tokenize(':')[0] }
+            .findAll { m -> m in baselineRuns().keySet() }.toUnique().toList()
         entries = entries + routed.collect { m -> baselineEntry(m) }.toList()
     }
     def points = entries.collectMany { e -> gridPoints(e, defaults) }.toList()
@@ -206,12 +232,38 @@ def given(row: Map) -> Map {
 //   [route: gex:pca, normalize: none, log1pnorm_target_sum: 1e4]  ->  error: ... does not read log1pnorm_target_sum
 //   [route: atac:lsi, regress: total_counts]               ->  error: ... regress is for gex routes ...
 //   [route: gex:pca, integrate: harmony, harmony_theta: 1] ->  ok
+//   [route: multiome:wnn, gex_run: pca, atac_run: lsi]     ->  ok
+//   [route: multiome:wnn, gex_run: pca]                    ->  error: Route multiome:wnn needs atac_run ...
+//   [route: multiome:wnn, ..., normalize: none]            ->  error: ... takes no normalize ...
 def checkEntry(entry: Map) {
     def route = entry['route'].toString()
     if (!routeEmbedding().containsKey(route)) {
         error("Unknown route '${route}': choose from ${routeEmbedding().keySet().join(', ')}")
     }
     def modality = route.tokenize(':')[0]
+    if (modality == 'multiome') {
+        def missing = jointInputs().findAll { k -> !valuesOf(entry, k) }.toList()
+        if (missing) {
+            error("Route ${route} needs ${missing.join(' and ')}: the name of the gex run and of the atac run it " +
+                  'embeds together')
+        }
+        def chained = chainKeys().findAll { k -> valuesOf(entry, k) }.toList()
+        if (chained) {
+            error("Route ${route} takes no ${chained.join(', ')}: its gex_run and atac_run chain their own steps")
+        }
+    }
+    else if (jointInputs().any { k -> valuesOf(entry, k) }) {
+        error("Route ${route} does not read gex_run or atac_run: they name the runs of a multiome route")
+    }
+    if (modality == 'multiome') {
+        def read = stepParams()[routeEmbedding()[route]]
+        def unused = entry.keySet().collect { k -> "${k}" }
+            .findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in read) }.toList()
+        if (unused) {
+            error("Route ${route} does not read ${unused.join(', ')}")
+        }
+        return
+    }
     def allowed = [
         normalize: modalitySteps()[modality]['normalize'] + ['none'],
         select: modalitySteps()[modality]['select'] + ['none'],
@@ -272,6 +324,9 @@ def valuesOf(entry: Map, key: String) -> List<String> {
 //   [route: gex:pca, normalize: none, select_on: normalized]  ->  error: select_on normalized needs a normalize step
 def chainPoints(entry: Map) -> List<Map<String, String>> {
     def route = entry['route'].toString()
+    if (route.tokenize(':')[0] == 'multiome') {
+        return [[:] as Map<String, String>]
+    }
     def defaults = routeDefaults()[route]
     def normalizes = valuesOf(entry, 'normalize') ?: ["${defaults['normalize']}"]
     def selects = valuesOf(entry, 'select') ?: ["${defaults['select']}"]
@@ -303,7 +358,7 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
 }
 
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
-// `name`, or else the route's method (with _regress and _harmony when every run of the entry regresses or
+// `name`, or else the route's embedding step (with _regress and _harmony when every run of the entry regresses or
 // integrates), plus -01, -02, ... in a grid. normalize, select and select_on are expanded
 // first (chainPoints); each of their combinations has its own steps, which give its parameter axes. Its values are
 // normalize, select and select_on, then every parameter its steps read: the entry's, else the pipeline's
@@ -332,7 +387,7 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
     }.toList()
     def regressed = points.every { p -> 'regress' in (p['steps'] as List) } ? '_regress' : ''
     def integrated = points.every { p -> 'harmony' in (p['steps'] as List) } ? '_harmony' : ''
-    def base = entry['name'] ? entry['name'].toString() : route.tokenize(':')[1] + regressed + integrated
+    def base = entry['name'] ? entry['name'].toString() : routeEmbedding()[route] + regressed + integrated
     return points.withIndex().collect { pair ->
         def name = points.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
         def point = pair[0] as Map
@@ -349,6 +404,8 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 //   [gex:pca, run: pca], [atac:lsi, run: lsi]                       ->  ok
 //   [gex:pca, run: pca], [gex:pca, run: pca] (two unnamed entries)  ->  error: Two runs share the name pca
 //   [gex:pca, run: x], [atac:lsi, run: x]                           ->  error: Two runs share the name x
+//   [multiome:wnn, values: [gex_run: pca, atac_run: lsi]] with runs pca (gex:pca) and lsi (atac:lsi)  ->  ok
+//   [multiome:wnn, values: [gex_run: lsi, ...]]                     ->  error: Run wnn: gex_run lsi is not a gex run
 def checkPoints(points: List<Map>) {
     points.each { p ->
         def steps = p['steps'] as List<String>
@@ -356,6 +413,16 @@ def checkPoints(points: List<Map>) {
         if ('hvg' in steps && stepBefore(steps, 'hvg') == null && values['hvg_flavor'] in ['seurat', 'cell_ranger']) {
             error("Run ${p['run']}: hvg_flavor ${values['hvg_flavor']} selects on log-normalised values, but select_on" +
                   " counts selects on the counts: use seurat_v3 or seurat_v3_paper, or select_on normalized")
+        }
+    }
+    def modalities = points.inject([:]) { acc, p -> acc + [(p['run'].toString()): p['route'].toString().tokenize(':')[0]] }
+    points.findAll { p -> p['route'].toString().tokenize(':')[0] == 'multiome' }.each { p ->
+        def values = p['values'] as Map<String, String>
+        ['gex', 'atac'].each { m ->
+            def name = values[m + '_run']
+            if (modalities[name] != m || name in baselineRuns().values()) {
+                error("Run ${p['run']}: ${m}_run ${name} is not a ${m} run of the runs sheet")
+            }
         }
     }
     def names = points.collect { p -> "${p['run']}" }.toList()
@@ -545,6 +612,34 @@ def lsiArgs(values: Map<String, String>) -> String {
         "--matrix-key '${matrixKey(values, 'atac_counts_key')}'",
         "--n-comps ${values['lsi_n_comps']}",
         values['lsi_drop_first'] == 'true' ? '--drop-first' : '',
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// WNN's neighbours per cell are the kNN graph's (main.nf's neighbors_params), so its graph stands in for the run's
+def wnnArgs(values: Map<String, String>, neighbors: Map<String, String>) -> String {
+    return "--n-neighbors ${neighbors['neighbors_n_neighbors']} --n-comps ${values['wnn_n_comps']} --seed ${values['seed']}"
+}
+
+// MOFA+ reads the matrix each run's embedding read: X of its normalised (or regressed) object, else its counts
+//   [mofa_n_factors: 10, seed: 4], [normalize: log1pnorm, ...], [normalize: tfidf, ...]
+//     ->  "--gex-key 'X' --atac-key 'X' --n-factors 10 --seed 4"
+def mofaArgs(values: Map<String, String>, gex: Map<String, String>, atac: Map<String, String>) -> String {
+    return [
+        "--gex-key '${matrixKey(gex, 'gex_counts_key')}'",
+        "--atac-key '${matrixKey(atac, 'atac_counts_key')}'",
+        "--n-factors ${values['mofa_n_factors']}",
+        "--seed ${values['seed']}",
+    ].join(' ')
+}
+
+// The joint spectral reads each modality's counts (snapATAC2 weights the features itself)
+def multispectralArgs(values: Map<String, String>) -> String {
+    return [
+        "--gex-key '${values['gex_counts_key']}'",
+        "--atac-key '${values['atac_counts_key']}'",
+        "--n-comps ${values['multispectral_n_comps']}",
+        values['multispectral_weighted_by_sd'] == 'false' ? '--no-weighted-by-sd' : '',
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }

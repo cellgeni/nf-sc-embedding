@@ -181,12 +181,13 @@ workflow EMBED_GEX {
                                rapidssinglecell_pca_args: t.args, output_prefix: t.id) }
     )
     pca = pca_cpu.mix(pca_gpu)
-    // embedded: record(task, embedding, summaries, processed, processed_task), 4 on atlas.gex, e.g. atlas.gex.pca-02:
-    // its output joined back on its input by id, with the matrix it read and the task that wrote it
-    // (atlas.gex.hvg-02), none when it read the counts
+    // embedded: record(task, embedding, summaries, processed, processed_task, selected), 4 on atlas.gex, e.g.
+    // atlas.gex.pca-02: its output joined back on its input by id, with the matrix it read and the task that wrote it
+    // (atlas.gex.hvg-02), none when it read the counts, and the mask it read the matrix through, if any
     embedded = pca_inputs.join(pca.map { o -> record(id: o.id, embedding: o.embedding, summary: o.summary) }, by: 'id')
         .map { t -> record(task: t.id, embedding: t.embedding, summaries: t.summaries + [t.summary],
-                           processed: t.matrix, processed_task: t.matrix ? t.upstream : null) }
+                           processed: t.matrix, processed_task: t.matrix ? t.upstream : null,
+                           selected: t.selected) }
 
     emit:
     // STEP 6. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each gex:pca run with its PCA task's files, its
@@ -201,7 +202,8 @@ workflow EMBED_GEX {
         .map { e -> record(id: e.id, run: e.run, dataset: e.dataset, unit: e.unit, modality: e.modality, dir: e.dir,
                            route: e.route, steps: e.steps, tasks: e.tasks, task: e.task, key: 'X_pca',
                            embedding: e.embedding, summaries: e.summaries,
-                           processed: e.processed, processed_task: e.processed_task, params: e.params,
+                           processed: e.processed, processed_task: e.processed_task, selected: e.selected, graph: null,
+                           params: e.params,
                            adata: e.adata, nnz: e.nnz, n_batches: e.n_batches, n_labels: e.n_labels,
                            n_runs: e.n_runs) }
 }

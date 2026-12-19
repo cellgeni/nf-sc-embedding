@@ -14,7 +14,8 @@ nextflow.enable.types = true
  *   STEP 3   DATASETS          single samples, pooled samples and split parts, inspected; SHARED, the cells both
  *                              modalities of a multiome dataset share (--multiome_mode shared or all)
  *   STEP 4   runs              every dataset with each run of the runs sheet that applies to it
- *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run; INTEGRATE corrects those of the runs that integrate
+ *   STEP 5   EMBED_GEX, EMBED_ATAC   one embedding per run; INTEGRATE corrects those of the runs that integrate;
+ *            EMBED_MULTIOME embeds both modalities of a shared folder together, from a gex and an atac run of it
  *   STEP 6   NEIGHBORS         the kNN graph of every embedding
  *   STEP 7   VISUALISE (--umap), EVALUATE (--scib: scib-metrics and the kNN agreement of each folder's runs),
  *            ASSEMBLE (the slim objects, listings and arrays, per folder; the objects of the shared cells; copies of
@@ -53,6 +54,7 @@ include { SHARED } from './subworkflows/local/shared'
 include { EMBED_GEX } from './subworkflows/local/embed_gex'
 include { EMBED_ATAC } from './subworkflows/local/embed_atac'
 include { INTEGRATE } from './subworkflows/local/integrate'
+include { EMBED_MULTIOME } from './subworkflows/local/embed_multiome'
 include { NEIGHBORS } from './subworkflows/local/neighbors'
 include { VISUALISE } from './subworkflows/local/visualise'
 include { EVALUATE } from './subworkflows/local/evaluate'
@@ -117,6 +119,13 @@ params {
     harmony_batch_key: String?
     harmony_theta: Float = 2.0
     harmony_max_iter: Integer = 10
+
+    // Multiome: WNN, MOFA+ and the joint spectral embedding of a shared-cell folder's two modalities (the runs sheet's
+    // multiome routes)
+    wnn_n_comps: Integer = 30
+    mofa_n_factors: Integer = 10
+    multispectral_n_comps: Integer = 30
+    multispectral_weighted_by_sd: Boolean = true
 
     // kNN graph of every embedding
     neighbors_n_neighbors: Integer = 15
@@ -197,6 +206,10 @@ workflow {
         harmony_theta: params.harmony_theta,
         harmony_max_iter: params.harmony_max_iter,
         harmony_engine: params.harmony_engine,
+        wnn_n_comps: params.wnn_n_comps,
+        mofa_n_factors: params.mofa_n_factors,
+        multispectral_n_comps: params.multispectral_n_comps,
+        multispectral_weighted_by_sd: params.multispectral_weighted_by_sd,
         seed: params.seed,
     ]
     def specs = params.runs != null
@@ -305,33 +318,39 @@ workflow {
     // reference, which n_runs leaves out: atlas.gex's and atlas.shared.gex's pca_baseline, atlas.atac's and
     // atlas.shared.atac's lsi_baseline. A run that integrates batches (integrate: harmony) applies only to datasets
     // with two or more batches; the others leave it out, with a warning, and a dataset left with no run is not
-    // published.
+    // published. A multiome run is a run of its shared folder's gex dataset, with modality multiome, and applies
+    // where both its gex_run and its atac_run do.
     runs = datasets.flatMap { d ->
-        def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac']
+        def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac', 'multiome']
         def matching = unitSpecs(specs, baselines, unit, d.name, 2)
         def applies = unitSpecs(specs, baselines, unit, d.name, d.n_batches)
         def applied = applies.collect { s -> s.run }.toList()
-        def unbatched = matching.findAll { s -> s.modality == d.modality && !applied.contains(s.run) }
+        def own = d.unit != d.id && d.modality == 'gex' ? ['gex', 'multiome'] : [d.modality]
+        def unbatched = matching.findAll { s -> s.modality in own && !applied.contains(s.run) }
             .collect { s -> s.run }.toList()
-        def mine = applies.findAll { s -> s.modality == d.modality }.toList()
+        def mine = applies.findAll { s -> s.modality in own }.toList()
         if (unbatched) {
             log.warn("Dataset ${d.id} has one batch in ${params.batch_key}, so the runs that integrate batches leave " +
                      "it out: ${unbatched.join(', ')}" + (mine ? '' : '. It has no run left, so it is not published'))
         }
         def reference = specs.findAll { s -> s.run == baselines[d.modality] && d.n_batches > 1 }.toList()
         (mine + reference).collect { s ->
-            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, unit: d.unit, modality: d.modality, dir: d.dir,
+            record(id: "${d.id}.${s.run}", run: s.run, dataset: d.id, unit: d.unit, modality: s.modality, dir: d.dir,
                    route: s.route, steps: s.steps, tasks: s.tasks, params: s.params, adata: d.adata, nnz: d.nnz,
                    n_batches: d.n_batches, n_labels: d.n_labels, n_runs: applies.size())
         }.toList()
     }
 
-    // STEP 5: the embeddings. computed: Embedding, 59 (49 gex, 10 atac), e.g. atlas.gex.pca_grid-01. A baseline
+    // STEP 5: the embeddings. single: Embedding, 59 (49 gex, 10 atac), e.g. atlas.gex.pca_grid-01. A baseline
     // shares its task with a run of the same parameters (atlas.gex's pca_baseline is pca's PCA), so it costs nothing
     // more then.
-    computed = INTEGRATE(
+    single = INTEGRATE(
         EMBED_GEX(runs.filter { r -> r.modality == 'gex' }).mix(EMBED_ATAC(runs.filter { r -> r.modality == 'atac' }))
     )
+    // computed: Embedding, those and the multiome runs' (none on the running example), each from the embeddings of the
+    // two runs it names in its shared folder, e.g. atlas.shared.gex.wnn from atlas.shared.gex.pca and
+    // atlas.shared.atac.lsi
+    computed = single.mix(EMBED_MULTIOME(runs.filter { r -> r.modality == 'multiome' }, single, neighbors_params))
     // embeddings: Embedding, 55, e.g. atlas.gex.pca_grid-01: the runs, which every later step and output gets (from
     // the embeddings sheet, given.embeddings)
     embeddings = computed.filter { e -> e.run != baselines[e.modality] }.mix(given.embeddings)
@@ -438,12 +457,13 @@ workflow {
     // ('<outdir>/atlas/gex/atlas.gex.embeddings.h5ad'; in a shared folder, its dataset's object with counts,
     // '<outdir>/atlas/atlas.shared.gex.h5ad'), its numpy and npz files (published with this row, so the index names
     // their copies), where the counts object is ('.../atlas.gex.h5ad', or where the embeddings sheet points), and the
-    // run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them)
+    // run's parameters ('gex_counts_key=X;hvg_flavor=seurat;...', as the embeddings sheet gave them). modality is the
+    // dataset's: a multiome run's row is in its shared folder's gex dataset, and its route says it is multiome.
     embeddings = with_arrays.map { e ->
         def object = "${workflow.outputDir}/${e.dir}/${e.dataset}.h5ad"
         def own = e.unit == e.dataset
-        record(id: e.id, run: e.run, dataset: e.dataset, modality: e.modality, route: e.route, dir: e.dir,
-               key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
+        record(id: e.id, run: e.run, dataset: e.dataset, modality: e.dataset.substring(e.dataset.lastIndexOf('.') + 1),
+               route: e.route, dir: e.dir, key: "X_${e.run}", umap_key: params.umap ? "X_umap_${e.run}" : null,
                embeddings: own ? "${workflow.outputDir}/${e.dir}/${e.dataset}.embeddings.h5ad" : object,
                embedding_npy: e.embedding_npy, connectivities_npz: e.connectivities_npz,
                distances_npz: e.distances_npz, umap_npy: e.umap_npy,
@@ -691,8 +711,9 @@ def sharedNames(rows: List<Row>, mode: String) -> List<String> {
 //   - a sample listed in several datasets is ingested once, so the files its rows name must agree (a row may leave a
 //     modality out, which keeps that modality of the sample out of the row's dataset)
 //   - split_by applies to a dataset of one row
-//   - the runs sheet and the samplesheet name the same modalities
-//   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality
+//   - the runs sheet and the samplesheet name the same modalities, and multiome routes have a shared folder to run in
+//   - each `datasets:` pattern of the runs sheet matches a dataset of its run's modality (a multiome run's, a
+//     dataset with a shared folder), and a multiome run's gex_run and atac_run apply wherever it does
 //   - no dataset or sample is called samples, index or shared, the names of output folders and of shared units
 //   - --multiome_mode shared: every sample of a dataset with both modalities gives both in it (unpairedSamples; all
 //     leaves such samples out of the shared cells, with a warning in main.nf)
@@ -712,17 +733,28 @@ def sharedNames(rows: List<Row>, mode: String) -> List<String> {
 //   spectral's datasets: [atlas] the only atac run,
 //     a multiome sample S1, 'all'                    -> ['Dataset S1: its shared-cell runs need runs of both
 //                                                        modalities, but no atac run applies to it ...']
+//   wnn (gex_run pca, atac_run lsi), lsi's datasets
+//     [atlas], a multiome sample S1, 'all'           -> ['Run wnn: its atac_run lsi does not apply to dataset S1 ...']
 //   rows and runs that agree                         -> []
-// The run specs that apply to a dataset's unit (both modalities' for a shared dataset): those of its modalities whose
-// `datasets` patterns match its name, without scib's baselines, and without the runs that integrate batches when it
-// has one batch (n_batches 2 or more keeps them, which gives the runs that match)
-//   unitSpecs(specs, baselines, ['gex'], 'S1', 1)  ->  [pca, pca_regress]    (pca_harmony left out)
+// The run specs that apply to a dataset's unit (both modalities' and the multiome runs for a shared dataset): those of
+// its modalities whose `datasets` patterns match its name, without scib's baselines, and without the runs that
+// integrate batches when it has one batch (n_batches 2 or more keeps them, which gives the runs that match); a
+// multiome run applies where its patterns match and both its gex_run and its atac_run apply
+//   unitSpecs(specs, baselines, ['gex'], 'S1', 1)                       ->  [pca, pca_regress]  (pca_harmony left out)
+//   unitSpecs(specs, baselines, ['gex', 'atac', 'multiome'], 'S1', 1)   ->  [pca, ..., lsi, wnn]
+//     (wnn: gex_run pca, atac_run lsi; a wnn on pca_harmony would be left out with it)
 def unitSpecs(specs: List<RunSpec>, baselines: Map<String, String>, modalities: List<String>, name: String,
               nBatches: Integer) -> List<RunSpec> {
-    return specs.findAll { s ->
-        s.modality in modalities && s.run != baselines[s.modality] && matchesAny(name, s.datasets)
-            && (nBatches > 1 || !('harmony' in s.steps))
+    def plain = specs.findAll { s ->
+        s.modality in modalities && s.modality != 'multiome' && s.run != baselines[s.modality]
+            && matchesAny(name, s.datasets) && (nBatches > 1 || !('harmony' in s.steps))
     }.toList()
+    def names = plain.collect { s -> s.run }.toList()
+    def joint = specs.findAll { s ->
+        s.modality == 'multiome' && 'multiome' in modalities && matchesAny(name, s.datasets)
+            && names.contains(s.params['gex_run']) && names.contains(s.params['atac_run'])
+    }.toList()
+    return plain + joint
 }
 
 def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<String> {
@@ -740,13 +772,20 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<Strin
         .collect { e -> "Dataset ${e.key}: split_by applies to a dataset of one row, but it has ${e.value.size()}" }
         .toList()
     def given = ['gex', 'atac'].findAll { m -> rows.any { r -> m == 'gex' ? r.gex : r.atac } }.toList()
-    def routed = specs.collect { s -> s.modality }.toUnique().toList()
+    def routed = specs.collect { s -> s.modality }.findAll { m -> m != 'multiome' }.toUnique().toList()
+    def shared = sharedNames(rows, mode)
     def unrouted = routed.findAll { m -> !(m in given) }
         .collect { m -> "The runs sheet has ${m} routes, but no samplesheet row has an ${m} input" }.toList()
     def unused = given.findAll { m -> !(m in routed) }
         .collect { m -> "The samplesheet has ${m} inputs, but the runs sheet has no ${m} route" }.toList()
+    def homeless = specs.any { s -> s.modality == 'multiome' } && !shared
+        ? ['The runs sheet has multiome routes, but no dataset has a shared-cell folder (a dataset whose samples give ' +
+           'both modalities, with --multiome_mode shared or all)']
+        : []
     def unmatched = specs.collectMany { s ->
-        def named = rows.findAll { r -> s.modality == 'gex' ? r.gex : r.atac }.toList()
+        def named = rows.findAll { r ->
+            s.modality == 'multiome' ? (r.dataset ?: r.id) in shared : (s.modality == 'gex' ? r.gex != null : r.atac != null)
+        }.toList()
         s.datasets.findAll { p -> !named.any { r -> couldMatch("${p}", r.dataset ?: r.id, r.split_by != null) } }
             .collect { p ->
                 def split = named.find { r -> r.split_by && matchesAny(r.dataset ?: r.id, ["${p}"]) }
@@ -767,7 +806,18 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<Strin
             "Give ${many ? 'them' : 'it'} both, or use --multiome_mode all (the shared-cell runs leave " +
             "${many ? 'them' : 'it'} out, and each modality also runs on its own cells) or independent"
     }.toList()
-    def lacking = sharedNames(rows, mode).collectMany { name ->
+    def inputs = specs.findAll { s -> s.modality == 'multiome' }.collectMany { s ->
+        shared.findAll { name -> !s.datasets || s.datasets.any { p -> matchesAny(name, ["${p}"]) } }.collectMany { name ->
+            ['gex_run', 'atac_run'].findAll { k ->
+                def input = specs.find { o -> o.run == s.params[k] }
+                input != null && input.datasets && !input.datasets.any { p -> matchesAny(name, ["${p}"]) }
+            }.collect { k ->
+                "Run ${s.run}: its ${k} ${s.params[k]} does not apply to dataset ${name} (${s.params[k]}'s datasets), " +
+                    'so it has nothing to embed there: give the two the same datasets'
+            }.toList()
+        }.toList()
+    }.toList()
+    def lacking = shared.collectMany { name ->
         def split = rows.any { r -> (r.dataset ?: r.id) == name && r.split_by }
         ['gex', 'atac'].findAll { m ->
             !specs.any { s ->
@@ -779,7 +829,7 @@ def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<Strin
                 "runs sheet's datasets): use --multiome_mode independent to run its other modality alone"
         }.toList()
     }.toList()
-    return files + splits + unrouted + unused + unmatched + reserved + unpaired + lacking
+    return files + splits + unrouted + unused + homeless + unmatched + inputs + reserved + unpaired + lacking
 }
 
 // Whether a `datasets:` pattern can match a dataset of this name. A split dataset's parts are named <name>.<value>,
