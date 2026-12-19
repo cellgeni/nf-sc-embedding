@@ -1,0 +1,28 @@
+{
+    "S1's RNA from its scVI model, with its cell types, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_scanvi",
+                "n_obs": 400,
+                "n_features": 1000,
+                "n_labelled": 400,
+                "n_labels": 5,
+                "n_dims": 8,
+                "finite": true,
+                "epochs": 2,
+                "params": {
+                    "counts_key": "X",
+                    "label_key": "celltype",
+                    "max_epochs": 2,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T04:27:26.55793358",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

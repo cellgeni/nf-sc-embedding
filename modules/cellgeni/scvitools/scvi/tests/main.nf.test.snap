@@ -1,0 +1,36 @@
+{
+    "S1's RNA in its highly variable genes, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_scvi",
+                "n_obs": 400,
+                "n_features": 300,
+                "n_batches": 1,
+                "n_dims": 8,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "counts_key": "X",
+                    "batch_key": null,
+                    "categorical_covariate_keys": [],
+                    "continuous_covariate_keys": [],
+                    "n_latent": 8,
+                    "n_hidden": 128,
+                    "n_layers": 1,
+                    "dropout_rate": 0.1,
+                    "gene_likelihood": "zinb",
+                    "max_epochs": 3,
+                    "batch_size": 128,
+                    "lr": 0.001,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T04:21:26.437614279",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

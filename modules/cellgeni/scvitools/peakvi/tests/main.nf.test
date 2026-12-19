@@ -1,0 +1,50 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_PEAKVI"
+    script "../main.nf"
+    process "SCVITOOLS_PEAKVI"
+
+    tag "modules"
+    tag "scvitools/peakvi"
+
+    test("S1's ATAC, every peak, a few epochs on the CPU") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac.peakvi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true), features: null,
+                                  selected: null, scvitools_peakvi_args: '--batch-key none --max-epochs 3 --seed 4',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.atac.peakvi.peakvi.h5ad' },
+                { assert file("${out.model}/model.pt").exists() },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_batches', 'n_dims', 'finite', 'epochs',
+                                                  'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.atac.peakvi', engine: null, nnz: null,
+                                  adata: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true), features: null,
+                                  selected: null, scvitools_peakvi_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.atac.peakvi.peakvi.h5ad'
+        }
+    }
+}

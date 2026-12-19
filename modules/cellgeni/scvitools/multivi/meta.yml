@@ -1,0 +1,95 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scvitools/multivi
+version: 0.1.0
+kind: Process
+description: >
+  MultiVI, a variational autoencoder of a multiome dataset's RNA counts and ATAC accessibility on the same cells
+  (matched by name), trained with scvi-tools on CPU or GPU (one image); its latent means are one embedding of both,
+  obsm['X_multivi'], and it writes the trained model too.
+keywords:
+  - multivi
+  - scvi-tools
+  - variational-autoencoder
+  - multiome
+  - integration
+  - single-cell
+  - gpu
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scvi-tools:
+      description: Deep probabilistic analysis of single-cell omics data (PyTorch).
+      homepage: https://scvi-tools.org
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: engine
+      type: string
+      description: Optional engine, gpu or cpu (the default); gpu gives the task an accelerator and fails without a GPU.
+    - name: nnz
+      type: integer
+      description: Optional stored values of the two counts objects, for memory config.
+    - name: gex
+      type: file
+      description: The RNA counts object.
+      pattern: "*.{h5ad,zarr}"
+    - name: gex_features
+      type: file
+      description: Optional object whose var_names are the gex run's genes.
+      pattern: "*.h5ad"
+    - name: gex_selected
+      type: file
+      description: Optional gene mask of gex (var['selected']).
+      pattern: "*.h5ad"
+    - name: atac
+      type: file
+      description: The ATAC counts object, on the same cells.
+      pattern: "*.{h5ad,zarr}"
+    - name: atac_features
+      type: file
+      description: Optional object whose var_names are the atac run's peaks.
+      pattern: "*.h5ad"
+    - name: atac_selected
+      type: file
+      description: Optional peak mask of atac (var['selected']).
+      pattern: "*.h5ad"
+    - name: scvitools_multivi_args
+      type: string
+      description: Per-item options (--gex-key, --atac-key, --batch-key, --n-hidden, --n-latent, --max-epochs, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_multivi'] (float32, the latent means).
+      pattern: "*.multivi.h5ad"
+    - name: model
+      type: directory
+      description: The trained MultiVI model (model.pt, without the data) and history.csv.
+      pattern: "*.multivi.model"
+    - name: summary
+      type: file
+      description: The step summary (JSON).
+      pattern: "*.multivi.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scvi-tools`.
+    - name: version
+      type: string
+      description: versions topic, the scvi-tools version.

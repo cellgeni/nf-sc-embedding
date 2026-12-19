@@ -1,0 +1,33 @@
+{
+    "S1's RNA and ATAC, every feature, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_multivi",
+                "n_obs": 400,
+                "n_features": {
+                    "gex": 1000,
+                    "atac": 3000
+                },
+                "n_batches": 1,
+                "n_dims": 7,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "gex_key": "X",
+                    "atac_key": "X",
+                    "batch_key": null,
+                    "n_hidden": 54,
+                    "n_latent": 7,
+                    "max_epochs": 3,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T04:21:19.637990184",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

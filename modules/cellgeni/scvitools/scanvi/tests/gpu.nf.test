@@ -1,0 +1,50 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_SCANVI on a GPU"
+    script "../main.nf"
+    process "SCVITOOLS_SCANVI"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "scvitools/scanvi"
+
+    test("a few epochs on a GPU, from an scVI model trained on it") {
+        setup {
+            run("SCVITOOLS_SCVI") {
+                script "../../scvi/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.gex.scvi', engine: 'gpu', nnz: null,
+                                      adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      features: null, selected: null,
+                                      scvitools_scvi_args: '--batch-key none --n-latent 8 --max-epochs 3',
+                                      output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCVITOOLS_SCVI.out.map { s ->
+                    record(id: 'S1.gex.scanvi', engine: 'gpu', nnz: null,
+                           adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), features: null,
+                           selected: null, model: s.model,
+                           scvitools_scanvi_args: '--label-key celltype --max-epochs 2 --seed 4', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert summary.device == 'gpu' && summary.gpu },
+                { assert summary.n_dims == 8 && summary.finite },
+                { assert summary.epochs == 2 },
+                { assert file("${out.model}/model.pt").exists() }
+            )
+        }
+    }
+}

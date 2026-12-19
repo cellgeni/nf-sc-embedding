@@ -1,0 +1,29 @@
+{
+    "S1's ATAC, every peak, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_peakvi",
+                "n_obs": 400,
+                "n_features": 3000,
+                "n_batches": 1,
+                "n_dims": 7,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "counts_key": "X",
+                    "batch_key": null,
+                    "n_hidden": 54,
+                    "n_latent": 7,
+                    "max_epochs": 3,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T04:23:21.146520648",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
