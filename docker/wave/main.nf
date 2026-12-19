@@ -35,6 +35,13 @@ process SCVI_TOOLS_IMAGE {
     'true'
 }
 
+process PYBANKSY_IMAGE {
+    conda "${projectDir}/../pybanksy/environment.yml"
+
+    script:
+    'true'
+}
+
 process SCIB_METRICS_IMAGE {
     conda "${projectDir}/../scib-metrics/environment.yml"
 
@@ -48,5 +55,6 @@ workflow {
     HARMONYPY_IMAGE()
     MUON_IMAGE()
     SCVI_TOOLS_IMAGE()
+    PYBANKSY_IMAGE()
     SCIB_METRICS_IMAGE()
 }
