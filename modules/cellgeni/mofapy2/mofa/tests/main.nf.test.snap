@@ -1,0 +1,28 @@
+{
+    "S1's RNA and ATAC, 10 factors": {
+        "content": [
+            {
+                "key": "X_mofa",
+                "n_obs": 400,
+                "n_features": {
+                    "gex": 1000,
+                    "atac": 3000
+                },
+                "n_dims": 10,
+                "finite": true,
+                "params": {
+                    "gex_key": "X",
+                    "atac_key": "X",
+                    "n_factors": 10,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T01:06:37.33109626",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

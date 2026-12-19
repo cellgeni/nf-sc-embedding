@@ -1,0 +1,79 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/mofapy2/mofa
+version: 0.1.0
+kind: Process
+description: >
+  MOFA+ factor model of a multiome dataset's RNA and ATAC matrices (same cells, matched by name) with mofapy2
+  through muon on CPU; its factors are one embedding of both, obsm['X_mofa'], and its summary gives the variance each
+  factor explains in each modality.
+keywords:
+  - mofa
+  - mofapy2
+  - factor-analysis
+  - multiome
+  - integration
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - mofapy2:
+      description: Multi-Omics Factor Analysis v2 (MOFA+), run through muon's tl.mofa.
+      homepage: https://github.com/bioFAM/mofapy2
+      license:
+        - LGPL-3.0-only
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional stored values of the two matrices, for memory config.
+    - name: gex
+      type: file
+      description: The RNA matrix (normally the normalised, selected genes).
+      pattern: "*.{h5ad,zarr}"
+    - name: gex_selected
+      type: file
+      description: Optional feature mask of gex (var['selected']).
+      pattern: "*.h5ad"
+    - name: atac
+      type: file
+      description: The ATAC matrix (normally the normalised, selected peaks), on the same cells.
+      pattern: "*.{h5ad,zarr}"
+    - name: atac_selected
+      type: file
+      description: Optional feature mask of atac (var['selected']).
+      pattern: "*.h5ad"
+    - name: mofapy2_mofa_args
+      type: string
+      description: Per-item options (--gex-key, --atac-key, --n-factors, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_mofa'] (one column per factor).
+      pattern: "*.mofa.h5ad"
+    - name: summary
+      type: file
+      description: The step summary, with the variance each factor explains in each modality.
+      pattern: "*.mofa.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `mofapy2`.
+    - name: version
+      type: string
+      description: versions topic, the mofapy2 version.
