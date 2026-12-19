@@ -1,0 +1,73 @@
+nextflow_process {
+
+    name "Test Process SNAPATAC2_MULTISPECTRAL"
+    script "../main.nf"
+    process "SNAPATAC2_MULTISPECTRAL"
+
+    tag "modules"
+    tag "snapatac2/multispectral"
+
+    test("S1's RNA and ATAC counts, every feature") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.multispectral', nnz: null,
+                                  gex: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  gex_features: null, gex_selected: null,
+                                  atac: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  atac_features: null, atac_selected: null,
+                                  snapatac2_multispectral_args: '--n-comps 30 --seed 4', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'S1.shared.gex.multispectral.multispectral.h5ad' },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_dims', 'n_isolated', 'finite',
+                                                  'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("two objects with different cells") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.multispectral', nnz: null,
+                                  gex: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  gex_features: null, gex_selected: null,
+                                  atac: file("${projectDir}/tests/data/atac_s2.h5ad", checkIfExists: true),
+                                  atac_features: null, atac_selected: null,
+                                  snapatac2_multispectral_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains('the two objects hold different cells') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.shared.gex.multispectral', nnz: null,
+                                  gex: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                  gex_features: null, gex_selected: null,
+                                  atac: file("${projectDir}/tests/data/atac.h5ad", checkIfExists: true),
+                                  atac_features: null, atac_selected: null,
+                                  snapatac2_multispectral_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'S1.shared.gex.multispectral.multispectral.h5ad'
+        }
+    }
+}

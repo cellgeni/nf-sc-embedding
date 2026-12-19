@@ -1,0 +1,30 @@
+{
+    "S1's RNA and ATAC counts, every feature": {
+        "content": [
+            {
+                "key": "X_multispectral",
+                "n_obs": 400,
+                "n_features": {
+                    "gex": 1000,
+                    "atac": 3000
+                },
+                "n_dims": 5,
+                "n_isolated": 0,
+                "finite": true,
+                "params": {
+                    "gex_key": "X",
+                    "atac_key": "X",
+                    "n_comps": 30,
+                    "weighted_by_sd": true,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T01:07:14.930642955",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

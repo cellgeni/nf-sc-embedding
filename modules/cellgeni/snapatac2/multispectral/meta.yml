@@ -1,0 +1,86 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/snapatac2/multispectral
+version: 0.1.0
+kind: Process
+description: >
+  Joint spectral embedding of a multiome dataset's RNA and ATAC counts (same cells, matched by name) with snapATAC2's
+  tl.multi_spectral on CPU: each modality's IDF-weighted cosine graph, added with equal weights, and the normalised
+  sum's leading eigenvectors, obsm['X_multispectral'].
+keywords:
+  - spectral
+  - snapatac2
+  - multiome
+  - integration
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - snapatac2:
+      description: Single-cell ATAC-seq and multiome analysis; tl.multi_spectral embeds several modalities together.
+      homepage: https://github.com/scverse/SnapATAC2
+      license:
+        - MIT
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional stored values of the two objects, for memory config.
+    - name: gex
+      type: file
+      description: The RNA counts object.
+      pattern: "*.{h5ad,zarr}"
+    - name: gex_features
+      type: file
+      description: Optional object whose var_names are the RNA features to use.
+      pattern: "*.h5ad"
+    - name: gex_selected
+      type: file
+      description: Optional RNA feature mask (var['selected']).
+      pattern: "*.h5ad"
+    - name: atac
+      type: file
+      description: The ATAC counts object, on the same cells.
+      pattern: "*.{h5ad,zarr}"
+    - name: atac_features
+      type: file
+      description: Optional object whose var_names are the ATAC features to use.
+      pattern: "*.h5ad"
+    - name: atac_selected
+      type: file
+      description: Optional ATAC feature mask (var['selected']).
+      pattern: "*.h5ad"
+    - name: snapatac2_multispectral_args
+      type: string
+      description: Per-item options (--gex-key, --atac-key, --n-comps, --no-weighted-by-sd, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_multispectral'] and uns['multispectral_eigenvalue'].
+      pattern: "*.multispectral.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.multispectral.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `snapatac2`.
+    - name: version
+      type: string
+      description: versions topic, the snapATAC2 version.
