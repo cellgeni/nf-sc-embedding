@@ -13,3 +13,13 @@
   name: lsi_drop_first
   lsi_drop_first: true
 - route: atac:spectral
+# multiome: WNN, MOFA+ and the joint spectral embedding of both modalities, from the PCA and the LSI above
+- route: multiome:wnn
+  gex_run: pca
+  atac_run: lsi
+- route: multiome:mofa
+  gex_run: pca
+  atac_run: lsi
+- route: multiome:spectral
+  gex_run: pca
+  atac_run: lsi

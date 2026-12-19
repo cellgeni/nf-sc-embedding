@@ -7,9 +7,11 @@ For every run in <outdir>/index/embeddings.csv: its UMAP coloured by cell type (
 (--multiome_mode independent or all), else those on the shared cells (shared, the default). Each modality's runs side
 by side go to <docs>/assets/pbmc10k/<modality>.compare.png: a folder's plots/celltype.png when the folder holds one
 modality, else drawn by the pipeline's own plot script (SCANPY_PLOTEMBEDDING's, with VISUALISE's arguments) from the
-folder's umap/runs/<run>.npy, since a shared folder's figure has the runs of both. The embedding step's numbers (route,
-step, components, parameters, device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run,
-which the method pages read as site.data.pbmc10k.<modality>.<run>.
+folder's umap/runs/<run>.npy, since a shared folder's figure has the runs of both. Runs of a multiome route (WNN, MOFA+,
+joint spectral) sit in the shared folder under the gex dataset; they are keyed as modality "multiome", and their
+comparison figure also has the two runs they read (gex_run, atac_run). The embedding step's numbers (route, step,
+components, parameters, device, runtime, versions) go to <docs>/_data/pbmc10k.json, keyed by modality and run, which
+the method pages read as site.data.pbmc10k.<modality>.<run>.
 """
 
 import csv
@@ -50,6 +52,11 @@ def draw_compare(rows: list, outdir: Path, target: Path) -> None:
         shutil.copyfile(Path(tmp) / "plots" / f"{COLOR}.png", target)
 
 
+def params_of(row: dict) -> dict:
+    """index/embeddings.csv's params column: key=value pairs joined by ';'."""
+    return dict(pair.split("=", 1) for pair in row.get("params", "").split(";") if "=" in pair)
+
+
 def main(outdir: Path, docs: Path) -> None:
     assets = docs / "assets" / "pbmc10k"
     assets.mkdir(parents=True, exist_ok=True)
@@ -59,11 +66,17 @@ def main(outdir: Path, docs: Path) -> None:
         raise SystemExit(f"no runs in {outdir}/index/embeddings.csv")
     own = [r for r in rows if ".shared." not in r["dataset"]]
     rows = own or rows
+    for row in rows:
+        if row["route"].startswith("multiome:"):
+            row["modality"] = "multiome"
     modalities = {}
     for row in rows:
         modalities.setdefault(row["dir"], set()).add(row["modality"])
     for modality in sorted({r["modality"] for r in rows}):
         runs = [r for r in rows if r["modality"] == modality]
+        if modality == "multiome":
+            inputs = {v for r in runs for k, v in params_of(r).items() if k in ("gex_run", "atac_run")}
+            runs = runs + [r for r in rows if r["run"] in inputs and r["dir"] == runs[0]["dir"]]
         folder = runs[0]["dir"]
         target = assets / f"{modality}.compare.png"
         if len(runs) < 2:
