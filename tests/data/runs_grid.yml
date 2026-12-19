@@ -5,4 +5,4 @@
 - route: gex:pca
   name: pca_scaled
   datasets: [all]
-  pca_scale: true
+  scale: zscore
