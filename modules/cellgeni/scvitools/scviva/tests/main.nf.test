@@ -1,0 +1,103 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_SCVIVA"
+    script "../main.nf"
+    process "SCVITOOLS_SCVIVA"
+
+    tag "modules"
+    tag "scvitools/scviva"
+
+    test("P1's spatial slice, from a few epochs of scVI on the CPU") {
+        setup {
+            run("SCVITOOLS_SCVI") {
+                script "../../scvi/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'P1.gex.scvi', engine: 'cpu', nnz: null,
+                                      adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                      features: null, selected: null,
+                                      scvitools_scvi_args: '--batch-key none --max-epochs 3 --seed 4', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCVITOOLS_SCVI.out.map { s ->
+                    record(id: 'P1.gex.scviva', engine: 'cpu', nnz: null,
+                           adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true), features: null,
+                           selected: null, expression: s.embedding,
+                           scvitools_scviva_args: '--label-key celltype --slice-key sample --batch-key none --n-latent 8 --max-epochs 3 --seed 4',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'P1.gex.scviva.scviva.h5ad' },
+                { assert file("${out.model}/model.pt").exists() },
+                { assert file("${out.model}/history.csv").exists() },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_slices', 'n_batches', 'n_labels',
+                                                  'n_unlabelled', 'n_dims', 'cross_slice_neighbours', 'finite',
+                                                  'epochs', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("a missing label column") {
+        setup {
+            run("SCVITOOLS_SCVI") {
+                script "../../scvi/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'P1.gex.scvi', engine: 'cpu', nnz: null,
+                                      adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                      features: null, selected: null,
+                                      scvitools_scvi_args: '--batch-key none --max-epochs 1 --seed 4', output_prefix: null)
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCVITOOLS_SCVI.out.map { s ->
+                    record(id: 'P1.gex.scviva', engine: 'cpu', nnz: null,
+                           adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true), features: null,
+                           selected: null, expression: s.embedding,
+                           scvitools_scviva_args: '--label-key cell_type --max-epochs 1', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains('no obs column cell_type') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'P1.gex.scviva', engine: null, nnz: null,
+                                  adata: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                  features: null, selected: null,
+                                  expression: file("${projectDir}/tests/data/spatial.h5ad", checkIfExists: true),
+                                  scvitools_scviva_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'P1.gex.scviva.scviva.h5ad'
+            assert file("${process.out[0][0].model}/model.pt").exists()
+        }
+    }
+}

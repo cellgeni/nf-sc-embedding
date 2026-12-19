@@ -1,0 +1,88 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scvitools/scviva
+version: 0.1.0
+kind: Process
+description: >
+  scVIVA, a variational model of each cell's RNA counts together with its spatial niche (its neighbours'
+  labels and scVI embeddings), trained with scvi-tools on CPU or GPU (one image); its latent means are the
+  embedding, obsm['X_scviva']. A cell's niche is its nearest cells of its own slice. Writes the trained model too.
+keywords:
+  - scviva
+  - scvi-tools
+  - spatial
+  - niche
+  - variational-autoencoder
+  - rna
+  - single-cell
+  - gpu
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scvi-tools:
+      description: Deep probabilistic analysis of single-cell omics data (PyTorch).
+      homepage: https://scvi-tools.org
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: engine
+      type: string
+      description: Optional engine, gpu or cpu (the default); gpu gives the task an accelerator and fails without a GPU.
+    - name: nnz
+      type: integer
+      description: Optional stored values of the counts object, for memory config.
+    - name: adata
+      type: file
+      description: The counts object (non-negative integers in X or the element --counts-key names), with the cells' coordinates in obsm.
+      pattern: "*.{h5ad,zarr}"
+    - name: features
+      type: file
+      description: Optional object whose var_names are the run's genes (the matrix the step before it wrote).
+      pattern: "*.h5ad"
+    - name: selected
+      type: file
+      description: Optional gene mask of adata (var['selected']).
+      pattern: "*.h5ad"
+    - name: expression
+      type: file
+      description: The slim object of an scVI model trained on the same genes, obsm['X_scvi'].
+      pattern: "*.h5ad"
+    - name: scvitools_scviva_args
+      type: string
+      description: Per-item options (--counts-key, --label-key, --spatial-key, --slice-key, --batch-key, --k-nn, --n-latent, --n-hidden, --n-layers, --dropout-rate, --gene-likelihood, --max-epochs, --batch-size, --lr, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding, obsm['X_scviva'] (float32, the latent means).
+      pattern: "*.scviva.h5ad"
+    - name: model
+      type: directory
+      description: The trained scVIVA model, as scvi-tools saves it (model.pt, without the data), and history.csv, the training curves per epoch.
+      pattern: "*.scviva.model"
+    - name: summary
+      type: file
+      description: The step summary (JSON).
+      pattern: "*.scviva.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scvi-tools`.
+    - name: version
+      type: string
+      description: versions topic, the scvi-tools version.

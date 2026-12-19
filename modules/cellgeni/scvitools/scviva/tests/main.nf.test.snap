@@ -1,0 +1,42 @@
+{
+    "P1's spatial slice, from a few epochs of scVI on the CPU": {
+        "content": [
+            {
+                "key": "X_scviva",
+                "n_obs": 480,
+                "n_features": 360,
+                "n_slices": 1,
+                "n_batches": 1,
+                "n_labels": 5,
+                "n_unlabelled": 0,
+                "n_dims": 8,
+                "cross_slice_neighbours": 0,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "counts_key": "X",
+                    "label_key": "celltype",
+                    "spatial_key": "spatial",
+                    "slice_key": null,
+                    "batch_key": null,
+                    "k_nn": 20,
+                    "n_latent": 8,
+                    "n_hidden": 128,
+                    "n_layers": 1,
+                    "dropout_rate": 0.1,
+                    "gene_likelihood": "poisson",
+                    "max_epochs": 3,
+                    "batch_size": 128,
+                    "lr": 0.001,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T05:41:28.652953955",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
