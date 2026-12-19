@@ -13,4 +13,5 @@ Every user-visible change, by release, is in
   release with `-r 0.5.0`; `-r main` is the latest one. `software_versions.yml` records the version that made a set
   of results.
 - **Modules** have their own semantic versions, in each module's `meta.yml`.
-- **Changes not yet released** are on the `dev` branch, under "Unreleased" at the top of `CHANGELOG.md`.
+- **Changes not yet released** are on the `dev` branch, under "Unreleased" at the top of `CHANGELOG.md`. This
+  site is built from `dev`, so it can describe a change before a release has it.

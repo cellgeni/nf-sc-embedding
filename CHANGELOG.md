@@ -3,6 +3,12 @@
 Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
 minor version, anything else the patch.
 
+## Unreleased
+
+### Changed
+- **Docs:** the site is built from the `dev` branch, so it shows a change as soon as it is merged, before a release
+  has it.
+
 ## 0.5.0 (2026-12-19)
 
 Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap),

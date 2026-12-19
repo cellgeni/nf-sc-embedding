@@ -94,13 +94,14 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   registry); `tests/data/make_test_data.py` writes them anywhere (its header has the `uv run` command). A version is
   never changed: `tests/scripts/upload_test_data.sh v2` uploads a new one, as `cellgeni-su`, the only account that
   may write under `/archive/cellgeni` (ab76's iRODS home has no quota either).
-- **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `main`
-  `/docs` (a branch build, set up at 0.1.0), so the site shows a change only after a release. Parents in the nav are
-  matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
-  github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site> docs` checks pages,
-  links, anchors and formulas. The method pages' PBMC10K figures and numbers come from `docs/_scripts/pbmc10k/run.sh`
-  (`_data/pbmc10k.json`, `assets/pbmc10k/`); the batch-correction pages' from `docs/_scripts/pbmc_pair/run.sh`, PBMC10K
-  pooled with 10x's sorted PBMC 10k and labelled by CellTypist (`_data/pbmc_pair.json`, `assets/pbmc_pair/`).
+- **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `dev`
+  `/docs` (a branch build: `main` from 0.1.0, `dev` since 2026-12-19), so the site shows a change as soon as it merges
+  into `dev`, before a release. Parents in the nav are matched by title, so titles are unique. `.dev/jekyll/build.sh`
+  builds it with the github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site>
+  docs` checks pages, links, anchors and formulas. The method pages' PBMC10K figures and numbers come from
+  `docs/_scripts/pbmc10k/run.sh` (`_data/pbmc10k.json`, `assets/pbmc10k/`); the batch-correction pages' from
+  `docs/_scripts/pbmc_pair/run.sh`, PBMC10K pooled with 10x's sorted PBMC 10k and labelled by CellTypist
+  (`_data/pbmc_pair.json`, `assets/pbmc_pair/`).
 
 ## Design rules
 

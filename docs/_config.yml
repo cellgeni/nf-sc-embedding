@@ -1,5 +1,5 @@
 # GitHub Pages configuration for the nf-sc-embedding documentation.
-# Source is set in Settings -> Pages to "Deploy from a branch": main, /docs.
+# Source is set in Settings -> Pages to "Deploy from a branch": dev, /docs.
 
 # Just the Docs gives a sidebar, search and callouts with no build step of our own:
 # GitHub Pages fetches the theme through jekyll-remote-theme. Pinned so a theme
