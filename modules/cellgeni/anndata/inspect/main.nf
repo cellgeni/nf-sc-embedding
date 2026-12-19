@@ -37,7 +37,7 @@ process ANNDATA_INSPECT {
 
     script:
     """
-    cache=\${TMPDIR:-/tmp/nxf-\$(id -u)}  # LSF sets no TMPDIR, and /tmp/numba may be another user's
+    cache=\${TMPDIR:-/tmp}/nxf-\$(id -u)  # per user: LSF may set TMPDIR=/tmp, shared with every user (a /tmp/numba may be theirs)
     export PYTHONNOUSERSITE=1 NUMBA_CACHE_DIR=\$cache/numba MPLCONFIGDIR=\$cache/matplotlib
     anndata_inspect.py --adata ${adata} --prefix ${task.ext.prefix} ${task.ext.args}
     """
