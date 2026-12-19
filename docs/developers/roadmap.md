@@ -11,6 +11,10 @@ The plan after release 0.1.0 (2026-12-18), release by release, as the maintainer
 waiting on a particular method, so the order inside a release is open. What came before 0.1.0 is in
 [Architecture](architecture.md#roadmap).
 
+**Released so far:** 0.1.1 (2026-12-18), and 0.5.0 (2026-12-19), which holds everything planned below for 0.2.0 to
+0.5.0, with 0.6.0's scaling step and dense normalisations; 0.2.0 to 0.4.0 were never released. The modules were
+published to the registry with 0.5.0, each at 0.1.0.
+
 1. TOC
 {:toc}
 
@@ -26,8 +30,8 @@ waiting on a particular method, so the order inside a release is open. What came
 
 ## 0.1.1: modules in the registry, one Methods section
 
-Released on 2026-12-18, without publishing the modules: all 24 are at 0.1.0 and pass the registry's dry run, and
-publishing them is left for later.
+Released on 2026-12-18, without publishing the modules: all 24 were at 0.1.0 and passed the registry's dry run.
+They were published with 0.5.0 (2026-12-19), with the 19 modules added since: 43 in all, each at 0.1.0.
 
 ### Helpers stay out of `lib/`
 
@@ -173,7 +177,7 @@ first, with examples on PBMC10K and REQ-85978's samples:
 nf-tests (GPU included) and its page with a figure and scib scores; on REQ-85978, scib ranks the corrected runs
 against the unintegrated baselines, the report shows them, and the single samples have scores.
 
-### As built (2026-12-19), for the maintainer's review
+### As built (2026-12-19), released in 0.5.0
 
 The maintainer asked for the work to go on without questions (2026-12-18), so these follow the leanings above and
 wait for review before the release:
@@ -216,7 +220,7 @@ both objects on the same cells in the same order.
 
 **Done when:** the three methods on `test_multiome` and on a real multiome dataset, with their pages.
 
-### As built (2026-12-19), for the maintainer's review
+### As built (2026-12-19), released in 0.5.0
 
 Built under the same instruction as 0.2.0's list; these wait for review before the release:
 
@@ -266,7 +270,7 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 **Done when:** GPU timings on REQ-85978, and the tic-4101 grid (36 scVI configurations) reproduces as a runs sheet.
 
-### As built (2026-12-19), for the maintainer's review
+### As built (2026-12-19), released in 0.5.0
 
 Built under the same instruction as 0.2.0's list; these wait for review before the release:
 
@@ -327,7 +331,7 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 **Done when:** the tic-3970 grid (96 ResolVI runs) reproduces as a runs sheet, and the three methods have pages.
 
-### As built (2026-12-19), for the maintainer's review
+### As built (2026-12-19), released in 0.5.0
 
 Built under the same instruction as 0.2.0's list; these wait for review before the release:
 
@@ -379,16 +383,21 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 
 The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what exists before adding methods.
 
-- **Scaling** (built): a `scale` chain step for `gex:pca`, `zscore` or `robust` ((x − median) / (1.4826 MAD), the
-  standard deviation where the MAD is 0), across all cells or within each group of `--scale_by`; it replaces
-  `pca_scale` (breaking, hence 0.6.0). scanpy has no per-group or robust option: asked on scverse/scanpy#2572
+- **Scaling** (released in 0.5.0): a `scale` chain step for `gex:pca`, `zscore` or `robust` ((x − median) / (1.4826
+  MAD), the standard deviation where the MAD is 0), across all cells or within each group of `--scale_by`; it
+  replaces `pca_scale` (breaking). scanpy has no per-group or robust option: asked on scverse/scanpy#2572
   (2026-12-19), with #4502's robust flavour; the module keeps its own code until scanpy has them.
-- **Normalisation** (built): Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals` and
-  `normalize: pflog`, after a selection on the counts only (`select_on: normalized` is refused: their output is
+- **Normalisation** (released in 0.5.0): Pearson residuals and Shifted CLR (PFlog) as `normalize: pearson_residuals`
+  and `normalize: pflog`, after a selection on the counts only (`select_on: normalized` is refused: their output is
   dense), with totals, centring and overdispersion over every gene, and `hvg_flavor: pearson_residuals`. PFlog runs
   in a scanpy 1.13.1 image of its own (Python 3.13). Their PBMC10K figures come with the docs runs.
 - **The report:** redesigned for three uses (choosing a run per dataset, checking that a run worked, handing results
-  to a requester), from mock-ups the maintainer picks.
+  to a requester). Picked from mock-ups (2026-12-19): people read one dataset at a time, so there is no comparison
+  across datasets. A sidebar lists the datasets and the open dataset's sections; each dataset's page recommends runs
+  with their strengths and weaknesses, plots the trade-offs (bio conservation against batch correction, score
+  against time), folds grids into one row of the runs table, shows UMAP and t-SNE thumbnails, compares two runs and
+  lists the checks. A pooled dataset's page adds its samples: a panel per sample for the chosen run, with the share
+  of each sample's neighbours from the others against full mixing. Built once t-SNE is in.
 - **Docs runs:** a CPU/GPU comparison on each method page instead of separate GPU figures; the regression on totals
   and gene counts goes, the regression on the sample stays, and the scaling runs come in.
 - **ATAC on the PBMC pair,** peaks called by nf-atac on the SCREEN reference as for PBMC10K, whose ATAC and multiome

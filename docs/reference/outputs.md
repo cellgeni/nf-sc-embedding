@@ -375,7 +375,7 @@ the pipeline's and Nextflow's versions. GPU steps have processes of their own (`
 SCANPY_PCA:
   scanpy: 1.12.6
 Workflow:
-  cellgeni/nf-sc-embedding: 0.1.1
+  cellgeni/nf-sc-embedding: 0.5.0
   Nextflow: 26.10.7
 ```
 

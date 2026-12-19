@@ -387,8 +387,8 @@ process RAPIDSSINGLECELL_PCA {
   and runtime. nf-tests snapshot it without the runtime, because h5ad bytes are not stable.
 - **Arguments:** the workflow builds each `<tool>_<step>_args` string from the run's params. `ext.args` is left for
   users, and `conf/modules.config` holds only resources.
-- **Registry:** the 24 modules are published to the Nextflow registry's `cellgeni` namespace from 0.1.1, each at
-  0.1.0; the pipeline still includes its own copies from `modules/cellgeni/`.
+- **Registry:** the 43 modules are published to the Nextflow registry's `cellgeni` namespace, each at 0.1.0, since
+  release 0.5.0 (2026-12-19); the pipeline still includes its own copies from `modules/cellgeni/`.
 - **Ported and reshaped from nf-metacells** (none of these was published):
   - `scanpy/normalizetotal` and `log1p` become `scanpy/log1pnorm`; `scanpy/hvg` and `scanpy/pca` stay. (Phase 1
     merged the three steps into `scanpy/preprocess`; phase 12 split them again, so the selection can come before or

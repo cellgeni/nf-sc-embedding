@@ -3,10 +3,12 @@
 Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
 minor version, anything else the patch.
 
-## Unreleased
+## 0.5.0 (2026-12-19)
 
 Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap),
-classic modality integration (0.3.0), the deep generative models (0.4.0) and spatial embeddings (0.5.0).
+classic modality integration (0.3.0), the deep generative models (0.4.0) and spatial embeddings (0.5.0), released
+together, with two pieces of 0.6.0: the scaling step and the Pearson residuals and PFlog normalisations. Versions
+0.2.0 to 0.4.0 were never released. The modules are published to the Nextflow registry, each at 0.1.0.
 
 ### Added
 - **Harmony** (`integrate: harmony` in a runs-sheet entry, on any route): corrects the run's embedding for the obs

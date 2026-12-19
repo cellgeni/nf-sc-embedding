@@ -147,8 +147,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (40 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
-  the registry) take one record and emit one, with no `meta` (the design rules):
+- **Modules** (43 in `modules/cellgeni/`, published to the registry at 0.1.0 with release 0.5.0, and
+  `cellgeni/irods/getfile` from the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
     six `scvitools/*` models);
@@ -478,6 +478,6 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
     fast-forwards `main`, tags it, and publishes a GitHub release whose notes summarise that section (`gh release
     create <version> --notes-file ...`; the `release` skill has the steps). The first was `0.1.0`, on 2026-12-18; the calendar versions before it (such as
     `26-342`) were never released.
-  - Modules are published from `modules/cellgeni/` to the `cellgeni` registry namespace (none is yet). Published
-    versions are never changed: bump them.
+  - Modules are published from `modules/cellgeni/` to the `cellgeni` registry namespace (all at 0.1.0, 2026-12-19).
+    Published versions are never changed: bump them.
 - **Changelog:** record every user-visible change in `CHANGELOG.md`.

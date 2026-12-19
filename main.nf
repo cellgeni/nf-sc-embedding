@@ -1184,14 +1184,14 @@ def csvQuote(value: String) -> String {
 // versions, then the pipeline's and Nextflow's under Workflow
 //
 //   ['EMBED_GEX:SCANPY_PCA\tscanpy\t1.12.6', 'INGEST:ADATA_ATTACHOBS\tduckdb\tv1.1.3',
-//    'INGEST:ADATA_ATTACHOBS\tadata-cli\t0.18.1'], 'cellgeni/nf-sc-embedding', '0.1.1', '26.10.7'
+//    'INGEST:ADATA_ATTACHOBS\tadata-cli\t0.18.1'], 'cellgeni/nf-sc-embedding', '0.5.0', '26.10.7'
 //     -> ADATA_ATTACHOBS:
 //          adata-cli: 0.18.1
 //          duckdb: v1.1.3
 //        SCANPY_PCA:
 //          scanpy: 1.12.6
 //        Workflow:
-//          cellgeni/nf-sc-embedding: 0.1.1
+//          cellgeni/nf-sc-embedding: 0.5.0
 //          Nextflow: 26.10.7
 def versionsYaml(lines: List<String>, pipeline: String, version: String, nextflowVersion: String) -> String {
     def entries = lines.collect { line -> line.tokenize('\t') }.toList()
