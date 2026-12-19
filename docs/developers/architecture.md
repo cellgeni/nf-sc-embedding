@@ -244,7 +244,8 @@ main.nf        --runs → specs (RunSpec: grids expanded, task names; runSpecs i
  │             (ANNDATA_INSPECT counts their columns), or the launch stops [0.5.0]
  ├ EMBED_GEX   per run's chain, one task per distinct setting and steps before it: SCANPY_HVG_BEFORE (a mask,
  │             select_on counts) → SCANPY_LOG1PNORM → SCANPY_HVG_AFTER (select_on normalized) → SCANPY_PCA |
- │             RAPIDSSINGLECELL_PCA (by the task's engine)
+ │             RAPIDSSINGLECELL_PCA (by the task's engine); SCANPY_PEARSONRESIDUALS or SCANPY_PFLOG in
+ │             SCANPY_LOG1PNORM's place (normalize), after a selection on the counts only [0.6.0]
  │             SCANPY_REGRESSOUT | RAPIDSSINGLECELL_REGRESSOUT before the PCA (regress) [0.2.0]; gex:nmf,
  │             gex:scvi, gex:scanvi [0.4.0]; SCVITOOLS_RESOLVI, SCVITOOLS_SCVIVA (after SCVITOOLS_SCVI),
  │             PYBANKSY_BANKSY [0.5.0]

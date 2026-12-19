@@ -66,7 +66,7 @@ for `gex:pca`, `accessible` → `tfidf` → the embedding for the ATAC routes. T
 
 | Key | Values | |
 |---|---|---|
-| `normalize` | `log1pnorm` (gex), `tfidf` (atac), `none` | the normalisation, or none: the embedding reads the counts |
+| `normalize` | `log1pnorm`, `pearson_residuals`, `pflog` (gex), `tfidf` (atac), `none` | the normalisation, or none: the embedding reads the counts |
 | `select` | `hvg` (gex), `accessible` (atac), `none` | the feature selection, or none: every feature |
 | `select_on` | `counts`, `normalized` | the selection before the normalisation, on the counts, or after it |
 

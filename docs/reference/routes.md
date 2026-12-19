@@ -64,7 +64,7 @@ them out gets its route's defaults (the table above).
 
 | Key | gex | atac | |
 |---|---|---|---|
-| `normalize` | `log1pnorm` or `none` | `tfidf` or `none` | the normalisation |
+| `normalize` | `log1pnorm`, `pearson_residuals`, `pflog` or `none` | `tfidf` or `none` | the normalisation |
 | `select` | `hvg` or `none` | `accessible` or `none` | the feature selection |
 | `select_on` | `counts` or `normalized` | `counts` or `normalized` | where the selection runs: before the normalisation, on the counts, or after it |
 | `regress` | obs columns joined by commas, or `none` | | a residual regression just before the PCA |
@@ -79,6 +79,7 @@ the normalised values, the regression, the scaling, the embedding, then the inte
 |---|---|
 | `route: gex:pca` | `log1pnorm` → `hvg` → `pca` |
 | `route: gex:pca`, `hvg_flavor: seurat_v3`, `select_on: counts` | `hvg` → `log1pnorm` → `pca` |
+| `route: gex:pca`, `normalize: pearson_residuals`, `hvg_flavor: pearson_residuals` | `hvg` → `pearson_residuals` → `pca` |
 | `route: gex:pca`, `normalize: none`, `select: none` | `pca` |
 | `route: atac:lsi`, `select_on: normalized` | `tfidf` → `accessible` → `lsi` |
 | `route: atac:spectral`, `normalize: none` | `accessible` → `spectral` |
@@ -86,14 +87,16 @@ the normalised values, the regression, the scaling, the embedding, then the inte
 | `route: gex:pca`, `scale: robust`, `scale_by: sample` | `log1pnorm` → `hvg` → `scale` → `pca` |
 | `route: atac:lsi`, `integrate: harmony` | `accessible` → `tfidf` → `lsi` → `harmony` |
 
-Without a normalisation, `select_on` defaults to `counts`, and `normalized` is refused; with `select: none` it is
-not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
+Without a normalisation, or with a dense one (`pearson_residuals`, `pflog`), `select_on` defaults to `counts`, and
+`normalized` is refused; with `select: none` it is not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 
 ## Steps
 
 | Step | Kind | Reads | CPU | GPU | `auto` |
 |---|---|---|---|---|---|
 | `log1pnorm` | gex normalisation | `gex_counts_key`, `log1pnorm_target_sum` | scanpy | none | CPU |
+| `pearson_residuals` | gex normalisation | `gex_counts_key`, `pearson_residuals_theta`, `pearson_residuals_clip` | scanpy's formula | none | CPU |
+| `pflog` | gex normalisation | `gex_counts_key`, `pflog_alpha` | scanpy 1.13's formula | none | CPU |
 | `hvg` | gex selection | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` | scanpy | none | CPU |
 | `pca` | gex embedding | `gex_counts_key`, `pca_n_comps`, `seed`, `pca_engine` | scanpy | rapids-singlecell | CPU |
 | `tfidf` | atac normalisation | `atac_counts_key`, `tfidf_scale_factor` | NumPy | none | CPU |
@@ -141,6 +144,8 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | Step | CPU | GPU |
 |---|---|---|
 | `log1pnorm` | `SCANPY_LOG1PNORM` | |
+| `pearson_residuals` | `SCANPY_PEARSONRESIDUALS` | |
+| `pflog` | `SCANPY_PFLOG` | |
 | `hvg` | `SCANPY_HVG_BEFORE` (on the counts), `SCANPY_HVG_AFTER` (on normalised values) | |
 | `pca` | `SCANPY_PCA` | `RAPIDSSINGLECELL_PCA` |
 | `tfidf` | `ATAC_TFIDF` | |

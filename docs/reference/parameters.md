@@ -74,7 +74,10 @@ Which of these steps a run has, and in what order, is the runs sheet's `normaliz
 | Parameter | Default | |
 |---|---|---|
 | `--log1pnorm_target_sum` | `10000` | **Per run.** Total counts per cell after normalisation (`log1pnorm`). |
-| `--hvg_flavor` | `seurat` | **Per run.** Highly variable gene flavour: `seurat` and `cell_ranger` select on log-normalised values, `seurat_v3` and `seurat_v3_paper` on counts (the only ones `select_on: counts` takes). |
+| `--pearson_residuals_theta` | `100` | **Per run.** Overdispersion θ of the negative binomial behind the analytic Pearson residuals (`pearson_residuals`), shared by every gene. |
+| `--pearson_residuals_clip` | | **Per run.** Pearson residuals are clipped to [−clip, clip]; unset, clip is the square root of the number of cells. |
+| `--pflog_alpha` | | **Per run.** Overdispersion α of PFlog's log1p(4αx) (`pflog`); unset, it is estimated from the counts, over every gene. |
+| `--hvg_flavor` | `seurat` | **Per run.** Highly variable gene flavour: `seurat` and `cell_ranger` select on log-normalised values, `seurat_v3`, `seurat_v3_paper` and `pearson_residuals` on counts (the only ones `select_on: counts`, and so `pearson_residuals` and `pflog`, take). |
 | `--hvg_n_top_genes` | `5000` | **Per run.** Number of highly variable genes (at least 2). |
 | `--hvg_batch_key` | | **Per run.** An obs column: select genes within each batch, then merge. |
 | `--scale_by` | | **Per run.** An obs column whose groups the scale step (runs-sheet `scale`) scales separately, such as the sample; unset, it scales across all cells. |

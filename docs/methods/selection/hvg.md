@@ -37,16 +37,17 @@ The step keeps the `hvg_n_top_genes` genes (default 5,000) that vary most for th
 | `cell_ranger` | the normalised values | dispersion, normalised by the median and median absolute deviation of its bin; bins are percentiles of the mean |
 | `seurat_v3` | the counts | variance of the counts standardised by a loess fit of log variance against log mean, clipped at $$\sqrt{n}$$ |
 | `seurat_v3_paper` | the counts | as `seurat_v3`, with batches ranked as the Seurat v3 paper does |
+| `pearson_residuals` | the counts | variance of the analytic [Pearson residuals](../normalisation/pearson.md) ($$\theta = 100$$, clipped at $$\sqrt{n}$$), scanpy's `experimental.pp.highly_variable_genes` |
 
 With `hvg_batch_key`, genes are selected within each batch and merged: the flavours on normalised values rank genes
-by how many batches select them, the `seurat_v3` ones by their median rank across batches. A gene variable only
+by how many batches select them, the count flavours by their median rank across batches. A gene variable only
 because batches differ is then less likely to be kept.
 
 ## In the pipeline
 
 | Parameter | Default | |
 |---|---|---|
-| `hvg_flavor` | `seurat` | `seurat`, `cell_ranger`, `seurat_v3` or `seurat_v3_paper` |
+| `hvg_flavor` | `seurat` | `seurat`, `cell_ranger`, `seurat_v3`, `seurat_v3_paper` or `pearson_residuals` |
 | `hvg_n_top_genes` | 5,000 | genes kept |
 | `hvg_batch_key` | none | obs column: select within each batch, then merge |
 | `gex_counts_key` | `X` | where the counts are |
@@ -54,9 +55,11 @@ because batches differ is then less likely to be kept.
 - **Where it runs:** after the normalisation by default (`select_on: normalized`), where it reads the normalised
   matrix of every gene and writes the selected genes of it. With `select_on: counts` it runs first and writes a mask
   (every gene, `var['selected']` and the statistics, no cells), and the normalisation writes only the selected genes;
-  only the `seurat_v3` flavours can select there, and a run with `seurat` or `cell_ranger` and `select_on: counts` is
-  refused. The `seurat_v3` flavours read the counts in either place, so both orders give the same genes and the same
-  matrix. With `normalize: none`, PCA reads the selected genes' counts.
+  only the count flavours (`seurat_v3`, `seurat_v3_paper`, `pearson_residuals`) can select there, and a run with
+  `seurat` or `cell_ranger` and `select_on: counts` is refused. The count flavours read the counts in either place, so
+  both orders give the same genes and the same matrix. The dense normalisations
+  ([Pearson residuals](../normalisation/pearson.md), [Shifted CLR](../normalisation/shifted-clr.md)) take the
+  selection on the counts only. With `normalize: none`, PCA reads the selected genes' counts.
 - **Genes without counts are left out before the selection**, as scanpy's `recipe_zheng17` does. `cell_ranger`'s
   percentile bins fail when more than 10% of the genes have no counts, as in most raw 10x matrices (PBMC10K: 7,079 of
   36,601), and skew its lowest bin below that. On the objects checked, leaving them out changed at most 4 genes of

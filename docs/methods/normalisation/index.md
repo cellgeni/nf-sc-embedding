@@ -24,11 +24,13 @@ every feature either way: a cell's total is over all of its features.
 |---|---|---|---|---|
 | [log1p(total)](log1p.md): scale to a common total, log-transform | $$\log(1 + s \, x / t)$$ | `log1pnorm` | `gex:pca`, `gex:banksy`; `gex:scvi`, `gex:scanvi` for their gene selection only (default) | in the pipeline |
 | [TF-IDF](tfidf.md): term frequency, log-transformed, times inverse document frequency | $$\log(1 + s \, x / t) \cdot \log(1 + n / c)$$ | `tfidf` | `atac:lsi` (default), `atac:spectral` (default) | in the pipeline |
-| [Shifted CLR](shifted-clr.md): log with a pseudocount set by the overdispersion, centred per cell | $$\log(1 + 4 \alpha x)$$, minus its mean over the cell's genes | | none yet | planned |
-| [Pearson residuals](pearson.md): residuals of a negative binomial model of the counts | $$(x - \mu)/\sqrt{\mu + \mu^2/\theta}$$ | | none yet | planned |
+| [Shifted CLR](shifted-clr.md): log with a pseudocount set by the overdispersion, centred per cell | $$\log(1 + 4 \alpha x)$$, minus its mean over the cell's genes | `pflog` | `gex:pca`, `gex:banksy` | in the pipeline |
+| [Pearson residuals](pearson.md): residuals of a negative binomial model of the counts | $$(x - \mu)/\sqrt{\mu + \mu^2/\theta}$$ | `pearson_residuals` | `gex:pca`, `gex:banksy` | in the pipeline |
 
 Shifted CLR and Pearson residuals write a dense matrix, which a large dataset may not fit in memory: their pages
-give the size.
+give the size. So they come after a selection on the counts (`select_on` defaults to `counts` for them, and
+`normalized` is refused), and write only the selected genes; their totals, centring and overdispersion are still over
+every gene.
 
 ## The counts
 

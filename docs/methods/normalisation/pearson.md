@@ -10,10 +10,6 @@ redirect_from:
 # Pearson residuals
 {: .no_toc }
 
-{: .planned }
-Not in the pipeline yet. This page describes the method; it gains a route, its parameters and its PBMC10K figure
-when it is implemented.
-
 Analytic Pearson residuals model each count as negative binomial around what the cell's depth and the gene's overall
 level predict, and keep how far each count is from that prediction, in units of its expected noise. Depth is
 removed by the model, the variance is stabilised by the denominator, and genes are selected by the variance of their
@@ -22,19 +18,21 @@ residuals: one model does normalisation, variance stabilisation and gene selecti
 {: .warning }
 **The output is dense, so not recommended for large datasets.** The residual of a zero count is not zero, so the
 matrix takes cells × genes × 4 bytes in float32: 100,000 cells × 36,601 genes is about 14.6 GB. Selecting genes
-first limits it: 5,000 genes of the same cells take 2 GB, which is why the residuals are usually computed for the
-selected genes only.
+first limits it: 5,000 genes of the same cells take 2 GB, which is why the pipeline selects on the counts before this
+step and writes the residuals of the selected genes only.
 
 1. TOC
 {:toc}
 
 ## At a glance
 
-| Route | none yet |
+| Step | `pearson_residuals` (runs sheet: `normalize: pearson_residuals`) |
 |---|---|
-| Input | whole-number counts |
-| Tools | scanpy `experimental.pp.normalize_pearson_residuals` and `experimental.pp.highly_variable_genes(flavor="pearson_residuals")`; sctransform (Seurat) fits a regularised version |
-| Output | residuals of the selected genes (dense), then PCA |
+| Routes | `gex:pca`, `gex:banksy` (not a default) |
+| Input | whole-number RNA counts (`--gex_counts_key`), and the selection on them (`select_on: counts`) |
+| CPU | scanpy's `experimental.pp.normalize_pearson_residuals`, computed by the module's script; the genes by `experimental.pp.highly_variable_genes(flavor="pearson_residuals")` (`hvg_flavor: pearson_residuals`) |
+| GPU | none |
+| Output | the residuals of the selected genes (`X`, dense float32); published in `processed/` when an embedding reads it |
 
 ## How it works
 
@@ -56,6 +54,42 @@ fitting.
 
 - **Dense:** residuals of zeros are not zero, so the matrix is dense; it is computed for the selected genes only.
 - **Batches:** genes can be selected within each batch and merged, as for the other flavours.
+
+## In the pipeline
+
+| Parameter | Default | |
+|---|---|---|
+| `pearson_residuals_theta` | 100 | $$\theta$$, the overdispersion shared by every gene |
+| `pearson_residuals_clip` | unset: $$\sqrt{n}$$ | residuals are clipped to $$[-c, c]$$ |
+| `gex_counts_key` | `X` | where the counts are |
+
+```yaml
+- route: gex:pca
+  name: pca_pearson
+  normalize: pearson_residuals
+  hvg_flavor: pearson_residuals
+```
+
+- **The selection comes first,** on the counts: `select_on` defaults to `counts` for this step, and `select_on:
+  normalized` is refused, since selecting on the residuals would need every gene's dense residuals. The selection's
+  flavour must read counts: `pearson_residuals` (the method's own: the genes whose residuals vary most),
+  `seurat_v3` or `seurat_v3_paper`. The default `seurat` is refused, with a message that says so. `select: none`
+  keeps every gene, densely.
+- **Totals are over every gene,** wherever the selection is: $$t_i$$, $$p_g$$ and the grand total come from the whole
+  count matrix, and the step writes the selected genes' residuals with the values the whole matrix gives them.
+  scanpy's `recipe_pearson_residuals` computes them on the selected genes alone, whose totals differ; the pipeline
+  keeps the depth of every gene, as [log1p(total)](log1p.md) does. A gene or cell without counts gets residuals of 0.
+- **The script computes scanpy's formula itself,** a block of cells at a time, so that only the written genes are
+  stored densely; its tests check it against scanpy's function on the whole matrix.
+- **Counts are checked:** values that are not whole numbers are refused.
+- **The generative models read the counts,** so a `gex:scvi` or `gex:scanvi` run with this step is refused: they use
+  a normalisation only to select genes on its values, which this step cannot serve.
+- **PCA reads the residuals as they are:** they are centred and on a common scale already, so a
+  [scaling](../batch-correction/scaling.md) step is not needed. A
+  [residual regression](../batch-correction/residuals.md) can follow it.
+- Runs that agree on the step's parameters, and on the steps before it, share its task.
+
+The PBMC10K figure comes with the next documentation run.
 
 ## References
 

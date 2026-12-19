@@ -22,9 +22,9 @@ nav_order: 3
 | `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `resolvi`, `scviva`, `banksy`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
 | `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality (a multiome route's: every dataset with shared cells) |
 | `gex_run`, `atac_run` | multiome routes | The names of the gex run and the atac run a multiome route embeds together ([Multiome routes](#multiome-routes)) |
-| `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
+| `normalize` | no | The normalisation: `log1pnorm`, `pearson_residuals` or `pflog` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
 | `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
-| `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
+| `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation or with `pearson_residuals` or `pflog` (which take `counts` only) |
 | `regress` | no | `gex:pca` only: obs columns to regress out of each gene before the PCA, joined by commas (`total_counts,n_genes_by_counts`), or `none` (the default) ([Residual regression](../methods/batch-correction/residuals.md)) |
 | `scale` | no | `gex:pca` only: scale each gene before the PCA, `zscore` or `robust`, across all cells or within each group of `scale_by`, or `none` (the default) ([Scaling](../methods/batch-correction/scaling.md)) |
 | `integrate` | no | A batch integration of the embedding: `harmony` or `none` (the default) ([Harmony](../methods/batch-correction/harmony.md)) |
@@ -35,6 +35,8 @@ The parameters each step reads:
 | Step | Keys |
 |---|---|
 | `log1pnorm` | `gex_counts_key`, `log1pnorm_target_sum` |
+| `pearson_residuals` | `gex_counts_key`, `pearson_residuals_theta`, `pearson_residuals_clip` |
+| `pflog` | `gex_counts_key`, `pflog_alpha` |
 | `hvg` | `gex_counts_key`, `hvg_flavor`, `hvg_n_top_genes`, `hvg_batch_key` |
 | `pca` | `gex_counts_key`, `pca_n_comps`, `pca_engine`, `seed` |
 | `tfidf` | `atac_counts_key`, `tfidf_scale_factor` |
@@ -76,9 +78,15 @@ those steps:
 - **`select_on: counts`** puts the selection first, on the counts; **`normalized`** puts it after the normalisation,
   on its output ([Feature selection](../methods/selection/index.md#before-or-after-the-normalisation)).
 - **Without a normalisation** (`normalize: none`), `select_on` defaults to `counts`, and `normalized` is refused.
+- **The dense normalisations** (`pearson_residuals`, `pflog`) store every value, so they write only the genes of a
+  selection on the counts: `select_on` defaults to `counts` for them, and `normalized` is refused. Their totals,
+  centring and overdispersion are still over every gene ([Pearson residuals](../methods/normalisation/pearson.md),
+  [Shifted CLR](../methods/normalisation/shifted-clr.md)).
 - **With `select: none`**, `select_on` is not read: an entry that gives it is refused.
 - **`hvg`'s `seurat` and `cell_ranger` flavours** select on log-normalised values, so a run with either and
-  `select_on: counts` is refused: use `seurat_v3` or `seurat_v3_paper`, or `select_on: normalized`.
+  `select_on: counts` is refused: use `seurat_v3`, `seurat_v3_paper` or `pearson_residuals`, or `select_on:
+  normalized` (not with a dense normalisation). A `normalize: pearson_residuals` or `pflog` run that selects genes
+  therefore sets `hvg_flavor`.
 - **`regress`** puts a `regress` step between the last step before the PCA and the PCA, which then reads its
   residuals. It reads the normalised values (the counts with `normalize: none`), and the columns from the dataset's
   obs: `total_counts` and `n_genes_by_counts` are computed from the counts when the obs has no such column. Several
