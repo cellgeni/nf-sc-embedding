@@ -1,0 +1,18 @@
+# The tic-3970 ResolVI search as a runs sheet: 96 configurations (3 x 4 x 2 x 2 x 2) of one entry, resolvi_grid-01 to
+# -96, on the GPU, every gene of the Xenium panel. tic-3970 trained 100 epochs of minibatches of 512 cells at learning
+# rate 0.0001, with a batch column that combined donor and batch (donor_batch). Its objects kept the coordinates in
+# obsm['X_spatial'] and held several slides, so launch it with --spatial_key X_spatial and --slice_key naming the
+# slide column: each cell's neighbours are then found on its own slide. The models are published in each folder's
+# models/tasks/, one per configuration.
+- route: gex:resolvi
+  name: resolvi_grid
+  resolvi_batch_key: donor_batch
+  resolvi_n_hidden: [64, 128, 256]
+  resolvi_n_latent: [15, 25, 35, 40]
+  resolvi_n_layers: [2, 3]
+  resolvi_dispersion: [gene, gene-batch]
+  resolvi_gene_likelihood: [poisson, nb]
+  resolvi_dropout_rate: 0.1
+  resolvi_lr: 0.0001
+  resolvi_batch_size: 512
+  resolvi_max_epochs: 100

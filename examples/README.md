@@ -8,6 +8,7 @@ don't need. The examples refer to each other: the runs sheet and metadata files 
 | [samplesheet.csv](samplesheet.csv) | `--input` | The input objects, and how they make datasets |
 | [runs.yml](runs.yml) | `--runs` | The embeddings to compute, with hyperparameter grids |
 | [runs_scvi_grid.yml](runs_scvi_grid.yml) | `--runs` | tic-4101's 36 scVI configurations as one grid |
+| [runs_resolvi_grid.yml](runs_resolvi_grid.yml) | `--runs` | tic-3970's 96 ResolVI configurations as one grid, for spatial data |
 | [cells.csv](cells.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for one sample |
 | [cell_metadata.csv](cell_metadata.csv) | the samplesheet's `metadata` column (optional) | Cell annotations for several samples, in one file |
 | [req85978_samplesheet.csv](req85978_samplesheet.csv), [req85978_runs.yml](req85978_runs.yml), [req85978.config](req85978.config) | `-c req85978.config` | A real run on the Sanger farm (below) |
