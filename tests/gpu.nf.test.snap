@@ -55,5 +55,18 @@
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
         }
+    },
+    "test_spatial on a GPU: ResolVI and scVIVA train on the GPU": {
+        "content": [
+            [
+                "P1.gex samples/P1 480",
+                "tissue.gex tissue 960"
+            ]
+        ],
+        "timestamp": "2026-12-19T06:56:51.754090291",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
     }
 }
