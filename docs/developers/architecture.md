@@ -98,7 +98,7 @@ The samplesheet (`--input`) has the columns `id, dataset, gex, atac, metadata, s
   share, in the gex object's order, and gathered in one folder (their *unit*, `<name>.shared`): one listing, one
   figure set and one scib table for the runs of both. Under `shared`, a multiome dataset with a sample that gives
   one modality stops the launch; under `all`, such samples are left out of the shared cells with a warning. Joint
-  routes (WNN, MultiVI) will read the shared cells.
+  routes (WNN, MOFA+, the joint spectral, from 0.3.0; MultiVI later) read the shared cells.
 
 ## Routes and runs
 
@@ -114,6 +114,9 @@ resolved hyperparameters.
 | `atac:spectral` | accessible → TF-IDF → spectral (snapATAC2's, feature weights of one; ported) | snapATAC2 | spectral: CuPy port | 1; TF-IDF input in 12 |
 | `gex:pca`, `regress: <columns>` | log1pnorm → HVG → `regress_out` → PCA | scanpy | rapids-singlecell | 0.2.0 |
 | any route, `integrate: harmony` | the route's steps → Harmony on `harmony_batch_key` | harmonypy | `rsc.pp.harmony_integrate` | 0.2.0 |
+| `multiome:wnn` | a gex run's and an atac run's embeddings → WNN graph (muon), and its spectral embedding | muon | none | 0.3.0 |
+| `multiome:mofa` | the matrices those runs' embeddings read → MOFA+ factors | mofapy2 | none | 0.3.0 |
+| `multiome:spectral` | the counts in those runs' features → snapATAC2's `multi_spectral` | snapATAC2 | none | 0.3.0 |
 | `gex:nmf` | Log-normalised and unscaled, so the input stays non-negative → NMF | scikit-learn (MiniBatch)NMF | CuPy multiplicative updates (cuML has no NMF) | 3 |
 | `gex:scvi` | Counts and batch-aware HVG → scVI | scvi-tools (slow) | scvi-tools | 4 |
 | `gex:resolvi` | Counts and spatial coordinates → ResolVI | scvi-tools (slow) | scvi-tools | 4 |
@@ -286,7 +289,8 @@ record Assay      { id; adata }                                      // one samp
 record Dataset    { id; name; unit; modality; samples; dir?; shared?; adata; n_obs; n_batches; nnz; summary }
 record Run        { id; run; dataset; unit; modality; dir; route; steps; tasks; params; adata; nnz; n_batches; n_runs }
 record Embedding  { id; run; dataset; unit; modality; dir; route; steps; task; key; embedding; summaries; processed?;
-                    processed_task?; params; adata; nnz; n_batches; n_runs }   // processed: the matrix it read
+                    processed_task?; selected?; graph?; params; adata; nnz; n_batches; n_runs }
+                                    // processed: the matrix it read, selected: its feature mask, graph: WNN's kNN graph
 record Neighbors  { id; run; dataset; unit; modality; dir; embedding_task; key; embedding; task; graph; summary;
                     params; adata; nnz; n_batches; n_runs }           // one run's kNN graph
 record Umap       { id; run; dataset; unit; modality; dir; key; task; umap; summary; params; adata; nnz; n_batches;

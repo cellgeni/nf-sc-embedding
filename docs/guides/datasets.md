@@ -81,7 +81,8 @@ use:
 - **A dataset or sample with one modality** runs on its own cells, in its own folder, whatever the mode.
 - **Runs:** each run applies to the shared cells as to any other dataset of its modality, by the dataset's name
   (`datasets: [atlas]` matches `atlas.shared.atac` too). A multiome dataset with shared cells needs runs of both
-  modalities, or the launch stops.
+  modalities, or the launch stops. The runs sheet's multiome routes embed the two modalities together, on the shared
+  cells only ([Modality integration](../methods/multiome/index.md)).
 - **Labels:** each shared object keeps its own obs. scib compares the runs of a folder on the same labelled cells,
   so both objects must label the same cells: give the labels through the samplesheet's `metadata` column, which
   serves both modalities of a row, or the same column in both objects.

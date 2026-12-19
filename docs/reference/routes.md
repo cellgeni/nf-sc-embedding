@@ -8,8 +8,9 @@ nav_order: 5
 {: .no_toc }
 
 A route names an embedding; each of its runs chains up to five steps: a feature selection and a normalisation,
-which the runs sheet chooses and places, a residual regression (gex), the embedding, and a batch integration. A run is a route with one chain and one set of
-parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
+which the runs sheet chooses and places, a residual regression (gex), the embedding, and a batch integration. A
+multiome route has one step, which embeds a gex run and an atac run together. A run is a route with one chain and one
+set of parameter values on one dataset ([How it works](../how-it-works.md)). The lists here are `routeEmbedding()`,
 `modalitySteps()`, `routeDefaults()` and `stepParams()` in
 [`workflows/routes.nf`](https://github.com/cellgeni/nf-sc-embedding/blob/main/workflows/routes.nf).
 
@@ -23,10 +24,17 @@ parameter values on one dataset ([How it works](../how-it-works.md)). The lists 
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md), [PCA](../methods/embedding/pca.md) |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `X_<run>`, cells × `lsi_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [LSI](../methods/embedding/lsi.md) |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `X_<run>`, cells × up to `spectral_n_comps` | [Accessible features](../methods/selection/accessible.md), [TF-IDF](../methods/normalisation/tfidf.md), [Spectral](../methods/embedding/spectral.md) |
+| `multiome:wnn` | `wnn`, after its `gex_run` and `atac_run` | `X_<run>`, cells × `wnn_n_comps`, and the WNN graph as its kNN graph | [WNN](../methods/multiome/wnn.md) |
+| `multiome:mofa` | `mofa`, after its `gex_run` and `atac_run` | `X_<run>`, cells × `mofa_n_factors` | [MOFA+](../methods/multiome/mofa.md) |
+| `multiome:spectral` | `multispectral`, after its `gex_run` and `atac_run` | `X_<run>`, cells × up to `multispectral_n_comps` | [Joint spectral](../methods/multiome/joint-spectral.md) |
 
 The embedding is stored in each dataset's slim object under `X_<run>` and written to `embeddings/runs/<run>.npy`
 ([Outputs](outputs.md)). Runs that agree on a step and the steps before it share its task: `atac:lsi` and
 `atac:spectral` at their defaults select peaks and compute the TF-IDF once.
+
+A multiome route runs on a multiome dataset's shared cells, where its runs-sheet entry's `gex_run` and `atac_run` (the
+names of a gex run and an atac run of the sheet) have run; its step reads their products, and its run belongs to the
+folder, listed with the gex dataset ([Modality integration](../methods/multiome/index.md)).
 
 ## A run's steps
 
@@ -71,6 +79,9 @@ not read. The [Runs sheet](runs-sheet.md#steps) lists every rule.
 | `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
 | `regress` | gex residual regression | `gex_counts_key`, `regress`, `regress_engine` | scanpy | rapids-singlecell | CPU |
 | `harmony` | batch integration (both) | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `seed`, `harmony_engine` | harmonypy | rapids-singlecell | CPU |
+| `wnn` | multiome embedding | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` (and `neighbors_n_neighbors`) | muon | none | CPU |
+| `mofa` | multiome embedding | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` | mofapy2 | none | CPU |
+| `multispectral` | multiome embedding | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` | snapATAC2 | none | CPU |
 
 An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
 run reads the parameters of its steps; those are the keys its runs-sheet entry may set
@@ -80,7 +91,7 @@ so a CPU run and a GPU run never share a task.
 ## After every run
 
 These run on every distinct embedding task, not per route, and are shared by the runs that end in the same task.
-The kNN graph is computed whatever the flags; the UMAP is drawn from it.
+The kNN graph is computed whatever the flags (a `multiome:wnn` run's is WNN's own graph); the UMAP is drawn from it.
 
 | Step | Reads | CPU | GPU | `auto` |
 |---|---|---|---|---|
@@ -107,6 +118,9 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `spectral` | `SNAPATAC2_SPECTRAL` | `CUPY_SPECTRAL` |
 | `regress` | `SCANPY_REGRESSOUT` | `RAPIDSSINGLECELL_REGRESSOUT` |
 | `harmony` | `HARMONYPY_HARMONY` | `RAPIDSSINGLECELL_HARMONY` |
+| `wnn` | `MUON_WNN` | |
+| `mofa` | `MOFAPY2_MOFA` | |
+| `multispectral` | `SNAPATAC2_MULTISPECTRAL` | |
 | `neighbors` | `SCANPY_NEIGHBORS` | `RAPIDSSINGLECELL_NEIGHBORS` |
 | `umap` | `SCANPY_UMAP` | `RAPIDSSINGLECELL_UMAP` |
 | `plots` | `SCANPY_PLOTEMBEDDING` | |
@@ -119,7 +133,7 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | Item | Id | Example |
 |---|---|---|
 | dataset | `<name>.<modality>`; a part of a split dataset `<name>.<value>.<modality>` | `atlas.gex`, `pbmc.D1.gex` |
-| run | `<dataset>.<run>` | `atlas.gex.pca_grid-03` |
+| run | `<dataset>.<run>`; a multiome run's dataset is its shared folder's gex dataset | `atlas.gex.pca_grid-03`, `atlas.shared.gex.wnn` |
 | task | `<dataset>.<step>`, with `-NN` when the runs give that step several distinct parameter sets | `atlas.gex.hvg-02` |
 | graph or UMAP task | its embedding task, then `.neighbors` or `.umap` | `atlas.gex.pca-02.neighbors` |
 

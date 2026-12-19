@@ -16,8 +16,8 @@ share its task.
 ## One entry per route
 
 ```yaml
-- route: gex:pca                  # required: gex:pca, atac:lsi or atac:spectral
-  name: pca_hvg                   # the run name (default: the route without its modality, here pca)
+- route: gex:pca                  # required: gex:pca, atac:lsi, atac:spectral or a multiome route
+  name: pca_hvg                   # the run name (default: the route's embedding step, here pca)
   datasets: [atlas, 'S*']         # glob patterns of dataset names (default: every dataset of the modality)
   hvg_n_top_genes: [2000, 5000]   # a list is a grid axis
   pca_n_comps: [30, 50]
@@ -32,6 +32,9 @@ share its task.
   entry that does not set it.
 - **`datasets`** matches dataset names without their modality: `atlas`, `S*`, and `pbmc.*` for the parts of a
   dataset split by `split_by`. A pattern that matches no dataset is an error.
+- **Multiome routes** (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) embed a multiome dataset's two
+  modalities together, on its shared cells, from a gex run and an atac run the entry names with `gex_run` and
+  `atac_run` ([Modality integration](../methods/multiome/index.md)).
 
 ## Grids
 

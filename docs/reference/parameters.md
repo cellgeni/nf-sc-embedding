@@ -107,6 +107,21 @@ Whether a run regresses covariates out or integrates batches is the runs sheet's
 [Harmony](../methods/batch-correction/harmony.md) and [Residual regression](../methods/batch-correction/residuals.md)
 explain them.
 
+## Multiome integration
+
+The runs sheet's multiome routes embed a multiome dataset's two modalities together, on its shared cells, from the
+gex and atac runs its entry names (`gex_run`, `atac_run`: runs-sheet keys, with no pipeline parameter;
+[Runs sheet](runs-sheet.md#multiome-routes)). They run on the CPU.
+
+| Parameter | Default | |
+|---|---|---|
+| `--wnn_n_comps` | `30` | **Per run.** Dimensions of the WNN graph's spectral embedding (`multiome:wnn`). WNN's neighbours per cell are `--neighbors_n_neighbors`, and its graph is the run's kNN graph. |
+| `--mofa_n_factors` | `10` | **Per run.** MOFA+'s factors (`multiome:mofa`). MOFA+ holds both matrices dense, with copies: about cells × (genes + peaks) × 17 bytes. |
+| `--multispectral_n_comps` | `30` | **Per run.** Eigenvectors of the joint spectral embedding (`multiome:spectral`). |
+| `--multispectral_weighted_by_sd` | `true` | **Per run.** Keep the joint spectral embedding's positive eigenvalues only, and scale each eigenvector by its square root. |
+
+[Modality integration](../methods/multiome/index.md) explains the three methods.
+
 ## kNN graph
 
 Every embedding task gets an exact kNN graph, with or without `--umap`: the UMAPs are drawn from it, and it is

@@ -27,8 +27,9 @@ nextflow run cellgeni/nf-sc-embedding -profile sanger --input samplesheet.csv --
   bio-conservation metrics when its cells have labels, and no scib scores otherwise.
 - **Labels:** `--label_key` (default `celltype`), from the objects or from the samplesheet's `metadata` files.
 - **A multiome dataset's shared cells** get one table with the runs of both modalities, each scored against its own
-  modality's baseline. The table compares runs on the same labelled cells, so both modalities' objects must label
-  the same cells ([Datasets](datasets.md#multiome-datasets)).
+  modality's baseline, and the multiome runs, scored against the gex baseline
+  ([Modality integration](../methods/multiome/index.md)). The table compares runs on the same labelled cells, so
+  both modalities' objects must label the same cells ([Datasets](datasets.md#multiome-datasets)).
 
 ## The metrics
 

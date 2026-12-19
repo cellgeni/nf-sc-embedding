@@ -18,9 +18,10 @@ nav_order: 3
 
 | Key | Required | Value |
 |---|---|---|
-| `route` | yes | `gex:pca`, `atac:lsi` or `atac:spectral` ([Routes and steps](routes.md)) |
-| `name` | no | The run's name: letters, digits or `_`. Default: the route without its modality (`pca`, `lsi`, `spectral`) |
-| `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality |
+| `route` | yes | `gex:pca`, `atac:lsi`, `atac:spectral`, `multiome:wnn`, `multiome:mofa` or `multiome:spectral` ([Routes and steps](routes.md)) |
+| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `lsi`, `spectral`, `wnn`, `mofa`, `multispectral`) |
+| `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality (a multiome route's: every dataset with shared cells) |
+| `gex_run`, `atac_run` | multiome routes | The names of the gex run and the atac run a multiome route embeds together ([Multiome routes](#multiome-routes)) |
 | `normalize` | no | The normalisation: `log1pnorm` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
 | `select` | no | The feature selection: `hvg` (gex), `accessible` (atac) or `none`. Default: the route's |
 | `select_on` | no | Where the selection runs: `counts` (before the normalisation) or `normalized` (after it). Default: the route's, or `counts` without a normalisation |
@@ -41,6 +42,9 @@ The parameters each step reads:
 | `spectral` | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `spectral_engine`, `seed` |
 | `regress` | `gex_counts_key`, `regress_engine` |
 | `harmony` | `harmony_batch_key`, `harmony_theta`, `harmony_max_iter`, `harmony_engine`, `seed` |
+| `wnn` | `gex_run`, `atac_run`, `wnn_n_comps`, `seed` |
+| `mofa` | `gex_run`, `atac_run`, `mofa_n_factors`, `seed` |
+| `multispectral` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` |
 
 [Parameters](parameters.md) gives each one's values and default.
 
@@ -74,6 +78,34 @@ those steps:
   `log1pnorm_target_sum` with `normalize: none`, `hvg_flavor` with `select: none`, `harmony_theta` without
   `integrate: harmony`.
 
+## Multiome routes
+
+A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) embeds a multiome dataset's two modalities
+together, on its shared cells ([Datasets](../guides/datasets.md#multiome-datasets)). Its entry names a gex run and an
+atac run of the same sheet, whose products it reads:
+
+```yaml
+- route: gex:pca
+- route: atac:lsi
+- route: multiome:wnn             # wnn, from pca and lsi
+  gex_run: pca
+  atac_run: lsi
+- route: multiome:spectral        # multispectral_k-01 (20), -02 (40), from pca's genes and lsi's peaks
+  name: multispectral_k
+  gex_run: pca
+  atac_run: lsi
+  multispectral_n_comps: [20, 40]
+```
+
+- **`gex_run` and `atac_run` are required,** and each must name a run of its modality (not a grid's base name: one
+  of its runs, `pca_grid-03`). A list is not allowed.
+- **A multiome entry has no chain keys:** `normalize`, `select`, `select_on`, `regress` and `integrate` are refused,
+  since its gex and atac runs chain their own steps.
+- **It runs on every dataset with shared cells** that its `datasets` patterns match, and where its gex and atac runs
+  run too: give the three the same `datasets`.
+- **Its runs are runs of the shared folder,** with ids `<name>.shared.gex.<run>`
+  ([Routes and steps](routes.md#ids)).
+
 ## Run names
 
 - **An entry makes one run per combination of its lists' values** (the cartesian product). With one combination,
@@ -81,8 +113,9 @@ those steps:
   `normalize`, `select`, `select_on`, `regress` and `integrate` change slowest, in that order; then the parameters
   of each combination's steps, in the order of the lists, the last one changing fastest. `datasets` is a filter, not
   an axis.
-- **Without a `name`,** the run is named after the route's method, with `_regress` when every run of the entry
-  regresses and `_harmony` when every run integrates: `pca_regress`, `lsi_harmony`.
+- **Without a `name`,** the run is named after the route's embedding step, with `_regress` when every run of the
+  entry regresses and `_harmony` when every run integrates: `pca_regress`, `lsi_harmony`. `multiome:spectral`'s runs
+  are named `multispectral`, since `spectral` names the ATAC route's.
 - **Each combination of steps has its own axes:** a parameter list multiplies only the combinations whose steps read
   it. `normalize: [log1pnorm, none]` with `log1pnorm_target_sum: [1e4, 1e6]` makes three runs, not four.
 - **Every run of an entry runs on every dataset its `datasets` patterns match.** A run's id is
@@ -138,7 +171,11 @@ At launch, before any task runs, the pipeline stops on:
 - a route whose modality no samplesheet row has, or a samplesheet modality without a route;
 - a `datasets` pattern that matches no dataset of the route's modality. The parts of a split dataset are
   `<dataset>.<value>`, so `pbmc` does not match them but `pbmc.*` does;
-- a multiome dataset with shared cells that no run of one of its modalities applies to.
+- a multiome dataset with shared cells that no run of one of its modalities applies to;
+- a multiome entry without `gex_run` or `atac_run`, one whose `gex_run` is not a gex run of the sheet (or `atac_run`
+  an atac run), or `gex_run` or `atac_run` on another route;
+- a multiome route when no dataset has shared cells, and a dataset where a multiome run applies but its `gex_run` or
+  `atac_run` does not.
 
 A run that integrates batches leaves out the datasets whose batch column (`--batch_key`) has one value, with a
 warning: there is nothing to correct. The regression step stops its task on a column the dataset does not have, or

@@ -112,10 +112,11 @@ A multiome dataset's runs on its shared cells, under `--multiome_mode shared` or
 atlas/
   atlas.shared.gex.h5ad           the shared cells' RNA counts (X, obs and var, as in atlas.gex.h5ad), with every
                                   RNA run's embedding (obsm X_<run>) and UMAP (obsm X_umap_<run>, with --umap)
-  atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP
+  atlas.shared.atac.h5ad          the same cells' ATAC counts, with every ATAC run's embedding and UMAP; both objects
+                                  also hold the multiome runs' (multiome:wnn, multiome:mofa, multiome:spectral)
   atlas.shared.gex.inspect.json, atlas.shared.atac.inspect.json
   obs_names.txt                   the shared cells, in the row order of every .npy and .npz file
-  embeddings/embeddings.csv       one row per run of either modality: its route says which
+  embeddings/embeddings.csv       one row per run of either modality or of both: its route says which
   embeddings/embeddings.json, runs/<run>.npy
   processed/, neighbors/, umap/   as in a dataset's folder, for the runs of both modalities
   plots/<colour>[.<page>].png     every run of either modality side by side (--umap, two or more runs)
@@ -130,6 +131,10 @@ atlas/
   order. Both objects hold them in that order, `obs_names.txt`'s, and so does every `.npy` and `.npz` file.
 - **The two objects are the datasets `atlas.shared.gex` and `atlas.shared.atac`**, and their runs
   `atlas.shared.gex.pca`, `atlas.shared.atac.lsi`. The folder's figures and tables are named `atlas.shared`.
+- **Multiome runs** ([Modality integration](../methods/multiome/index.md)) belong to the folder: their ids, and their
+  rows in the listings and in `index/embeddings.csv`, name the gex dataset (`atlas.shared.gex.wnn`, modality `gex`),
+  and their route (`multiome:wnn`) says they embed both. A `multiome:wnn` run's `neighbors/` files are WNN's graph.
+  They are scored with the folder's other runs, against the gex baseline.
 - **No slim object:** each object holds its runs' embeddings and UMAPs next to its counts, so there is no copy of
   the counts and no `.assembled.h5ad` either.
 - **Colours** come from the RNA object: its obs columns, and its genes for the ATAC runs' panels too.
