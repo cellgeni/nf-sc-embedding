@@ -1,0 +1,52 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/report/html
+version: 0.1.0
+kind: Process
+description: >
+  A self-contained HTML report of an nf-sc-embedding results folder: the runs table, and per folder its comparison
+  figures, scib-metrics table and figure and kNN agreement, embedded in one page.
+keywords:
+  - report
+  - html
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - python:
+      description: The Python standard library.
+      homepage: https://www.python.org/
+      license:
+        - PSF-2.0
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: files
+      type: file
+      description: The figures (PNG, SVG) and tables (CSV) the manifest lists.
+      pattern: "*.{png,svg,csv}"
+    - name: manifest
+      type: string
+      description: "TSV lines: unit, folder, kind (unit, figure, scib_table, scib_figure, agreement_table, agreement_figure), name, position in `files` (-1 for a unit's own line)."
+    - name: runs
+      type: string
+      description: Optional runs.csv text.
+    - name: report_html_args
+      type: string
+      description: Optional per-item options (--title, --version); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: report
+      type: file
+      description: The report.
+      pattern: "*.html"

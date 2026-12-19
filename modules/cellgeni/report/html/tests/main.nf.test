@@ -1,0 +1,77 @@
+nextflow_process {
+
+    name "Test Process REPORT_HTML"
+    script "../main.nf"
+    process "REPORT_HTML"
+
+    tag "modules"
+    tag "report/html"
+
+    test("one folder with its kNN agreement and the runs table") {
+        setup {
+            run("SCANPY_NEIGHBORS") {
+                script "../../../scanpy/neighbors/main.nf"
+                process {
+                    """
+                    input[0] = channel.of('X_pca', 'X_scvi').map { key ->
+                        record(id: "S1.\${key}", embedding: file("${projectDir}/tests/data/embeddings.h5ad", checkIfExists: true),
+                               embedding_key: key, scanpy_neighbors_args: null, output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("ANNDATA_KNNAGREEMENT") {
+                script "../../../anndata/knnagreement/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_NEIGHBORS.out.collect().map { all ->
+                        def graphs = all.toSorted { g -> g.id }
+                        record(id: 'S1.gex', graphs: graphs.collect { g -> g.neighbors }, names: ['pca', 'scvi'],
+                               anndata_knnagreement_args: null, output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = ANNDATA_KNNAGREEMENT.out.map { a ->
+                    record(id: 'report', files: [a.table, a.figure],
+                           manifest: 'S1.gex\\tS1\\tunit\\tS1.gex\\t-1\\nS1.gex\\tS1\\tagreement_table\\tknn_agreement\\t0\\n' +
+                                     'S1.gex\\tS1\\tagreement_figure\\tknn_agreement\\t1',
+                           runs: 'run,route\\npca,gex:pca\\nscvi,imported', report_html_args: "--version '0.0.0'",
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def html = path(process.out[0][0].report).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out[0][0].report).name == 'report.html' },
+                { assert html.contains('S1') },
+                { assert html.contains('gex:pca') },
+                { assert html.contains('<svg') },
+                { assert html.contains('0.0.0') }
+            )
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'report', files: [], manifest: '', runs: null, report_html_args: null,
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].report).name == 'report.html'
+        }
+    }
+}
