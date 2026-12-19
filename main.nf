@@ -446,12 +446,16 @@ workflow {
 
     // STEP 8: REPORT_HTML, once, when every folder's figures and scores are in
     // report_items: record(unit, dir, kind, name, file), e.g. atlas.gex's comparison figure celltype.png: a line per
-    // folder (kind unit, no file), its comparison figures, its scib table and figure and its kNN agreement table and
-    // figure (with --umap and --scib)
+    // folder (kind unit, no file), its comparison figures and figures on the cells' coordinates (plots/spatial/), its
+    // scib table and figure and its kNN agreement table and figure (with --umap and --scib)
     report_items = asm.master.map { m -> record(unit: m.id, dir: m.dir, kind: 'unit', name: m.id, file: null) }
         .mix(vis.plots.flatMap { p ->
-            p.plots.findAll { f -> f.parent.name == 'plots' }
-                .collect { f -> record(unit: p.id, dir: p.dir, kind: 'figure', name: f.baseName, file: f) }.toList()
+            p.plots
+                .findAll { f -> f.parent.name == 'plots' || (f.parent.name == 'spatial' && f.parent.parent.name == 'plots') }
+                .collect { f ->
+                    record(unit: p.id, dir: p.dir, kind: f.parent.name == 'plots' ? 'figure' : 'spatial_figure',
+                           name: f.baseName, file: f)
+                }.toList()
         })
         .mix(ev.tables.flatMap { t ->
             [record(unit: t.id, dir: t.dir, kind: 'scib_table', name: 'scib', file: t.table),

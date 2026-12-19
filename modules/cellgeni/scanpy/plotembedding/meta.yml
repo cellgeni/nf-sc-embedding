@@ -5,7 +5,9 @@ kind: Process
 description: >
   UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison
   per colour (plots/<colour>[.<page>].png) and one PNG per run and colour, in a folder per colour
-  (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols'].
+  (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols']. When the dataset
+  has the cells' coordinates (obsm, --spatial-key), the cells at their coordinates too, once per colour, with a panel
+  per slice (plots/spatial/<colour>.png).
 keywords:
   - scanpy
   - umap
@@ -44,7 +46,7 @@ input:
       description: Run names, in the order of umaps.
     - name: scanpy_plotembedding_args
       type: string
-      description: Optional per-item options (--color, obs columns or genes by id or symbol, --counts-key, --dpi, --point-size, --ncols, --max-panels); ext.args, set by users, replaces them.
+      description: Optional per-item options (--color, obs columns or genes by id or symbol, --counts-key, --dpi, --point-size, --ncols, --max-panels, --spatial-key, the obsm key of the cells' coordinates, and --slice-key, an obs column with a panel per value); ext.args, set by users, replaces them.
     - name: output_prefix
       type: string
       description: Optional output name prefix (default id).
@@ -54,7 +56,7 @@ output:
       description: Item id; default output name.
     - name: plots
       type: file
-      description: "The figures: plots/<colour>[.<page>].png, every run side by side, and plots/<colour>/<run>.png."
+      description: "The figures: plots/<colour>[.<page>].png, every run side by side, plots/<colour>/<run>.png, and with coordinates plots/spatial/<colour>.png."
       pattern: "plots/**.png"
 topics:
   - - name: process

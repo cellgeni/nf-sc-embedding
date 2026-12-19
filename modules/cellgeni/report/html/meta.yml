@@ -4,7 +4,8 @@ version: 0.1.0
 kind: Process
 description: >
   A self-contained HTML report of an nf-sc-embedding results folder: the runs table, and per folder its comparison
-  figures, scib-metrics table and figure and kNN agreement, embedded in one page.
+  figures (and figures on the cells' coordinates), scib-metrics table and figure and kNN agreement, embedded in one
+  page.
 keywords:
   - report
   - html
@@ -32,7 +33,7 @@ input:
       pattern: "*.{png,svg,csv}"
     - name: manifest
       type: string
-      description: "TSV lines: unit, folder, kind (unit, figure, scib_table, scib_figure, agreement_table, agreement_figure), name, position in `files` (-1 for a unit's own line)."
+      description: "TSV lines: unit, folder, kind (unit, spatial_figure, figure, scib_table, scib_figure, agreement_table, agreement_figure), name, position in `files` (-1 for a unit's own line)."
     - name: runs
       type: string
       description: Optional runs.csv text.

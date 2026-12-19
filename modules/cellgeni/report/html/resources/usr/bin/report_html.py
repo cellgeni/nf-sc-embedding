@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """A self-contained HTML report of a results folder: what each run stands for (runs.csv), and per folder (unit) its
-comparison figures, its scib-metrics table and figure, and the kNN agreement of its runs. Figures are embedded (PNG as
+figures on the cells' coordinates and comparison figures, its scib-metrics table and figure, and the kNN agreement of
+its runs. Figures are embedded (PNG as
 base64, SVG inline), so the page opens on its own.
 
 --manifest is a TSV without a header: unit, folder, kind, name, position. kind is unit (a folder, with no file:
-position -1), figure (a PNG), scib_table, scib_figure, agreement_table or agreement_figure; position indexes --files.
+position -1), spatial_figure (a PNG of the cells at their coordinates), figure (a PNG), scib_table, scib_figure,
+agreement_table or agreement_figure; position indexes --files.
 --runs is runs.csv's text. Standard library only.
 """
 
@@ -112,6 +114,10 @@ def main(argv=None):
         items = entry["items"]
         parts.append(f"<h2 id='{anchor(unit)}'>{html.escape(entry['dir'])} "
                      f"<span class='muted'>({html.escape(unit)})</span></h2>")
+        spatial = sorted((name, path) for kind, name, path in items if kind == "spatial_figure")
+        if spatial:
+            parts.append("<h3>Coordinates</h3>")
+            parts += [png(path, "cells" if name == "cells" else f"coloured by {name}") for name, path in spatial]
         figures = sorted((name, path) for kind, name, path in items if kind == "figure")
         if figures:
             parts.append("<h3>UMAPs</h3>")

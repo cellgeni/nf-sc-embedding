@@ -1,6 +1,6 @@
 # cellgeni/scanpy/plotembedding
 
-UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison per colour (`plots/<colour>[.<page>].png`) and one PNG per run and colour, in a folder per colour (`plots/<colour>/<run>.png`). A gene is named by its var name (gene id) or by `var['gene_symbols']`.
+UMAP figures of one dataset's runs, coloured by obs columns and genes with scanpy's color argument: one comparison per colour (plots/<colour>[.<page>].png) and one PNG per run and colour, in a folder per colour (plots/<colour>/<run>.png). A gene is named by its var name (gene id) or by var['gene_symbols']. When the dataset has the cells' coordinates (obsm, --spatial-key), the cells at their coordinates too, once per colour, with a panel per slice (plots/spatial/<colour>.png).
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
@@ -22,7 +22,7 @@ SCANPY_PLOTEMBEDDING(channel.of(record(id: …, nnz: …, adata: …, umaps: …
 | `adata` | file | Dataset object, for obs columns and genes. |
 | `umaps` | file | Slim UMAP objects, one per run. |
 | `names` | list | Run names, in the order of umaps. |
-| `scanpy_plotembedding_args` | string | Optional per-item options (--color, obs columns or genes by id or symbol, --counts-key, --dpi, --point-size, --ncols, --max-panels); ext.args, set by users, replaces them. |
+| `scanpy_plotembedding_args` | string | Optional per-item options (--color, obs columns or genes by id or symbol, --counts-key, --dpi, --point-size, --ncols, --max-panels, --spatial-key, the obsm key of the cells' coordinates, and --slice-key, an obs column with a panel per value); ext.args, set by users, replaces them. |
 | `output_prefix` | string | Optional output name prefix (default id). |
 
 ## Output
@@ -30,7 +30,7 @@ SCANPY_PLOTEMBEDDING(channel.of(record(id: …, nnz: …, adata: …, umaps: …
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Item id; default output name. |
-| `plots` | file | The figures: `plots/<colour>[.<page>].png`, every run side by side, and `plots/<colour>/<run>.png`. |
+| `plots` | file | The figures: plots/<colour>[.<page>].png, every run side by side, plots/<colour>/<run>.png, and with coordinates plots/spatial/<colour>.png. |
 
 Versions go to the `versions` topic: `record(process, tool, version)`.
 

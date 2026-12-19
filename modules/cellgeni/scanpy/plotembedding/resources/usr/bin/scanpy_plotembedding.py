@@ -10,6 +10,10 @@ drawn.
 Writes, with more than one run, plots/<colour>[.<page>].png: one panel per run, --max-panels per page; and
 plots/<colour>/<run>.png for every run and colour, a folder per colour (umap without colours). Only the requested obs
 columns and genes are read from the dataset object.
+
+When the dataset object has the cells' coordinates (obsm[--spatial-key], two or more columns), it also draws the cells
+at their coordinates, once per colour, whatever the runs: plots/spatial/<colour>.png (cells without colours), with a
+panel per slice (the --slice-key column; one panel without it), each in its own frame.
 """
 
 import argparse
@@ -87,6 +91,80 @@ def load_colours(path, keys, counts_key, target_sum):
     return frame, [k for k in keys if k not in missing]
 
 
+def load_coordinates(path, key, slice_key):
+    """The cells' coordinates (the first two columns of obsm[key]) and slices, indexed by cell name; None without
+    coordinates. A missing slice column makes one slice."""
+    import numpy as np
+    import pandas as pd
+    from anndata.io import read_elem
+
+    if not key:
+        return None
+    store = open_store(path)
+    try:
+        if "obsm" not in store or key not in store["obsm"]:
+            return None
+        coordinates = np.asarray(read_elem(store["obsm"][key]), dtype=np.float64)
+        obs_group = store["obs"]
+        names = pd.Index(read_elem(obs_group[obs_group.attrs["_index"]]))
+        slices = (pd.Series(read_elem(obs_group[slice_key]), index=names).astype(str)
+                  if slice_key and slice_key in obs_group else pd.Series("all", index=names))
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    if coordinates.ndim != 2 or coordinates.shape[1] < 2:
+        log.warning("obsm['%s'] has shape %s, not coordinates: no spatial figures", key, coordinates.shape)
+        return None
+    return pd.DataFrame({"x": coordinates[:, 0], "y": coordinates[:, 1], "slice": slices.to_numpy()}, index=names)
+
+
+def plot_spatial(frame, cells, colours, args):
+    """plots/spatial/<colour>.png: the cells at their coordinates, a panel per slice, each slice in its own frame. A
+    colour keeps one scale across the slices: a category its colour, a value the range of every slice's cells."""
+    import anndata as ad
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import pandas as pd
+    import scanpy as sc
+
+    os.makedirs("plots/spatial", exist_ok=True)
+    slices = list(dict.fromkeys(cells["slice"]))
+    view = ad.AnnData(obs=frame.loc[cells.index].copy(), obsm={"X_spatial": cells[["x", "y"]].to_numpy()})
+    for key in colours:
+        scale = {}
+        categories = None
+        if key is not None and not pd.api.types.is_numeric_dtype(view.obs[key]):
+            view.obs[key] = view.obs[key].astype("category")
+            categories = view.obs[key].cat.categories
+            sc.pl.embedding(view, basis="spatial", color=key, show=False)  # sets uns['<key>_colors'] on every cell
+            plt.close("all")
+        elif key is not None:
+            values = view.obs[key].to_numpy(dtype=float)
+            if np.isfinite(values).any():
+                scale = {"vmin": float(np.nanmin(values)), "vmax": float(np.nanmax(values))}
+        ncols = min(args.ncols, len(slices))
+        nrows = math.ceil(len(slices) / ncols)
+        fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 5 * nrows), squeeze=False)
+        for index, name in enumerate(slices):
+            last = index == len(slices) - 1
+            part = view[np.asarray(cells["slice"] == name)].copy()
+            if categories is not None:
+                part.obs[key] = part.obs[key].cat.set_categories(categories)
+                part.uns[f"{key}_colors"] = list(view.uns[f"{key}_colors"])
+            sc.pl.embedding(part, basis="spatial", color=key, ax=axes.flat[index], show=False, size=args.point_size,
+                            title=name if len(slices) > 1 else (key or "cells"),
+                            legend_loc="right margin" if last else "none", colorbar_loc="right" if last else None,
+                            **scale)
+            axes.flat[index].set_aspect("equal")
+        for ax in list(axes.flat)[len(slices):]:
+            ax.axis("off")
+        if key and len(slices) > 1:
+            fig.suptitle(key)
+        fig.savefig(f"plots/spatial/{safe(key or 'cells')}.png", dpi=args.dpi, bbox_inches="tight")
+        plt.close(fig)
+    return len(slices)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
@@ -99,6 +177,8 @@ def main(argv=None):
     parser.add_argument("--point-size", type=float, help="marker size (default: scanpy's, from the cell count)")
     parser.add_argument("--ncols", type=int, default=3, help="panels per row in the comparison figures")
     parser.add_argument("--max-panels", type=int, default=12, help="panels per comparison page")
+    parser.add_argument("--spatial-key", help="obsm key of the cells' coordinates (none: no spatial figures)")
+    parser.add_argument("--slice-key", help="obs column of the slice (missing: one slice)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if len(args.umaps) != len(args.names):
@@ -115,6 +195,10 @@ def main(argv=None):
     keys = [k.strip() for k in args.color.split(",") if k.strip()]
     keys = list(dict.fromkeys(keys))
     frame, keys = load_colours(args.adata, keys, args.counts_key, args.target_sum)
+    cells = load_coordinates(args.adata, args.spatial_key, args.slice_key)
+    if args.spatial_key and "spatial" in keys:
+        raise SystemExit("an obs column or gene named spatial would share plots/spatial/ with the figures on the "
+                         "cells' coordinates: rename it")
     os.makedirs("plots", exist_ok=True)
 
     runs = []
@@ -153,6 +237,9 @@ def main(argv=None):
                 suffix = f".{number}" if len(pages) > 1 else ""
                 fig.savefig(f"plots/{safe(key or 'umap')}{suffix}.png", dpi=args.dpi, bbox_inches="tight")
                 plt.close(fig)
+    if cells is not None:
+        n_slices = plot_spatial(frame, cells, colours, args)
+        log.info("spatial figures of %d slices", n_slices)
     log.info("%d runs, colours: %s", len(runs), ", ".join(keys) or "none")
     return 0
 

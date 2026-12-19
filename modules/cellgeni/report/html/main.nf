@@ -1,11 +1,11 @@
 nextflow.enable.types = true
 
 /*
- * A self-contained HTML report of a results folder: what each run stands for, and per folder its comparison figures,
- * its scib-metrics table and figure and the kNN agreement of its runs, all embedded. `files` are the figures and
- * tables; `manifest` (TSV lines: unit, folder, kind, name, position in `files`, -1 for a folder's own line) says what
- * each is; `runs` is runs.csv's text. Standard library Python only. Options in report_html_args (per item) or
- * ext.args (users): --title, --version.
+ * A self-contained HTML report of a results folder: what each run stands for, and per folder its comparison figures
+ * (and figures on the cells' coordinates), its scib-metrics table and figure and the kNN agreement of its runs, all
+ * embedded. `files` are the figures and tables; `manifest` (TSV lines: unit, folder, kind, name, position in `files`,
+ * -1 for a folder's own line) says what each is; `runs` is runs.csv's text. Standard library Python only. Options in
+ * report_html_args (per item) or ext.args (users): --title, --version.
  */
 process REPORT_HTML {
     tag id
