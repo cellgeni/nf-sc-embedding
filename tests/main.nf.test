@@ -165,8 +165,9 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.success },
                 { assert check.status == 0 : check.output },
-                // log1pnorm, hvg on counts, log1pnorm after it, accessible > tfidf and tfidf > accessible
-                { assert Outputs.rows("${outputDir}/index/processed.csv").size() == 5 },
+                // log1pnorm, hvg on counts, log1pnorm after it, pearson_residuals and pflog after the pearson_residuals
+                // hvg, accessible > tfidf and tfidf > accessible
+                { assert Outputs.rows("${outputDir}/index/processed.csv").size() == 7 },
                 { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
             )
         }

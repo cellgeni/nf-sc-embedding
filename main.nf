@@ -108,6 +108,9 @@ params {
 
     // gex: normalisation, highly variable genes, scaling (runs-sheet scale), PCA
     log1pnorm_target_sum: Float = 10000.0
+    pearson_residuals_theta: Float = 100.0
+    pearson_residuals_clip: Float?
+    pflog_alpha: Float?
     hvg_flavor: String = 'seurat'
     hvg_n_top_genes: Integer = 5000
     hvg_batch_key: String?
@@ -245,6 +248,9 @@ workflow {
     def defaults = [
         gex_counts_key: params.gex_counts_key,
         log1pnorm_target_sum: params.log1pnorm_target_sum,
+        pearson_residuals_theta: params.pearson_residuals_theta,
+        pearson_residuals_clip: params.pearson_residuals_clip,
+        pflog_alpha: params.pflog_alpha,
         hvg_flavor: params.hvg_flavor,
         hvg_n_top_genes: params.hvg_n_top_genes,
         hvg_batch_key: params.hvg_batch_key,

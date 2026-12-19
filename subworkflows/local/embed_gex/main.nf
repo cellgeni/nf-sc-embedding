@@ -2,6 +2,8 @@ nextflow.enable.types = true
 
 include { SCANPY_HVG as SCANPY_HVG_BEFORE } from '../../../modules/cellgeni/scanpy/hvg'
 include { SCANPY_LOG1PNORM } from '../../../modules/cellgeni/scanpy/log1pnorm'
+include { SCANPY_PEARSONRESIDUALS } from '../../../modules/cellgeni/scanpy/pearsonresiduals'
+include { SCANPY_PFLOG } from '../../../modules/cellgeni/scanpy/pflog'
 include { SCANPY_HVG as SCANPY_HVG_AFTER } from '../../../modules/cellgeni/scanpy/hvg'
 include { SCANPY_REGRESSOUT } from '../../../modules/cellgeni/scanpy/regressout'
 include { RAPIDSSINGLECELL_REGRESSOUT } from '../../../modules/cellgeni/rapidssinglecell/regressout'
@@ -15,29 +17,32 @@ include { SCVITOOLS_SCVIVA } from '../../../modules/cellgeni/scvitools/scviva'
 include { PYBANKSY_BANKSY } from '../../../modules/cellgeni/pybanksy/banksy'
 include { Run; Embedding; Model } from '../../../workflows/types'
 include { banksyArgs; hvgArgs; log1pnormArgs; pcaArgs; regressArgs; resolviArgs; routeEmbedding; scanviArgs; scviArgs } from '../../../workflows/routes'
-include { scaleArgs; scvivaArgs; stepBefore } from '../../../workflows/routes'
+include { pearsonResidualsArgs; pflogArgs; scaleArgs; scvivaArgs; stepBefore } from '../../../workflows/routes'
 
 /*
  * EMBED_GEX: the gex routes, from runs to embeddings. A run's steps (workflows/routes.nf, runSteps) are
- *   gex:pca     [hvg on the counts] [log1pnorm] [hvg on the normalised values] [regress] [scale] pca
- *   gex:scvi    [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi
- *   gex:scanvi  [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi scanvi
- *   gex:resolvi [hvg on the counts] [log1pnorm] [hvg on the normalised values] resolvi
- *   gex:scviva  [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi scviva
- *   gex:banksy  [hvg on the counts] [log1pnorm] [hvg on the normalised values] banksy
- * where normalize: and select: leave steps out, select_on places the selection, regress: adds the residual
- * regression and scale: the scaling; the default is log1pnorm > hvg > the embedding, and for the spatial routes every
- * gene (ResolVI and scVIVA on the counts, BANKSY after log1pnorm). scVI, ResolVI and scVIVA read the counts in the
- * genes of the step before them; scANVI continues its run's scVI model, and scVIVA reads its embedding of each cell's
- * neighbours. The spatial steps read the cells' coordinates from the counts object. A run that integrates (integrate:
- * harmony) gets its embedding here, and INTEGRATE corrects it.
+ *   gex:pca     [hvg on the counts] [normalisation] [hvg on the normalised values] [regress] [scale] pca
+ *   gex:scvi    [hvg on the counts] [normalisation] [hvg on the normalised values] scvi
+ *   gex:scanvi  [hvg on the counts] [normalisation] [hvg on the normalised values] scvi scanvi
+ *   gex:resolvi [hvg on the counts] [normalisation] [hvg on the normalised values] resolvi
+ *   gex:scviva  [hvg on the counts] [normalisation] [hvg on the normalised values] scvi scviva
+ *   gex:banksy  [hvg on the counts] [normalisation] [hvg on the normalised values] banksy
+ * where normalize: picks the normalisation (log1pnorm, or pearson_residuals or pflog, whose values are dense, so only a
+ * selection on the counts goes with them), normalize: and select: leave steps out, select_on places the selection,
+ * regress: adds the residual regression and scale: the scaling; the default is log1pnorm > hvg > the embedding, and for
+ * the spatial routes every gene (ResolVI and scVIVA on the counts, BANKSY after log1pnorm). scVI, ResolVI and scVIVA
+ * read the counts in the genes of the step before them; scANVI continues its run's scVI model, and scVIVA reads its
+ * embedding of each cell's neighbours. The spatial steps read the cells' coordinates from the counts object. A run that
+ * integrates (integrate: harmony) gets its embedding here, and INTEGRATE corrects it.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
  *   STEP 1   SCANPY_HVG_BEFORE  once per HVG task on the counts (select_on counts): a gene mask (var['selected'],
  *                               no cells)
- *   STEP 2   SCANPY_LOG1PNORM   once per normalisation task: every gene, or those of its HVG task's mask,
- *                               normalised to a total count and log1p-transformed
+ *   STEP 2   SCANPY_LOG1PNORM   once per normalisation task, by its step (normalize): every gene, or those of its HVG
+ *                               task's mask, normalised to a total count and log1p-transformed;
+ *            SCANPY_PEARSONRESIDUALS  their analytic Pearson residuals, a dense X;
+ *            SCANPY_PFLOG       their PFlog values (shifted centred log-ratio), a dense X
  *   STEP 3   SCANPY_HVG_AFTER   once per HVG task on the normalised values: the selected genes of its normalisation
  *                               task's object
  *   STEP 4   SCANPY_REGRESSOUT  once per regression task (regress: obs columns): the residuals of the matrix the step
@@ -99,26 +104,45 @@ workflow EMBED_GEX {
     // of its runs joins by this task's id
     masks = before.map { o -> record(upstream: o.id, matrix: null, selected: o.selected, summaries: [o.summary]) }
 
-    // STEP 2: SCANPY_LOG1PNORM, once per normalisation task
-    // norm_tasks: record(id, upstream, adata, nnz, args), 1 on atlas.gex: atlas.gex.log1pnorm, its runs' first step
-    // (upstream null). After a selection on the counts, upstream is that HVG task, e.g. atlas.gex.hvg-03.
-    norm_tasks = runs.filter { r -> 'log1pnorm' in r.steps }
-        .map { r -> record(id: taskId(r, 'log1pnorm'), upstream: upstreamId(r, 'log1pnorm'), adata: r.adata,
-                           nnz: r.nnz, args: log1pnormArgs(r.params)) }
+    // STEP 2: SCANPY_LOG1PNORM, SCANPY_PEARSONRESIDUALS or SCANPY_PFLOG, once per normalisation task, by its step
+    // norm_tasks: record(id, upstream, adata, nnz, step, args), 1 on atlas.gex: atlas.gex.log1pnorm, its runs' first
+    // step (upstream null). After a selection on the counts, upstream is that HVG task, e.g. atlas.gex.hvg-03; a run
+    // with normalize: pflog would give atlas.gex.pflog, after its HVG task on the counts.
+    norm_tasks = runs.filter { r -> (r.params['normalize'] ?: 'none') != 'none' }
+        .map { r ->
+            def step = r.params['normalize']
+            def args = step == 'pearson_residuals' ? pearsonResidualsArgs(r.params)
+                : step == 'pflog' ? pflogArgs(r.params) : log1pnormArgs(r.params)
+            record(id: taskId(r, step), upstream: upstreamId(r, step), adata: r.adata, nnz: r.nnz, step: step,
+                   args: args)
+        }
         .unique()
-    // norm_inputs: record(id, adata, nnz, args, selected, summaries), 1 on atlas.gex: each task with its HVG task's
-    // mask and summaries, joined by that task's id, or none of them for a first step
+    // norm_inputs: record(id, adata, nnz, step, args, selected, summaries), 1 on atlas.gex: each task with its HVG
+    // task's mask and summaries, joined by that task's id, or none of them for a first step
     norm_inputs = norm_tasks.filter { t -> t.upstream == null }
-        .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, selected: null, summaries: []) }
+        .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, step: t.step, args: t.args, selected: null,
+                           summaries: []) }
         .mix(norm_tasks.filter { t -> t.upstream != null }.join(masks, by: 'upstream')
-            .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, selected: t.selected,
+            .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, step: t.step, args: t.args, selected: t.selected,
                                summaries: t.summaries) })
     // normalized: record(id, normalized, summary), 1 on atlas.gex: atlas.gex.log1pnorm
-    // (atlas.gex.log1pnorm.log1pnorm.h5ad: every gene, X log-normalised)
-    normalized = SCANPY_LOG1PNORM(
-        norm_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected,
-                                      scanpy_log1pnorm_args: t.args, output_prefix: t.id) }
+    // (atlas.gex.log1pnorm.log1pnorm.h5ad: every gene, X log-normalised), from the three modules
+    log1pnormed = SCANPY_LOG1PNORM(
+        norm_inputs.filter { t -> t.step == 'log1pnorm' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected,
+                               scanpy_log1pnorm_args: t.args, output_prefix: t.id) }
     )
+    pearson = SCANPY_PEARSONRESIDUALS(
+        norm_inputs.filter { t -> t.step == 'pearson_residuals' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected,
+                               scanpy_pearsonresiduals_args: t.args, output_prefix: t.id) }
+    )
+    pflogged = SCANPY_PFLOG(
+        norm_inputs.filter { t -> t.step == 'pflog' }
+            .map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, selected: t.selected, scanpy_pflog_args: t.args,
+                               output_prefix: t.id) }
+    )
+    normalized = log1pnormed.mix(pearson).mix(pflogged)
     // matrices: product, 1 on atlas.gex: atlas.gex.log1pnorm's object, its output joined back on its input by id
     matrices = norm_inputs.join(normalized.map { o -> record(id: o.id, normalized: o.normalized, summary: o.summary) },
                                 by: 'id')

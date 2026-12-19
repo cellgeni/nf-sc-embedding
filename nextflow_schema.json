@@ -163,11 +163,14 @@
       "fa_icon": "fas fa-dna",
       "properties": {
         "log1pnorm_target_sum": { "type": "number", "default": 10000.0, "description": "Total counts per cell after normalisation (log1pnorm)." },
+        "pearson_residuals_theta": { "type": "number", "default": 100.0, "exclusiveMinimum": 0, "description": "Overdispersion theta of the negative binomial behind the analytic Pearson residuals (normalize: pearson_residuals), shared by every gene." },
+        "pearson_residuals_clip": { "type": "number", "minimum": 0, "description": "Pearson residuals are clipped to [-clip, clip]; unset, clip is the square root of the number of cells." },
+        "pflog_alpha": { "type": "number", "exclusiveMinimum": 0, "description": "Overdispersion alpha of PFlog's log1p(4 alpha x) (normalize: pflog); unset, it is estimated from the counts, over every gene." },
         "hvg_flavor": {
           "type": "string",
           "default": "seurat",
-          "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper"],
-          "description": "Highly variable gene flavour: seurat and cell_ranger select on log-normalised values, the seurat_v3 flavours on counts (the only ones select_on counts takes)."
+          "enum": ["seurat", "cell_ranger", "seurat_v3", "seurat_v3_paper", "pearson_residuals"],
+          "description": "Highly variable gene flavour: seurat and cell_ranger select on log-normalised values, seurat_v3, seurat_v3_paper and pearson_residuals on counts (the only ones select_on counts, and so normalize pearson_residuals and pflog, take)."
         },
         "hvg_n_top_genes": { "type": "integer", "default": 5000, "minimum": 2, "description": "Number of highly variable genes." },
         "hvg_batch_key": { "type": "string", "description": "obs column: select genes within each batch, then merge." },

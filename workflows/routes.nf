@@ -59,9 +59,16 @@ def spatialSteps() -> List<String> {
 // zscore, robust or none. A multiome run has none: its gex and atac runs chain theirs.
 def modalitySteps() -> Map<String, Map<String, List<String>>> {
     return [
-        gex: [normalize: ['log1pnorm'], select: ['hvg'], integrate: ['harmony']],
+        gex: [normalize: ['log1pnorm', 'pearson_residuals', 'pflog'], select: ['hvg'], integrate: ['harmony']],
         atac: [normalize: ['tfidf'], select: ['accessible'], integrate: ['harmony']],
     ]
+}
+
+// The normalisations whose every value is stored (no zeros stay zero): they write only the genes of a selection
+// before them, on the counts, so a selection on their values (select_on normalized), which would need every gene's
+// values, is refused, and select_on defaults to counts
+def denseSteps() -> List<String> {
+    return ['pearson_residuals', 'pflog']
 }
 
 // The runs-sheet keys that choose and place a run's steps (chainPoints), rather than set a step's parameter
@@ -71,10 +78,10 @@ def chainKeys() -> List<String> {
 
 // Each route's normalize, select, select_on, regress and scale (gex:pca) and integrate when the runs sheet leaves them
 // out.
-// Without a normalize step, select_on defaults to counts, its only order. scVI and scANVI select the PCA's genes by
-// default (the HVG of the log-normalised values, shared with gex:pca runs of the same parameters) and read their
-// counts; PeakVI selects on the counts and reads them. The spatial routes read every gene of a spatial panel by
-// default: ResolVI and scVIVA their counts, BANKSY their log-normalised values.
+// Without a normalize step, or with a dense one (denseSteps), select_on defaults to counts, its only order. scVI and
+// scANVI select the PCA's genes by default (the HVG of the log-normalised values, shared with gex:pca runs of the same
+// parameters) and read their counts; PeakVI selects on the counts and reads them. The spatial routes read every gene
+// of a spatial panel by default: ResolVI and scVIVA their counts, BANKSY their log-normalised values.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
         'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', scale: 'none',
@@ -99,6 +106,8 @@ def routeDefaults() -> Map<String, Map<String, String>> {
 def stepParams() -> Map<String, List<String>> {
     return [
         log1pnorm: ['gex_counts_key', 'log1pnorm_target_sum'],
+        pearson_residuals: ['gex_counts_key', 'pearson_residuals_theta', 'pearson_residuals_clip'],
+        pflog: ['gex_counts_key', 'pflog_alpha'],
         hvg: ['gex_counts_key', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key'],
         pca: ['gex_counts_key', 'pca_n_comps', 'seed', 'pca_engine'],
         tfidf: ['atac_counts_key', 'tfidf_scale_factor'],
@@ -386,9 +395,9 @@ def valuesOf(entry: Map, key: String) -> List<String> {
 }
 
 // Each combination of an entry's normalize, select, select_on, regress and scale (gex) and integrate, the route's
-// defaults filling those it leaves out. Without a normalize step select_on defaults to counts, and select_on
-// normalized is refused; with select none, select_on is left out (nothing is placed). regress's columns are trimmed.
-// Duplicates are dropped.
+// defaults filling those it leaves out. Without a normalize step, or with a dense one (denseSteps), select_on defaults
+// to counts, and select_on normalized is refused; with select none, select_on is left out (nothing is placed).
+// regress's columns are trimmed. Duplicates are dropped.
 //   [route: gex:pca]                                 ->  [[normalize: log1pnorm, select: hvg, select_on: normalized,
 //                                                          regress: none, scale: none, integrate: none]]
 //   [route: gex:pca, select_on: counts]              ->  [[..., select_on: counts, regress: none, scale: none, ...]]
@@ -397,7 +406,9 @@ def valuesOf(entry: Map, key: String) -> List<String> {
 //                                                         [normalize: none, select: hvg, select_on: counts, ...]]
 //   [route: atac:lsi, select: none]                  ->  [[normalize: tfidf, select: none, integrate: none]]
 //   [route: atac:lsi, integrate: [none, harmony]]    ->  [[..., integrate: none], [..., integrate: harmony]]
+//   [route: gex:pca, normalize: pflog]               ->  [[normalize: pflog, select: hvg, select_on: counts, ...]]
 //   [route: gex:pca, normalize: none, select_on: normalized]  ->  error: select_on normalized needs a normalize step
+//   [route: gex:pca, normalize: pflog, select_on: normalized] ->  error: ... pflog stores every value ...
 def chainPoints(entry: Map) -> List<Map<String, String>> {
     def route = entry['route'].toString()
     if (route.tokenize(':')[0] == 'multiome') {
@@ -415,12 +426,17 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
     def integrates = valuesOf(entry, 'integrate') ?: ["${defaults['integrate']}"]
     def chains = normalizes.collectMany { n ->
         selects.collectMany { s ->
-            def places = ons ?: [n == 'none' ? 'counts' : "${defaults['select_on']}"]
+            def places = ons ?: [n == 'none' || n in denseSteps() ? 'counts' : "${defaults['select_on']}"]
             places.collectMany { o ->
                 if (s != 'none' && o == 'normalized' && n == 'none') {
                     error("Route ${route}: select_on normalized needs a normalize step, and this run has normalize none" +
                           " (without one, the selection reads the counts: leave select_on out, or give the" +
                           " combination its own entry)")
+                }
+                if (s != 'none' && o == 'normalized' && n in denseSteps()) {
+                    error("Route ${route}: normalize ${n} stores every value, so it writes only the genes a selection" +
+                          " on the counts keeps, and select_on normalized, which would need all of them, is not" +
+                          " possible: leave select_on out (it defaults to counts), or give the combination its own entry")
                 }
                 def placed = s == 'none' ? [normalize: n, select: s] : [normalize: n, select: s, select_on: o]
                 regresses.collectMany { g ->
@@ -478,11 +494,10 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
 }
 
 // Each point's selection reads what select_on gives it: hvg's seurat and cell_ranger flavours select on
-// log-normalised values, so they cannot select on the counts. A model that reads the counts (countSteps) uses a
-// normalisation only through the selection on its values: one it would not read is refused. Run names are unique,
-// across modalities too: the
-// shared-cell folder of a multiome dataset holds the runs of both (embeddings/runs/<run>.npy), and runs.csv has a
-// row per name.
+// log-normalised values, so they cannot select on the counts (seurat_v3, seurat_v3_paper and pearson_residuals can). A
+// model that reads the counts (countSteps) uses a normalisation only through the selection on its values: one it
+// would not read is refused. Run names are unique, across modalities too: the shared-cell folder of a multiome dataset
+// holds the runs of both (embeddings/runs/<run>.npy), and runs.csv has a row per name.
 //   [run: pca, steps: [hvg, log1pnorm, pca], values: [hvg_flavor: seurat, ...]]
 //     ->  error: Run pca: hvg_flavor seurat selects on log-normalised values, but select_on counts ...
 //   [run: peakvi, steps: [accessible, tfidf, peakvi], ...]     ->  error: Run peakvi: peakvi reads the counts ...
@@ -496,13 +511,20 @@ def checkPoints(points: List<Map>) {
         def steps = p['steps'] as List<String>
         def values = p['values'] as Map<String, String>
         if ('hvg' in steps && stepBefore(steps, 'hvg') == null && values['hvg_flavor'] in ['seurat', 'cell_ranger']) {
+            def why = values['normalize'] in denseSteps()
+                ? " (normalize ${values['normalize']} selects on the counts only)" : ', or select_on normalized'
             error("Run ${p['run']}: hvg_flavor ${values['hvg_flavor']} selects on log-normalised values, but select_on" +
-                  " counts selects on the counts: use seurat_v3 or seurat_v3_paper, or select_on normalized")
+                  " counts selects on the counts: use seurat_v3, seurat_v3_paper or pearson_residuals${why}")
         }
         def model = steps.find { s -> s in countSteps() }
         def normalizes = (values['normalize'] ?: 'none') != 'none'
         def selectsAfter = (values['select'] ?: 'none') != 'none' && values['select_on'] == 'normalized'
         if (model && normalizes && !selectsAfter) {
+            if (values['normalize'] in denseSteps()) {
+                error("Run ${p['run']}: ${model} reads the counts, so a normalisation serves it only through a" +
+                      " selection on its values, which normalize ${values['normalize']} cannot give (it takes" +
+                      ' select_on counts only): use normalize none')
+            }
             error("Run ${p['run']}: ${model} reads the counts, so normalize ${values['normalize']} would only serve a" +
                   ' selection on its values (select_on normalized): use normalize none, or select on the normalised' +
                   ' values')
@@ -626,6 +648,23 @@ def log1pnormArgs(values: Map<String, String>) -> String {
     return [
         "--counts-key '${values['gex_counts_key']}'",
         values['log1pnorm_target_sum'] ? "--target-sum ${values['log1pnorm_target_sum']}" : '',
+    ].findAll { a -> a }.join(' ')
+}
+
+// Each run of a dense normalisation sets its own clip or alpha, or leaves them to the script: clip sqrt(number of
+// cells), alpha estimated from the counts
+def pearsonResidualsArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        "--theta ${values['pearson_residuals_theta']}",
+        values['pearson_residuals_clip'] ? "--clip ${values['pearson_residuals_clip']}" : '',
+    ].findAll { a -> a }.join(' ')
+}
+
+def pflogArgs(values: Map<String, String>) -> String {
+    return [
+        "--counts-key '${values['gex_counts_key']}'",
+        values['pflog_alpha'] ? "--alpha ${values['pflog_alpha']}" : '',
     ].findAll { a -> a }.join(' ')
 }
 

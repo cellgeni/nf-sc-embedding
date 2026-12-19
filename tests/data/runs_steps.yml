@@ -12,6 +12,12 @@
   name: pca_norm
   hvg_flavor: seurat_v3
   normalize: [log1pnorm, none]
+# The dense normalisations as a grid axis: hvg (pearson_residuals, on the counts) > pearson_residuals > pca, then
+# hvg > pflog > pca, which shares that selection
+- route: gex:pca
+  name: pca_dense
+  hvg_flavor: pearson_residuals
+  normalize: [pearson_residuals, pflog]
 # PCA of the counts of every gene
 - route: gex:pca
   name: pca_raw
