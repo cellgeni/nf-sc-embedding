@@ -30,6 +30,7 @@ ANNDATA_INSPECT(channel.of(record(id: …, adata: …, anndata_inspect_args: …
 | `summary` | file | The summary, `<prefix>.inspect.json`. |
 | `n_obs` | string | Number of cells. |
 | `n_batches` | string | Number of batch values (1 without the column). |
+| `n_labels` | string | Distinct labels among the cells with one (0 without the column). |
 | `nnz` | string | Stored values of the largest matrix (X, raw/X or a layer); every value of a dense one. |
 
 Versions go to the `versions` topic: `record(process, tool, version)`.

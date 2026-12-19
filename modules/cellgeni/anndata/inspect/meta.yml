@@ -50,6 +50,9 @@ output:
     - name: n_batches
       type: string
       description: Number of batch values (1 without the column).
+    - name: n_labels
+      type: string
+      description: Distinct labels among the cells with one (0 without the column).
     - name: nnz
       type: string
       description: Stored values of the largest matrix (X, raw/X or a layer); every value of a dense one.

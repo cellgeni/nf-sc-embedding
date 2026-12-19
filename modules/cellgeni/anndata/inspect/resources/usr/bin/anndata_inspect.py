@@ -2,7 +2,8 @@
 """Summarise a dataset object without loading its matrices: cells, features, stored values, batches and labels.
 
 Writes <prefix>.inspect.json (n_obs, n_vars, the stored values of each matrix, the batch and label columns and their
-value counts), and n_obs.txt, n_batches.txt and nnz.txt for the workflow. nnz is the largest matrix's number of stored
+value counts, and n_labels, the distinct labels among the cells with one), and n_obs.txt, n_batches.txt, n_labels.txt
+and nnz.txt for the workflow. nnz is the largest matrix's number of stored
 values (every value of a dense one), which steps that load a matrix size their memory by. Fails on duplicate cell
 names, which would make every later alignment by name ambiguous. A missing batch column counts as one batch; a missing
 label column is reported, not an error.
@@ -54,6 +55,15 @@ def column_summary(obs, key, limit=1000):
     }
 
 
+def n_labels(obs, key):
+    """Distinct labels among the cells with one (a value neither missing nor blank); 0 without the column."""
+    if not key or key not in obs:
+        return 0
+    labels = obs[key]
+    has = labels.notna().to_numpy() & (labels.astype(str).str.strip() != "").to_numpy()
+    return int(labels[has].astype(str).nunique())
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adata", required=True, help="dataset object (.h5ad or .zarr)")
@@ -89,6 +99,7 @@ def main(argv=None):
         "nnz": max(nnz.values(), default=0),
         "stored_values": nnz,
         "n_batches": int(n_batches),
+        "n_labels": n_labels(obs, args.label_key),
         "batch": batch,
         "label": label,
         "obs_columns": [str(c) for c in obs.columns],
@@ -99,6 +110,8 @@ def main(argv=None):
         handle.write(f"{summary['n_obs']}\n")
     with open("n_batches.txt", "w") as handle:
         handle.write(f"{summary['n_batches']}\n")
+    with open("n_labels.txt", "w") as handle:
+        handle.write(f"{summary['n_labels']}\n")
     with open("nnz.txt", "w") as handle:
         handle.write(f"{summary['nnz']}\n")
     if args.batch_key and not batch["present"]:
