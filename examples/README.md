@@ -169,7 +169,8 @@ sequencing batch. They are checked at the end of every development phase, on top
 
 Every gex dataset gets `pca`, the `pca_grid` runs and `pca_regress` (depth regressed out before the PCA), every ATAC
 dataset `lsi` and `spectral`, and `sko`, the only dataset with several samples, Harmony on its PCA (`pca_harmony` on
-the CPU, `pca_harmony_gpu` on the GPU) and on its LSI (`lsi_harmony`), and the generative models, trained on the GPU
+the CPU, `pca_harmony_gpu` on the GPU) and on its LSI (`lsi_harmony`), each gene scaled within each sample before the
+PCA (`pca_scale_sample-01` z-scores, `-02` robust scores), and the generative models, trained on the GPU
 and corrected for `sample_id`: `scvi`, `scanvi` (with the cell types, continuing `scvi`'s model) and `peakvi`. Their
 models are in `sko/gex/models/` and `sko/atac/models/`.
 
