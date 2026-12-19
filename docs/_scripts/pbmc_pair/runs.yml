@@ -1,0 +1,22 @@
+# The PBMC pair: the runs behind the batch-correction pages' figures. Every run on the pooled dataset and on each
+# sample; the runs that integrate leave the samples out (one batch each).
+# PCA at the pipeline's defaults, uncorrected
+- route: gex:pca
+# Harmony on that PCA, on the CPU and on the GPU (both share pca's PCA)
+- route: gex:pca
+  integrate: harmony
+- route: gex:pca
+  name: pca_harmony_gpu
+  integrate: harmony
+  harmony_engine: gpu
+# the regression of depth (total counts and detected genes) before the PCA, on the CPU and on the GPU
+- route: gex:pca
+  regress: total_counts,n_genes_by_counts
+- route: gex:pca
+  name: pca_regress_gpu
+  regress: total_counts,n_genes_by_counts
+  regress_engine: gpu
+# the regression of the sample itself (one categorical covariate: each sample's mean per gene)
+- route: gex:pca
+  name: pca_regress_sample
+  regress: sample

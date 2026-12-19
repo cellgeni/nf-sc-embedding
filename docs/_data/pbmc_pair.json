@@ -1,0 +1,278 @@
+{
+  "agreement": {
+    "pca": {
+      "pca": 1.0,
+      "pca_harmony": 0.682,
+      "pca_harmony_gpu": 0.686,
+      "pca_regress": 0.693,
+      "pca_regress_gpu": 0.693,
+      "pca_regress_sample": 0.782
+    },
+    "pca_harmony": {
+      "pca": 0.682,
+      "pca_harmony": 1.0,
+      "pca_harmony_gpu": 0.974,
+      "pca_regress": 0.521,
+      "pca_regress_gpu": 0.521,
+      "pca_regress_sample": 0.699
+    },
+    "pca_harmony_gpu": {
+      "pca": 0.686,
+      "pca_harmony": 0.974,
+      "pca_harmony_gpu": 1.0,
+      "pca_regress": 0.522,
+      "pca_regress_gpu": 0.522,
+      "pca_regress_sample": 0.702
+    },
+    "pca_regress": {
+      "pca": 0.693,
+      "pca_harmony": 0.521,
+      "pca_harmony_gpu": 0.522,
+      "pca_regress": 1.0,
+      "pca_regress_gpu": 1.0,
+      "pca_regress_sample": 0.622
+    },
+    "pca_regress_gpu": {
+      "pca": 0.693,
+      "pca_harmony": 0.521,
+      "pca_harmony_gpu": 0.522,
+      "pca_regress": 1.0,
+      "pca_regress_gpu": 1.0,
+      "pca_regress_sample": 0.622
+    },
+    "pca_regress_sample": {
+      "pca": 0.782,
+      "pca_harmony": 0.699,
+      "pca_harmony_gpu": 0.702,
+      "pca_regress": 0.622,
+      "pca_regress_gpu": 0.622,
+      "pca_regress_sample": 1.0
+    }
+  },
+  "n_batches": 2,
+  "n_labels": 69,
+  "n_obs": 22868,
+  "runs": {
+    "pca": {
+      "device": "cpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca.celltype.png",
+        "sample": "assets/pbmc_pair/pca.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 9.2
+      },
+      "scib": {
+        "BRAS": 0.783,
+        "Batch correction": 0.319,
+        "Bio conservation": 0.516,
+        "Graph connectivity": 0.627,
+        "Isolated labels": 0.485,
+        "KBET": 0.17,
+        "KMeans ARI": 0.105,
+        "KMeans NMI": 0.497,
+        "PCR comparison": 0.0,
+        "Silhouette label": 0.496,
+        "Total": 0.437,
+        "cLISI": 0.996,
+        "iLISI": 0.014
+      },
+      "steps": "log1pnorm → hvg → pca"
+    },
+    "pca_harmony": {
+      "device": "cpu",
+      "devices": {
+        "harmony": "cpu",
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca_harmony.celltype.png",
+        "sample": "assets/pbmc_pair/pca_harmony.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "harmony": 4.3,
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 9.2
+      },
+      "scib": {
+        "BRAS": 0.842,
+        "Batch correction": 0.635,
+        "Bio conservation": 0.519,
+        "Graph connectivity": 0.626,
+        "Isolated labels": 0.483,
+        "KBET": 0.366,
+        "KMeans ARI": 0.107,
+        "KMeans NMI": 0.501,
+        "PCR comparison": 0.872,
+        "Silhouette label": 0.506,
+        "Total": 0.565,
+        "cLISI": 0.996,
+        "iLISI": 0.47
+      },
+      "steps": "log1pnorm → hvg → pca → harmony"
+    },
+    "pca_harmony_gpu": {
+      "device": "gpu",
+      "devices": {
+        "harmony": "gpu",
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca_harmony_gpu.celltype.png",
+        "sample": "assets/pbmc_pair/pca_harmony_gpu.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "harmony": 11.1,
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 9.2
+      },
+      "scib": {
+        "BRAS": 0.843,
+        "Batch correction": 0.634,
+        "Bio conservation": 0.519,
+        "Graph connectivity": 0.626,
+        "Isolated labels": 0.483,
+        "KBET": 0.371,
+        "KMeans ARI": 0.11,
+        "KMeans NMI": 0.499,
+        "PCR comparison": 0.87,
+        "Silhouette label": 0.506,
+        "Total": 0.565,
+        "cLISI": 0.996,
+        "iLISI": 0.461
+      },
+      "steps": "log1pnorm → hvg → pca → harmony"
+    },
+    "pca_regress": {
+      "device": "cpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu",
+        "regress": "cpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca_regress.celltype.png",
+        "sample": "assets/pbmc_pair/pca_regress.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 17.5,
+        "regress": 12.3
+      },
+      "scib": {
+        "BRAS": 0.771,
+        "Batch correction": 0.309,
+        "Bio conservation": 0.512,
+        "Graph connectivity": 0.627,
+        "Isolated labels": 0.486,
+        "KBET": 0.132,
+        "KMeans ARI": 0.109,
+        "KMeans NMI": 0.482,
+        "PCR comparison": 0.0,
+        "Silhouette label": 0.485,
+        "Total": 0.431,
+        "cLISI": 0.996,
+        "iLISI": 0.015
+      },
+      "steps": "log1pnorm → hvg → regress → pca"
+    },
+    "pca_regress_gpu": {
+      "device": "gpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu",
+        "regress": "gpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca_regress_gpu.celltype.png",
+        "sample": "assets/pbmc_pair/pca_regress_gpu.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 18.1,
+        "regress": 14.3
+      },
+      "scib": {
+        "BRAS": 0.771,
+        "Batch correction": 0.309,
+        "Bio conservation": 0.512,
+        "Graph connectivity": 0.627,
+        "Isolated labels": 0.486,
+        "KBET": 0.132,
+        "KMeans ARI": 0.109,
+        "KMeans NMI": 0.482,
+        "PCR comparison": 0.0,
+        "Silhouette label": 0.485,
+        "Total": 0.431,
+        "cLISI": 0.996,
+        "iLISI": 0.015
+      },
+      "steps": "log1pnorm → hvg → regress → pca"
+    },
+    "pca_regress_sample": {
+      "device": "cpu",
+      "devices": {
+        "hvg": "cpu",
+        "log1pnorm": "cpu",
+        "pca": "cpu",
+        "regress": "cpu"
+      },
+      "figures": {
+        "celltype": "assets/pbmc_pair/pca_regress_sample.celltype.png",
+        "sample": "assets/pbmc_pair/pca_regress_sample.sample.png"
+      },
+      "n_dims": 50,
+      "route": "gex:pca",
+      "runtime_s": {
+        "hvg": 14.0,
+        "log1pnorm": 16.6,
+        "pca": 33.4,
+        "regress": 207.3
+      },
+      "scib": {
+        "BRAS": 0.827,
+        "Batch correction": 0.564,
+        "Bio conservation": 0.518,
+        "Graph connectivity": 0.639,
+        "Isolated labels": 0.483,
+        "KBET": 0.242,
+        "KMeans ARI": 0.108,
+        "KMeans NMI": 0.501,
+        "PCR comparison": 1.0,
+        "Silhouette label": 0.501,
+        "Total": 0.537,
+        "cLISI": 0.996,
+        "iLISI": 0.115
+      },
+      "steps": "log1pnorm → hvg → regress → pca"
+    }
+  },
+  "samples": {}
+}
