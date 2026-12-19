@@ -20,3 +20,11 @@
 - route: gex:pca
   name: pca_regress_sample
   regress: sample
+# scVI and scANVI (with the CellTypist labels) corrected for the sample, trained on a GPU, on the pooled dataset
+- route: gex:scvi
+  datasets: [pbmc_pair]
+  scvi_engine: gpu
+- route: gex:scanvi
+  datasets: [pbmc_pair]
+  scvi_engine: gpu
+  scanvi_engine: gpu

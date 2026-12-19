@@ -23,3 +23,16 @@
 - route: multiome:spectral
   gex_run: pca
   atac_run: lsi
+# generative models (scvi-tools), trained on a GPU: scVI on pca's genes, scANVI with the CellTypist labels, PeakVI on
+# lsi's peaks, and MultiVI of both
+- route: gex:scvi
+  scvi_engine: gpu
+- route: gex:scanvi
+  scvi_engine: gpu
+  scanvi_engine: gpu
+- route: atac:peakvi
+  peakvi_engine: gpu
+- route: multiome:multivi
+  gex_run: scvi
+  atac_run: peakvi
+  multivi_engine: gpu
