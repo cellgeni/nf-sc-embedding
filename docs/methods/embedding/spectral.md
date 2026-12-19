@@ -121,8 +121,9 @@ variance, and follows curved trajectories that a linear projection such as [PCA]
 
 - **The graph:** the cosine similarities of the cells' expression vectors, as for ATAC, or a kNN graph with Gaussian
   weights. Its normalisation and eigenvectors are those [above](#how-it-works).
-- **Diffusion maps** use the same eigenvectors of the random-walk matrix $$D^{-1} A$$, scaled by powers of their
-  eigenvalues.
+- **Diffusion maps** use the eigenvectors of the random-walk matrix $$D^{-1} A$$, scaled by $$\lambda^t$$ (the
+  weighting above is $$t = 1/2$$). That matrix has the same eigenvalues as the normalised graph, and its eigenvectors
+  are those above divided by $$\sqrt{d_i}$$: the first is constant, so diffusion maps drop it.
 - **PCA first:** on RNA the graph is usually built on the principal components, and the spectral embedding then adds
   the graph's non-linear view, as scanpy's diffusion maps do for trajectories.
 
