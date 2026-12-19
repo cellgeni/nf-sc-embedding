@@ -82,10 +82,10 @@ with the pipeline parameters for the keys it leaves out:
   hvg_n_top_genes: [2000, 5000]
   pca_n_comps: [30, 50]
 
-- route: gex:pca                  # fixed values, on pbmc's donor datasets only
+- route: gex:pca                  # fixed values, on pbmc's donor datasets only: z-scores before the PCA
   name: pca_scaled
   datasets: ['pbmc.*']
-  pca_scale: true
+  scale: zscore
 
 - route: atac:lsi                 # LSI with the pipeline's parameters: run lsi
 

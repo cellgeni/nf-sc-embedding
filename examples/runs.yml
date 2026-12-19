@@ -11,11 +11,12 @@
   hvg_n_top_genes: [2000, 5000]
   pca_n_comps: [30, 50]
 
-# Fixed values on some datasets only: datasets takes glob patterns of dataset names, here pbmc's donors
+# Fixed values on some datasets only: datasets takes glob patterns of dataset names, here pbmc's donors. scale: zscore
+# adds a step that scales each gene to unit variance (clipped at 10) before the PCA
 - route: gex:pca
   name: pca_scaled
   datasets: ['pbmc.*']
-  pca_scale: true
+  scale: zscore
 
 # LSI with the pipeline's parameters on every ATAC dataset. Run name: lsi
 - route: atac:lsi

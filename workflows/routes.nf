@@ -8,14 +8,13 @@ include { RunSpec } from './types'
  * "Routes and runs").
  *
  * A route names an embedding. Each of its runs chains steps around it: a feature selection and a normalisation,
- * which the runs sheet's normalize, select and select_on choose and place, a residual regression before a gex
- * embedding (regress), then the embedding, then a batch integration of it (integrate). A multiome route embeds both
- * modalities of a shared-cell folder in one step, from a gex run and an atac run of that folder (gex_run, atac_run),
- * which chain their own steps. A run spec is one route with
- * one chain and one resolved set of parameters, before it meets a dataset. Each step reads the parameters
- * listed in stepParams(); a step's task name is shared by every spec that resolves those parameters, and those of
- * the steps before it, to the same values, so shared steps run once. All parameter values are kept as strings: they
- * only ever reach a command line.
+ * which the runs sheet's normalize, select and select_on choose and place, a residual regression and a scaling
+ * before a gex embedding (regress, scale), then the embedding, then a batch integration of it (integrate). A multiome
+ * route embeds both modalities of a shared-cell folder in one step, from a gex run and an atac run of that folder
+ * (gex_run, atac_run), which chain their own steps. A run spec is one route with one chain and one resolved set of
+ * parameters, before it meets a dataset. Each step reads the parameters listed in stepParams(); a step's task name is
+ * shared by every spec that resolves those parameters, and those of the steps before it, to the same values, so shared
+ * steps run once. All parameter values are kept as strings: they only ever reach a command line.
  */
 
 // The embedding step of each route, the last step of its runs
@@ -56,8 +55,8 @@ def spatialSteps() -> List<String> {
 }
 
 // The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
-// take one of these, or none. regress: (gex only) takes the obs columns to regress out, or none. A multiome run has
-// none: its gex and atac runs chain theirs.
+// take one of these, or none. regress: (gex only) takes the obs columns to regress out, or none, and scale: (gex only)
+// zscore, robust or none. A multiome run has none: its gex and atac runs chain theirs.
 def modalitySteps() -> Map<String, Map<String, List<String>>> {
     return [
         gex: [normalize: ['log1pnorm'], select: ['hvg'], integrate: ['harmony']],
@@ -67,17 +66,19 @@ def modalitySteps() -> Map<String, Map<String, List<String>>> {
 
 // The runs-sheet keys that choose and place a run's steps (chainPoints), rather than set a step's parameter
 def chainKeys() -> List<String> {
-    return ['normalize', 'select', 'select_on', 'regress', 'integrate']
+    return ['normalize', 'select', 'select_on', 'regress', 'scale', 'integrate']
 }
 
-// Each route's normalize, select, select_on, regress (gex:pca) and integrate when the runs sheet leaves them out.
+// Each route's normalize, select, select_on, regress and scale (gex:pca) and integrate when the runs sheet leaves them
+// out.
 // Without a normalize step, select_on defaults to counts, its only order. scVI and scANVI select the PCA's genes by
 // default (the HVG of the log-normalised values, shared with gex:pca runs of the same parameters) and read their
 // counts; PeakVI selects on the counts and reads them. The spatial routes read every gene of a spatial panel by
 // default: ResolVI and scVIVA their counts, BANKSY their log-normalised values.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
-        'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', integrate: 'none'],
+        'gex:pca': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', regress: 'none', scale: 'none',
+                    integrate: 'none'],
         'gex:scvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'gex:scanvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'gex:resolvi': [normalize: 'none', select: 'none', select_on: 'counts', integrate: 'none'],
@@ -99,13 +100,14 @@ def stepParams() -> Map<String, List<String>> {
     return [
         log1pnorm: ['gex_counts_key', 'log1pnorm_target_sum'],
         hvg: ['gex_counts_key', 'hvg_flavor', 'hvg_n_top_genes', 'hvg_batch_key'],
-        pca: ['gex_counts_key', 'pca_n_comps', 'pca_scale', 'seed', 'pca_engine'],
+        pca: ['gex_counts_key', 'pca_n_comps', 'seed', 'pca_engine'],
         tfidf: ['atac_counts_key', 'tfidf_scale_factor'],
         accessible: ['atac_counts_key', 'accessible_n_features', 'accessible_filter_lower_quantile',
                      'accessible_filter_upper_quantile'],
         lsi: ['atac_counts_key', 'lsi_n_comps', 'lsi_drop_first', 'seed', 'lsi_engine'],
         spectral: ['atac_counts_key', 'spectral_n_comps', 'spectral_weighted_by_sd', 'seed', 'spectral_engine'],
         regress: ['gex_counts_key', 'regress', 'regress_engine'],
+        scale: ['gex_counts_key', 'scale', 'scale_by', 'scale_max_value'],
         harmony: ['harmony_batch_key', 'harmony_theta', 'harmony_max_iter', 'seed', 'harmony_engine'],
         // A multiome step reads its two runs' embeddings (wnn) or matrices (mofa, multispectral), which its gex_run and
         // atac_run name; WNN's neighbours per cell are the kNN graph's, --neighbors_n_neighbors
@@ -154,13 +156,14 @@ def gpuSteps() -> List<String> {
 }
 
 // A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
-// residual regression (gex), the models the route's embedding builds on (routeModels), the embedding, then its
-// integration. `none` leaves a step out, and select_on places the selection.
+// residual regression and the scaling (gex), the models the route's embedding builds on (routeModels), the embedding,
+// then its integration. `none` leaves a step out, and select_on places the selection.
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: normalized]         ->  [log1pnorm, hvg, pca]
 //   'gex:pca', [normalize: log1pnorm, select: hvg, select_on: counts]             ->  [hvg, log1pnorm, pca]
 //   'atac:spectral', [normalize: none, select: accessible, select_on: counts]     ->  [accessible, spectral]
 //   'gex:pca', [normalize: none, select: none]                                    ->  [pca]
 //   'gex:pca', [..., regress: total_counts, integrate: harmony]  ->  [log1pnorm, hvg, regress, pca, harmony]
+//   'gex:pca', [..., regress: sample, scale: zscore]             ->  [log1pnorm, hvg, regress, scale, pca]
 //   'gex:scanvi', [normalize: log1pnorm, select: hvg, select_on: normalized]      ->  [log1pnorm, hvg, scvi, scanvi]
 //   'gex:scviva', [normalize: none, select: none]                                 ->  [scvi, scviva]
 //   'multiome:wnn', [:]                                           ->  [wnn]
@@ -181,6 +184,9 @@ def runSteps(route: String, chain: Map<String, String>) -> List<String> {
     }
     if ((chain['regress'] ?: 'none') != 'none') {
         steps = steps + ['regress']
+    }
+    if ((chain['scale'] ?: 'none') != 'none') {
+        steps = steps + ['scale']
     }
     steps = steps + (routeModels()[route] ?: []) + [routeEmbedding()[route]]
     if ((chain['integrate'] ?: 'none') != 'none') {
@@ -282,13 +288,16 @@ def given(row: Map) -> Map {
 }
 
 // The route exists, normalize, select and integrate name steps of its modality (or none), select_on is counts or
-// normalized, regress (gex only) names obs columns joined by commas (or none), and some run of the entry reads every
-// parameter the entry sets (select_on is read by the runs that select)
+// normalized, regress (gex:pca) names obs columns joined by commas (or none), scale (gex:pca) is zscore, robust or
+// none, and some run of the entry reads every parameter the entry sets (select_on is read by the runs that select)
 //   [route: gex:pca, pca_n_comps: 30]                      ->  ok
 //   [route: gex:pca, lsi_n_comps: 30]                      ->  error: Route gex:pca does not read lsi_n_comps
 //   [route: gex:pca, normalize: tfidf]                     ->  error: ... normalize takes log1pnorm or none ...
 //   [route: gex:pca, normalize: none, log1pnorm_target_sum: 1e4]  ->  error: ... does not read log1pnorm_target_sum
 //   [route: atac:lsi, regress: total_counts]               ->  error: ... regress is for gex:pca ...
+//   [route: gex:pca, scale: robust, scale_by: sample]      ->  ok
+//   [route: gex:pca, scale_by: sample]                     ->  error: ... does not read scale_by (scale is none)
+//   [route: gex:scvi, scale: zscore]                       ->  error: ... scale is for gex:pca ...
 //   [route: gex:pca, integrate: harmony, harmony_theta: 1] ->  ok
 //   [route: multiome:wnn, gex_run: pca, atac_run: lsi]     ->  ok
 //   [route: multiome:wnn, gex_run: pca]                    ->  error: Route multiome:wnn needs atac_run ...
@@ -336,6 +345,14 @@ def checkEntry(entry: Map) {
     if (badRegress) {
         error("Route ${route}: regress takes obs column names joined by commas, or none, not ${badRegress.join(', ')}")
     }
+    def scales = valuesOf(entry, 'scale')
+    if (scales && !routeDefaults()[route].containsKey('scale')) {
+        error("Route ${route}: scale is for gex:pca (it scales each gene before the PCA)")
+    }
+    def badScale = scales.findAll { v -> !(v in ['zscore', 'robust', 'none']) }.toList()
+    if (badScale) {
+        error("Route ${route}: scale takes zscore, robust or none, not ${badScale.join(', ')}")
+    }
     allowed.entrySet().each { a ->
         def bad = valuesOf(entry, a.key).findAll { v -> !(v in a.value) }
         if (bad) {
@@ -344,7 +361,7 @@ def checkEntry(entry: Map) {
     }
     def chains = chainPoints(entry)
     def read = chains.collectMany { c -> runSteps(route, c).collectMany { s -> stepParams()[s] } }.toList() +
-        ['normalize', 'select', 'regress', 'integrate'] +
+        ['normalize', 'select', 'regress', 'scale', 'integrate'] +
             (chains.any { c -> c['select'] != 'none' } ? ['select_on'] : [])
     def unused = entry.keySet().collect { k -> "${k}" }.findAll { k -> !(k in ['route', 'name', 'datasets']) && !(k in read) }
         .toList()
@@ -368,13 +385,14 @@ def valuesOf(entry: Map, key: String) -> List<String> {
     return ["${v}"]
 }
 
-// Each combination of an entry's normalize, select, select_on, regress (gex) and integrate, the route's defaults
-// filling those it leaves out. Without a normalize step select_on defaults to counts, and select_on normalized is
-// refused; with select none, select_on is left out (nothing is placed). regress's columns are trimmed. Duplicates are
-// dropped.
+// Each combination of an entry's normalize, select, select_on, regress and scale (gex) and integrate, the route's
+// defaults filling those it leaves out. Without a normalize step select_on defaults to counts, and select_on
+// normalized is refused; with select none, select_on is left out (nothing is placed). regress's columns are trimmed.
+// Duplicates are dropped.
 //   [route: gex:pca]                                 ->  [[normalize: log1pnorm, select: hvg, select_on: normalized,
-//                                                          regress: none, integrate: none]]
-//   [route: gex:pca, select_on: counts]              ->  [[..., select_on: counts, regress: none, integrate: none]]
+//                                                          regress: none, scale: none, integrate: none]]
+//   [route: gex:pca, select_on: counts]              ->  [[..., select_on: counts, regress: none, scale: none, ...]]
+//   [route: gex:pca, scale: [zscore, robust]]        ->  [[..., scale: zscore, ...], [..., scale: robust, ...]]
 //   [route: gex:pca, normalize: [log1pnorm, none]]   ->  [[normalize: log1pnorm, ..., select_on: normalized, ...],
 //                                                         [normalize: none, select: hvg, select_on: counts, ...]]
 //   [route: atac:lsi, select: none]                  ->  [[normalize: tfidf, select: none, integrate: none]]
@@ -393,6 +411,7 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
         ? (valuesOf(entry, 'regress') ?: ["${defaults['regress']}"])
             .collect { v -> v.tokenize(',').collect { k -> k.trim() }.join(',') }.toList()
         : ['']
+    def scales = defaults.containsKey('scale') ? (valuesOf(entry, 'scale') ?: ["${defaults['scale']}"]) : ['']
     def integrates = valuesOf(entry, 'integrate') ?: ["${defaults['integrate']}"]
     def chains = normalizes.collectMany { n ->
         selects.collectMany { s ->
@@ -405,7 +424,11 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
                 }
                 def placed = s == 'none' ? [normalize: n, select: s] : [normalize: n, select: s, select_on: o]
                 regresses.collectMany { g ->
-                    integrates.collect { i -> placed + (g ? [regress: g] : [:]) + [integrate: i] }
+                    scales.collectMany { c ->
+                        integrates.collect { i ->
+                            placed + (g ? [regress: g] : [:]) + (c ? [scale: c] : [:]) + [integrate: i]
+                        }
+                    }
                 }
             }
         }
@@ -416,8 +439,8 @@ def chainPoints(entry: Map) -> List<Map<String, String>> {
 }
 
 // One point per combination of the entry's list values (`datasets` is a filter, not an axis), named by the entry's
-// `name`, or else the route's embedding step (with _regress and _harmony when every run of the entry regresses or
-// integrates), plus -01, -02, ... in a grid. normalize, select and select_on are expanded
+// `name`, or else the route's embedding step (with _regress, _scale and _harmony when every run of the entry
+// regresses, scales or integrates), plus -01, -02, ... in a grid. normalize, select and select_on are expanded
 // first (chainPoints); each of their combinations has its own steps, which give its parameter axes. Its values are
 // normalize, select and select_on, then every parameter its steps read: the entry's, else the pipeline's
 // (`defaults`: every step parameter's pipeline-wide value, from main.nf), as strings.
@@ -434,7 +457,7 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
     def points = chainPoints(entry).collectMany { chain ->
         def steps = runSteps(route, chain)
         def used = steps.collectMany { s -> stepParams()[s] }.toUnique().toList()
-        // regress is both a chain key and the regress step's parameter: chainPoints has expanded it
+        // regress and scale are both chain keys and their steps' parameters: chainPoints has expanded them
         def own = used.findAll { k -> !(k in chainKeys()) }.toList()
         def axes = entry.keySet().findAll { k -> k in own && entry[k] instanceof List }.toList()
         def grid = axes.inject([[:]]) { acc, k ->
@@ -444,8 +467,9 @@ def gridPoints(entry: Map, defaults: Map) -> List<Map> {
         grid.collect { g -> [steps: steps, values: chain + pipeline + stringValues(entry.subMap(own) + (g as Map))] }
     }.toList()
     def regressed = points.every { p -> 'regress' in (p['steps'] as List) } ? '_regress' : ''
+    def scaled = points.every { p -> 'scale' in (p['steps'] as List) } ? '_scale' : ''
     def integrated = points.every { p -> 'harmony' in (p['steps'] as List) } ? '_harmony' : ''
-    def base = entry['name'] ? entry['name'].toString() : routeEmbedding()[route] + regressed + integrated
+    def base = entry['name'] ? entry['name'].toString() : routeEmbedding()[route] + regressed + scaled + integrated
     return points.withIndex().collect { pair ->
         def name = points.size() > 1 ? "${base}-${pad2((pair[1] as Integer) + 1)}" : base
         def point = pair[0] as Map
@@ -630,13 +654,16 @@ def accessibleArgs(values: Map<String, String>) -> String {
     ].join(' ')
 }
 
-// The matrix an embedding reads: X of the normalised object when the run normalises, or of the regressed one when it
-// regresses, else the counts
+// The matrix an embedding reads: X of the normalised object when the run normalises, or of the regressed or scaled one
+// when it regresses or scales, else the counts
 //   [normalize: log1pnorm, gex_counts_key: layers/counts], 'gex_counts_key'                 ->  'X'
 //   [normalize: none, gex_counts_key: layers/counts], 'gex_counts_key'                      ->  'layers/counts'
 //   [normalize: none, regress: total_counts, gex_counts_key: layers/counts], 'gex_counts_key'  ->  'X'
+//   [normalize: none, scale: zscore, gex_counts_key: layers/counts], 'gex_counts_key'       ->  'X'
 def matrixKey(values: Map<String, String>, countsKey: String) -> String {
-    return values['normalize'] == 'none' && (values['regress'] ?: 'none') == 'none' ? "${values[countsKey]}" : 'X'
+    def transformed = values['normalize'] != 'none' || (values['regress'] ?: 'none') != 'none' ||
+        (values['scale'] ?: 'none') != 'none'
+    return transformed ? 'X' : "${values[countsKey]}"
 }
 
 // The regression reads X of the normalised object when the run normalises, else the counts; it reads the counts
@@ -647,6 +674,20 @@ def regressArgs(values: Map<String, String>) -> String {
         "--counts-key '${values['gex_counts_key']}'",
         "--keys '${values['regress']}'",
     ].join(' ')
+}
+
+// The scaling reads X of the step before it when the run normalises or regresses, else the counts; scale_by, when set,
+// scales each of its groups on its own
+//   [scale: robust, scale_by: sample, scale_max_value: 10.0, normalize: log1pnorm, ...]
+//     ->  "--matrix-key 'X' --method robust --by 'sample' --max-value 10.0"
+def scaleArgs(values: Map<String, String>) -> String {
+    def counts = values['normalize'] == 'none' && (values['regress'] ?: 'none') == 'none'
+    return [
+        "--matrix-key '${counts ? values['gex_counts_key'] : 'X'}'",
+        "--method ${values['scale']}",
+        values['scale_by'] ? "--by '${values['scale_by']}'" : '',
+        "--max-value ${values['scale_max_value']}",
+    ].findAll { a -> a }.join(' ')
 }
 
 def harmonyArgs(values: Map<String, String>) -> String {
@@ -671,7 +712,6 @@ def pcaArgs(values: Map<String, String>) -> String {
     return [
         "--matrix-key '${matrixKey(values, 'gex_counts_key')}'",
         "--n-comps ${values['pca_n_comps']}",
-        values['pca_scale'] == 'true' ? '--scale --scale-max-value 10' : '',
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }

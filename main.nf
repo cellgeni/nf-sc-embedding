@@ -106,13 +106,14 @@ params {
     umap_engine: String?
     scib_engine: String?
 
-    // gex: normalisation, highly variable genes, PCA
+    // gex: normalisation, highly variable genes, scaling (runs-sheet scale), PCA
     log1pnorm_target_sum: Float = 10000.0
     hvg_flavor: String = 'seurat'
     hvg_n_top_genes: Integer = 5000
     hvg_batch_key: String?
+    scale_by: String?
+    scale_max_value: Float = 10.0
     pca_n_comps: Integer = 50
-    pca_scale: Boolean = false
 
     // ATAC: accessible peaks, TF-IDF, LSI, spectral embedding
     accessible_n_features: Integer = 100000
@@ -247,8 +248,9 @@ workflow {
         hvg_flavor: params.hvg_flavor,
         hvg_n_top_genes: params.hvg_n_top_genes,
         hvg_batch_key: params.hvg_batch_key,
+        scale_by: params.scale_by,
+        scale_max_value: params.scale_max_value,
         pca_n_comps: params.pca_n_comps,
-        pca_scale: params.pca_scale,
         pca_engine: params.pca_engine,
         atac_counts_key: params.atac_counts_key,
         tfidf_scale_factor: params.tfidf_scale_factor,

@@ -158,7 +158,7 @@
       }
     },
     "gex_options": {
-      "title": "gex: normalisation, highly variable genes, PCA",
+      "title": "gex: normalisation, highly variable genes, scaling, PCA",
       "type": "object",
       "fa_icon": "fas fa-dna",
       "properties": {
@@ -171,8 +171,9 @@
         },
         "hvg_n_top_genes": { "type": "integer", "default": 5000, "minimum": 2, "description": "Number of highly variable genes." },
         "hvg_batch_key": { "type": "string", "description": "obs column: select genes within each batch, then merge." },
-        "pca_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Principal components (capped by the data)." },
-        "pca_scale": { "type": "boolean", "description": "Scale genes to unit variance (clipped at 10) before PCA." }
+        "scale_by": { "type": "string", "description": "obs column whose groups the scale step (runs-sheet scale: zscore or robust) scales separately, such as the sample; unset, it scales across all cells." },
+        "scale_max_value": { "type": "number", "default": 10, "exclusiveMinimum": 0, "description": "The scale step clips the scaled values to [-scale_max_value, scale_max_value]." },
+        "pca_n_comps": { "type": "integer", "default": 50, "minimum": 1, "description": "Principal components (capped by the data)." }
       }
     },
     "atac_options": {

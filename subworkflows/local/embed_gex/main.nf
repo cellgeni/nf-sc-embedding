@@ -5,6 +5,7 @@ include { SCANPY_LOG1PNORM } from '../../../modules/cellgeni/scanpy/log1pnorm'
 include { SCANPY_HVG as SCANPY_HVG_AFTER } from '../../../modules/cellgeni/scanpy/hvg'
 include { SCANPY_REGRESSOUT } from '../../../modules/cellgeni/scanpy/regressout'
 include { RAPIDSSINGLECELL_REGRESSOUT } from '../../../modules/cellgeni/rapidssinglecell/regressout'
+include { SCANPY_SCALE } from '../../../modules/cellgeni/scanpy/scale'
 include { SCANPY_PCA } from '../../../modules/cellgeni/scanpy/pca'
 include { RAPIDSSINGLECELL_PCA } from '../../../modules/cellgeni/rapidssinglecell/pca'
 include { SCVITOOLS_SCVI } from '../../../modules/cellgeni/scvitools/scvi'
@@ -14,22 +15,22 @@ include { SCVITOOLS_SCVIVA } from '../../../modules/cellgeni/scvitools/scviva'
 include { PYBANKSY_BANKSY } from '../../../modules/cellgeni/pybanksy/banksy'
 include { Run; Embedding; Model } from '../../../workflows/types'
 include { banksyArgs; hvgArgs; log1pnormArgs; pcaArgs; regressArgs; resolviArgs; routeEmbedding; scanviArgs; scviArgs } from '../../../workflows/routes'
-include { scvivaArgs; stepBefore } from '../../../workflows/routes'
+include { scaleArgs; scvivaArgs; stepBefore } from '../../../workflows/routes'
 
 /*
  * EMBED_GEX: the gex routes, from runs to embeddings. A run's steps (workflows/routes.nf, runSteps) are
- *   gex:pca     [hvg on the counts] [log1pnorm] [hvg on the normalised values] [regress] pca
+ *   gex:pca     [hvg on the counts] [log1pnorm] [hvg on the normalised values] [regress] [scale] pca
  *   gex:scvi    [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi
  *   gex:scanvi  [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi scanvi
  *   gex:resolvi [hvg on the counts] [log1pnorm] [hvg on the normalised values] resolvi
  *   gex:scviva  [hvg on the counts] [log1pnorm] [hvg on the normalised values] scvi scviva
  *   gex:banksy  [hvg on the counts] [log1pnorm] [hvg on the normalised values] banksy
- * where normalize: and select: leave steps out, select_on places the selection and regress: adds the residual
- * regression; the default is log1pnorm > hvg > the embedding, and for the spatial routes every gene (ResolVI and scVIVA
- * on the counts, BANKSY after log1pnorm). scVI, ResolVI and scVIVA read the counts in the genes of the step before
- * them; scANVI continues its run's scVI model, and scVIVA reads its embedding of each cell's neighbours. The spatial
- * steps read the cells' coordinates from the counts object. A run that integrates (integrate: harmony) gets its
- * embedding here, and INTEGRATE corrects it.
+ * where normalize: and select: leave steps out, select_on places the selection, regress: adds the residual
+ * regression and scale: the scaling; the default is log1pnorm > hvg > the embedding, and for the spatial routes every
+ * gene (ResolVI and scVIVA on the counts, BANKSY after log1pnorm). scVI, ResolVI and scVIVA read the counts in the
+ * genes of the step before them; scANVI continues its run's scVI model, and scVIVA reads its embedding of each cell's
+ * neighbours. The spatial steps read the cells' coordinates from the counts object. A run that integrates (integrate:
+ * harmony) gets its embedding here, and INTEGRATE corrects it.
  *
  * Every workflow's channels on one running example, with a glossary and an id trace: docs/developers/flow.md
  *
@@ -42,29 +43,31 @@ include { scvivaArgs; stepBefore } from '../../../workflows/routes'
  *   STEP 4   SCANPY_REGRESSOUT  once per regression task (regress: obs columns): the residuals of the matrix the step
  *                               before it wrote, a dense X; RAPIDSSINGLECELL_REGRESSOUT for the tasks whose engine is
  *                               gpu (regress_engine)
- *   STEP 5   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts;
+ *   STEP 5   SCANPY_SCALE       once per scaling task (scale: zscore or robust, within scale_by's groups): the
+ *                               scaled values of the matrix the step before it wrote, a dense X
+ *   STEP 6   SCANPY_PCA         once per PCA task, on what the step before it wrote, or on the counts;
  *            RAPIDSSINGLECELL_PCA for the tasks whose engine is gpu (pca_engine)
- *   STEP 6   SCVITOOLS_SCVI     once per scVI task, on the counts in the genes of the step before it, on its engine
+ *   STEP 7   SCVITOOLS_SCVI     once per scVI task, on the counts in the genes of the step before it, on its engine
  *                               (scvi_engine): a slim embedding and the trained model
- *   STEP 7   SCVITOOLS_SCANVI   once per scANVI task, from its scVI task's model and the same counts (scanvi_engine)
- *   STEP 8   SCVITOOLS_RESOLVI  once per ResolVI task, on the counts in the genes of the step before it, with the
+ *   STEP 8   SCVITOOLS_SCANVI   once per scANVI task, from its scVI task's model and the same counts (scanvi_engine)
+ *   STEP 9   SCVITOOLS_RESOLVI  once per ResolVI task, on the counts in the genes of the step before it, with the
  *                               cells' coordinates (resolvi_engine): a slim embedding and the trained model
- *   STEP 9   SCVITOOLS_SCVIVA   once per scVIVA task, from its scVI task's embedding and the same counts, with the
+ *   STEP 10  SCVITOOLS_SCVIVA   once per scVIVA task, from its scVI task's embedding and the same counts, with the
  *                               cells' coordinates (scviva_engine): a slim embedding and the trained model
- *   STEP 10  PYBANKSY_BANKSY    once per BANKSY task, on what the step before it wrote, with the cells' coordinates
- *   STEP 11  back to runs       each run picks up its embedding task's files; each trained model goes out once
+ *   STEP 11  PYBANKSY_BANKSY    once per BANKSY task, on what the step before it wrote, with the cells' coordinates
+ *   STEP 12  back to runs       each run picks up its embedding task's files; each trained model goes out once
  *
  * Runs share tasks. Two runs whose parameters agree on a step, and on every step before it in the same order, get
  * the same task name for that step (planned in workflows/routes.nf, `nameTasks`). So each step first turns the runs
  * into tasks and drops the duplicates. A task joins what the step before it wrote by that task's id (many tasks to
  * one), or reads the counts object when it is its run's first step. Each output becomes a product: the task's id
  * (upstream, for the tasks after it), the matrix it wrote or the mask (selected), and the summaries of its chain up to
- * it. Step 6 hands each PCA task's output to every run that named it.
+ * it. Step 12 hands each embedding task's output to every run that named it.
  *
  * Running example: examples/samplesheet.csv with examples/runs.yml, --multiome_mode all and --scib, on the pooled
  * dataset atlas.gex, where 5 runs and the scib baseline need 1 normalisation task, 2 HVG tasks and 4 PCA tasks, all on
- * the default chain log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE, regression or scvi-tools task; an entry `route:
- * gex:scvi` would add the run scvi, with the task atlas.gex.scvi on hvg-01's genes, the PCA's):
+ * the default chain log1pnorm > hvg > pca (so no SCANPY_HVG_BEFORE, regression, scaling or scvi-tools task; an entry
+ * `route: gex:scvi` would add the run scvi, with the task atlas.gex.scvi on hvg-01's genes, the PCA's):
  *
  *   run           hvg_n_top_genes  pca_n_comps  tasks
  *   pca           5000             50           log1pnorm > hvg-01 > pca-01
@@ -173,7 +176,34 @@ workflow EMBED_GEX {
                                     by: 'id')
         .map { t -> record(upstream: t.id, matrix: t.regressed, selected: null, summaries: t.summaries + [t.summary]) }
 
-    // STEP 5: SCANPY_PCA or RAPIDSSINGLECELL_PCA, once per PCA task, by its engine
+    // STEP 5: SCANPY_SCALE, once per scaling task
+    // scale_tasks: record(id, upstream, adata, nnz, args), none on atlas.gex; a run with scale: robust would give one,
+    // e.g. atlas.gex.scale, whose upstream is atlas.gex.hvg-01
+    scale_tasks = runs.filter { r -> 'scale' in r.steps }
+        .map { r -> record(id: taskId(r, 'scale'), upstream: upstreamId(r, 'scale'), adata: r.adata, nnz: r.nnz,
+                           args: scaleArgs(r.params)) }
+        .unique()
+    // scale_inputs: each task with the product of the step before it, joined by that task's id, or none for a run
+    // whose first step is the scaling (it reads the counts)
+    scale_inputs = scale_tasks.filter { t -> t.upstream == null }
+        .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, matrix: null, selected: null,
+                           summaries: []) }
+        .mix(scale_tasks.filter { t -> t.upstream != null }
+            .join(masks.mix(matrices).mix(subsets).mix(residuals), by: 'upstream')
+            .map { t -> record(id: t.id, adata: t.adata, nnz: t.nnz, args: t.args, matrix: t.matrix,
+                               selected: t.selected, summaries: t.summaries) })
+    // scaled_out: record(id, scaled, summary), e.g. atlas.gex.scale (atlas.gex.scale.scale.h5ad: hvg-01's genes,
+    // scaled, dense)
+    scaled_out = SCANPY_SCALE(
+        scale_inputs.map { t -> record(id: t.id, nnz: t.nnz, adata: t.adata, matrix: t.matrix, selected: t.selected,
+                                       scanpy_scale_args: t.args, output_prefix: t.id) }
+    )
+    // scaled: product, e.g. atlas.gex.scale's scaled values, its output joined back on its input by id
+    scaled = scale_inputs.join(scaled_out.map { o -> record(id: o.id, scaled: o.scaled, summary: o.summary) },
+                               by: 'id')
+        .map { t -> record(upstream: t.id, matrix: t.scaled, selected: null, summaries: t.summaries + [t.summary]) }
+
+    // STEP 6: SCANPY_PCA or RAPIDSSINGLECELL_PCA, once per PCA task, by its engine
     // pca_tasks: record(id, upstream, adata, nnz, args, engine), 4 on atlas.gex, e.g. atlas.gex.pca-02, whose
     // upstream is atlas.gex.hvg-02
     pca_tasks = runs.filter { r -> 'pca' in r.steps }
@@ -181,13 +211,14 @@ workflow EMBED_GEX {
                            args: pcaArgs(r.params), engine: r.params['pca_engine']) }
         .unique()
     // pca_inputs: record(id, upstream, adata, nnz, args, engine, matrix, selected, summaries), 4 on atlas.gex: each
-    // task with the product of the step before it (a mask, a normalised object, its selected genes or their
-    // residuals), joined by that task's id, or none for a run whose only step is PCA (normalize none, select none)
+    // task with the product of the step before it (a mask, a normalised object, its selected genes, their residuals
+    // or their scaled values), joined by that task's id, or none for a run whose only step is PCA (normalize none,
+    // select none)
     pca_inputs = pca_tasks.filter { t -> t.upstream == null }
         .map { t -> record(id: t.id, upstream: null, adata: t.adata, nnz: t.nnz, args: t.args, engine: t.engine,
                            matrix: null, selected: null, summaries: []) }
         .mix(pca_tasks.filter { t -> t.upstream != null }
-            .join(masks.mix(matrices).mix(subsets).mix(residuals), by: 'upstream')
+            .join(masks.mix(matrices).mix(subsets).mix(residuals).mix(scaled), by: 'upstream')
             .map { t -> record(id: t.id, upstream: t.upstream, adata: t.adata, nnz: t.nnz, args: t.args,
                                engine: t.engine, matrix: t.matrix, selected: t.selected, summaries: t.summaries) })
     // pca: record(id, embedding, summary), 4 on atlas.gex, e.g. atlas.gex.pca-02 (atlas.gex.pca-02.pca.h5ad:
@@ -213,7 +244,7 @@ workflow EMBED_GEX {
                            processed: t.matrix, processed_task: t.matrix ? t.upstream : null,
                            selected: t.selected) }
 
-    // STEP 6: SCVITOOLS_SCVI, once per scVI task, on its engine
+    // STEP 7: SCVITOOLS_SCVI, once per scVI task, on its engine
     // scvi_tasks: record(id, name, dir, dataset, upstream, adata, nnz, args, engine), none on atlas.gex; an entry
     // `route: gex:scvi` would give one, atlas.gex.scvi, whose upstream is atlas.gex.hvg-01
     scvi_tasks = runs.filter { r -> 'scvi' in r.steps }
@@ -244,7 +275,7 @@ workflow EMBED_GEX {
                            model: t.model, matrix: t.matrix, matrix_task: t.matrix ? t.upstream : null,
                            selected: t.selected, summaries: t.summaries + [t.summary]) }
 
-    // STEP 7: SCVITOOLS_SCANVI, once per scANVI task, from its scVI task's model, on its engine
+    // STEP 8: SCVITOOLS_SCANVI, once per scANVI task, from its scVI task's model, on its engine
     // scanvi_tasks: record(id, name, dir, dataset, upstream, adata, nnz, args, engine), e.g. atlas.gex.scanvi, whose
     // upstream is its scVI task, atlas.gex.scvi
     scanvi_tasks = runs.filter { r -> 'scanvi' in r.steps }
@@ -267,7 +298,7 @@ workflow EMBED_GEX {
     scanvi_trained = scanvi_inputs.join(scanvi.map { o -> record(id: o.id, embedding: o.embedding, model: o.model,
                                                                   summary: o.summary) }, by: 'id')
 
-    // STEP 8: SCVITOOLS_RESOLVI, once per ResolVI task, on its engine
+    // STEP 9: SCVITOOLS_RESOLVI, once per ResolVI task, on its engine
     // resolvi_tasks: record(id, name, dir, dataset, upstream, adata, nnz, args, engine), none on atlas.gex; an entry
     // `route: gex:resolvi` on a spatial dataset would give one, e.g. tissue.gex.resolvi, whose upstream is null (every
     // gene's counts)
@@ -295,7 +326,7 @@ workflow EMBED_GEX {
     resolvi_trained = resolvi_inputs.join(resolvi.map { o -> record(id: o.id, embedding: o.embedding, model: o.model,
                                                                      summary: o.summary) }, by: 'id')
 
-    // STEP 9: SCVITOOLS_SCVIVA, once per scVIVA task, from its scVI task's embedding, on its engine
+    // STEP 10: SCVITOOLS_SCVIVA, once per scVIVA task, from its scVI task's embedding, on its engine
     // scviva_tasks: record(id, name, dir, dataset, upstream, adata, nnz, args, engine), e.g. tissue.gex.scviva, whose
     // upstream is its scVI task, tissue.gex.scvi
     scviva_tasks = runs.filter { r -> 'scviva' in r.steps }
@@ -319,7 +350,7 @@ workflow EMBED_GEX {
     scviva_trained = scviva_inputs.join(scviva.map { o -> record(id: o.id, embedding: o.embedding, model: o.model,
                                                                   summary: o.summary) }, by: 'id')
 
-    // STEP 10: PYBANKSY_BANKSY, once per BANKSY task
+    // STEP 11: PYBANKSY_BANKSY, once per BANKSY task
     // banksy_tasks: record(id, upstream, adata, nnz, args), e.g. tissue.gex.banksy, whose upstream is
     // tissue.gex.log1pnorm
     banksy_tasks = runs.filter { r -> 'banksy' in r.steps }
@@ -367,7 +398,7 @@ workflow EMBED_GEX {
                                               selected: t.selected) })
 
     emit:
-    // STEP 11. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each run with its embedding task's files, its
+    // STEP 12. Channel<Embedding>, 33, e.g. atlas.gex.pca_grid-01: each run with its embedding task's files, its
     // chain's summaries and the matrix it read, joined by task id (many runs to one task: pca, pca_grid-04 and
     // pca_baseline get atlas.gex.pca-01's)
     embeddings: Channel<Embedding> = runs
