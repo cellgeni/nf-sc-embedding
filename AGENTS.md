@@ -1,7 +1,8 @@
 # nf-sc-embedding — maintainer notes
 
 Nextflow pipeline that computes cell embeddings (PCA, LSI, spectral; more routes planned) of scRNA-seq, scATAC-seq
-and multiome AnnData, per sample or pooled, with hyperparameter grids, UMAP figures and scib-metrics scores. It took
+and multiome AnnData, per sample or pooled, with hyperparameter grids, batch integration (Harmony, residual
+regression), UMAP figures, scib-metrics scores and an HTML report. It took
 over the representation layer of cellgeni/nf-metacells. Design and contracts:
 [docs/developers/architecture.md](docs/developers/architecture.md); the plan, release by release:
 [docs/developers/roadmap.md](docs/developers/roadmap.md).
@@ -49,7 +50,10 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
 - **node-13 hosts (AMD EPYC7713, 22 of them) ran PBMC10K's `seurat_v3` PCA at one CPU** in 40–129 s, on either
   input, where an Intel host took 10–12 s (2026-12-18, `.dev/p13/pca_timing`). Step runtimes from them are not
   comparable: the docs run's slow tasks were rerun with `-R "select[model!=EPYC7713]"`
-  (`.dev/pbmc10k/avoid_node13.config`).
+  (`.dev/pbmc10k/avoid_node13.config`). On 2026-12-19 a SCANPY_REGRESSOUT task hung on node-13-13 for 25 min
+  before its first log line, where the same command took 21 s on another host (`.dev/p17/regress_debug`); the PBMC
+  pair run keeps every CPU scanpy task off them (`.dev/pbmc_pair/avoid_node13.config`). A task stopped with `bkill -s
+  TERM` exits 143, which `conf/base.config` does not retry, so the run stops: resume it.
 - **Images too large for the login node's `/tmp`** (the scib-metrics image) fail to pull there with "no space left
   on device". Pull them on a compute node with `SINGULARITY_TMPDIR=$TMPDIR` and copy them into
   `/nfs/cellgeni/singularity/images/` under `sg cellgeni` (`.dev/pull_scib.sh` did this).
@@ -61,7 +65,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and three `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and four `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -90,7 +94,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   matched by title, so titles are unique. `.dev/jekyll/build.sh` builds it with the
   github-pages gem in a Ruby container on a compute node, and `.dev/jekyll/check_site.py <site> docs` checks pages,
   links, anchors and formulas. The method pages' PBMC10K figures and numbers come from `docs/_scripts/pbmc10k/run.sh`
-  (`_data/pbmc10k.json`, `assets/pbmc10k/`).
+  (`_data/pbmc10k.json`, `assets/pbmc10k/`); the batch-correction pages' from `docs/_scripts/pbmc_pair/run.sh`, PBMC10K
+  pooled with 10x's sorted PBMC 10k and labelled by CellTypist (`_data/pbmc_pair.json`, `assets/pbmc_pair/`).
 
 ## Design rules
 
@@ -137,8 +142,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (24 in `modules/cellgeni/`, all at 0.1.0 since 0.1.1, and `cellgeni/irods/getfile` from the
-  registry) take one record and emit one, with no `meta` (the design rules):
+- **Modules** (30 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
+  the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`);
   - everything else goes around the process and is joined back by `id` after the call: an input is part of the task
@@ -189,8 +194,10 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   Steps align by cell name, never by position.
 - **Runs:** a route names its embedding step (`routeEmbedding()`). Each run chains a selection and a
   normalisation before it, which the runs sheet's `normalize`, `select` and `select_on` choose (`modalitySteps()`,
-  defaults in `routeDefaults()`) and `runSteps()` orders: [select on counts] [normalize] [select on normalized]
-  embedding. Each step declares the parameters it reads (`stepParams()`). A task's signature is its step's
+  defaults in `routeDefaults()`), a residual regression (`regress`, gex) and a batch integration after it
+  (`integrate`), all chain keys (`chainKeys()`), which `runSteps()` orders: [select on counts] [normalize] [select
+  on normalized] [regress] embedding [integrate]. The embed workflows end at the embedding; INTEGRATE runs Harmony
+  on the embeddings of the runs that integrate, and an `Embedding` carries its steps' task names (`tasks`). Each step declares the parameters it reads (`stepParams()`). A task's signature is its step's
   parameters plus the steps before it, in order, with theirs; its name is the step, with `-NN` (order of first
   appearance) when the runs give several signatures, so runs that agree on a step and the steps before it share the
   task. The embed workflows run one stage per step kind, each through its own alias when a module serves two
@@ -206,7 +213,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** one module per engine. GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
-  `rapidssinglecell/neighbors`, `rapidssinglecell/umap`, `cupy/lsi`, `cupy/spectral`), each with a self-contained
+  `rapidssinglecell/regressout`, `rapidssinglecell/harmony`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`,
+  `cupy/lsi`, `cupy/spectral`), each with a self-contained
   script, the RAPIDS image, label `process_gpu` and `accelerator 1`; the CPU module of the same step (`scanpy/pca`,
   `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` sets `accelerator` from its `engine` input. The workflow
   resolves each task's engine (`resolveEngine`), sends the task to the CPU or the GPU module (`filter` on the engine,
@@ -214,7 +222,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   `conf/sanger.config` adds the LSF `-gpu` request and the `gpu` queue.
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
-    (pip packages), pinned by tag;
+    (pip packages), pinned by tag. Wave builds pip packages only for a signed-in user (`TOWER_ACCESS_TOKEN`) since
+    December 2026, so the harmonypy image is conda only;
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
@@ -334,6 +343,14 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **adata-cli `concat --label X` refuses a column X that an input already has.** ADATA_CONCAT adds the label only
   when no input has it, keeps theirs when every input has it, and fails on a mix.
 - **nf-test process blocks are GStrings:** escape run-time interpolation (`"\${p.id}"`) in chained tests.
+- **A `List<Path>` input renders as `[a, b]` in a script** (Groovy's list text): write `${files.join(' ')}`. A stub
+  does not show it, since stubs do not pass the list to the script (ANNDATA_KNNAGREEMENT and REPORT_HTML failed on
+  their first real run).
+- **scib-metrics computes a PCA of X when given no pre-integrated embedding,** and a slim object has no X
+  (`n_components -1`): with no baseline (one batch), SCIBMETRICS_BENCHMARK passes the run's own embedding, which only
+  pcr_comparison would read, and that is off then.
+- **A process that publishes to a topic** cannot also consume `channel.topic('versions')`'s gathering downstream:
+  REPORT_HTML, which waits for everything, has no versions topic, or the run would wait for itself.
 - **samplesheetToList** returns rows in the schema's property order, with empty cells as `[]`. Properties marked
   `meta` come back as one map, the row's first element (`[[route: 'gex:pca', name: [], ...]]`), still with `[]` for
   missing keys. A runs-sheet list value stays a List.

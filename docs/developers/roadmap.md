@@ -173,6 +173,37 @@ first, with examples on PBMC10K and REQ-85978's samples:
 nf-tests (GPU included) and its page with a figure and scib scores; on REQ-85978, scib ranks the corrected runs
 against the unintegrated baselines, the report shows them, and the single samples have scores.
 
+### As built (2026-12-19), for the maintainer's review
+
+The maintainer asked for the work to go on without questions (2026-12-18), so these follow the leanings above and
+wait for review before the release:
+
+1. **Harmony is a step**, the runs sheet's `integrate: harmony | none` (a grid axis like `normalize`), after any
+   route's embedding. The corrected and the plain run share every task up to the embedding; INTEGRATE runs one
+   Harmony task per distinct embedding task and parameters (`<dataset>.harmony[-NN]`).
+2. **Residual regression is a step**, `regress: <obs columns joined by commas> | none`, gex only, between the
+   selection and the PCA. Its value is both the chain key and the step's parameter. `total_counts` and
+   `n_genes_by_counts` are computed from the counts when missing; several columns must be numeric, one categorical
+   column (a batch) may stand alone.
+3. **Harmony's batch** is `--harmony_batch_key`, default `--batch_key`, overridable per entry. Runs that integrate
+   leave out datasets with one `--batch_key` value, with a warning.
+4. **Names:** runs without a `name` get `_regress` and `_harmony` (`pca_regress`, `lsi_harmony`); obsm `X_<run>` as
+   for every run; modules `harmonypy/harmony`, `rapidssinglecell/harmony`, `scanpy/regressout`,
+   `rapidssinglecell/regressout`, `anndata/knnagreement`, `report/html`; parameters `--harmony_theta` (2.0),
+   `--harmony_max_iter` (10), `--regress_engine`, `--harmony_engine` (both `auto`: CPU), `--report` (true).
+5. **The method pages' dataset with batches:** the PBMC pair, PBMC10K and 10x's "PBMC from a Healthy Donor -
+   Granulocytes Removed Through Cell Sorting (10k)" (two donors, two instruments), RNA only, with CellTypist
+   Immune_All_Low labels (`docs/_scripts/pbmc_pair/`).
+6. **The report:** one self-contained `report.html` per results folder (standard-library Python, no MultiQC): a
+   section per folder with its comparison figures, scib table and figure and kNN agreement, then `runs.csv`. No
+   trace data.
+7. **One-batch scores:** with labels, scib's bio-conservation metrics (no baseline); without, the kNN agreement of
+   each pair of runs, `scib/<folder>.knn_agreement.csv` and `.svg` with `index/knn_agreement.csv`, for every folder
+   with two or more runs (also batched ones), with `--scib`. Not in the scib figure. Neighbourhood preservation
+   against a reference is left out.
+
+ComBat, BBKNN and Scanorama are not in 0.2.0.
+
 ## 0.3.0: classic modality integration
 
 **Goal:** one embedding per multiome dataset from both modalities, on the shared-cell folders, which already hold

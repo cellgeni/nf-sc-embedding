@@ -3,6 +3,43 @@
 Pipeline releases and modules each have their own semantic versions, at 0.x for now: a breaking change bumps the
 minor version, anything else the patch.
 
+## Unreleased
+
+Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap).
+
+### Added
+- **Harmony** (`integrate: harmony` in a runs-sheet entry, on any route): corrects the run's embedding for the obs
+  column `--harmony_batch_key` (default `--batch_key`), with harmonypy 2.1 on CPU (`HARMONYPY_HARMONY`) or
+  rapids-singlecell on GPU (`RAPIDSSINGLECELL_HARMONY`), engine `--harmony_engine`. `integrate: [none, harmony]`
+  makes a plain and a corrected run that share the embedding task. Runs that integrate leave out datasets with one
+  batch, with a warning, and a dataset left with no run is not published. New parameters `--harmony_theta` (2.0) and `--harmony_max_iter` (10).
+- **Residual regression** (`regress: <obs columns>` in a `gex:pca` entry): regresses the columns out of each
+  selected gene before the PCA, with scanpy (`SCANPY_REGRESSOUT`) or rapids-singlecell
+  (`RAPIDSSINGLECELL_REGRESSOUT`), engine `--regress_engine`. `total_counts` and `n_genes_by_counts` are computed
+  from the counts when the obs lacks them.
+- **Run names** without a `name` get `_regress` and `_harmony` when every run of the entry regresses or integrates
+  (`pca_regress`, `lsi_harmony`).
+- **`report.html`** (`--report`, on by default): one self-contained page with every folder's comparison figures,
+  scib table and figure, kNN agreement, and the runs table (`REPORT_HTML`).
+- **kNN agreement** (with `--scib`): each folder with two or more runs gets `scib/<folder>.knn_agreement.csv` and
+  `.svg`, the mean fraction of each cell's neighbours that two runs' graphs share, for every pair of runs, listed in
+  `index/knn_agreement.csv` (`ANNDATA_KNNAGREEMENT`). It needs neither labels nor batches.
+- `index/datasets.csv` has an `n_labels` column, and `inspect.json` an `n_labels` field: the distinct
+  `--label_key` values among the labelled cells.
+- The harmonypy image (`docker/harmonypy/environment.yml`, conda only) and modules `harmonypy/harmony`,
+  `rapidssinglecell/harmony`, `scanpy/regressout`, `rapidssinglecell/regressout`, `anndata/knnagreement` and
+  `report/html`, at 0.1.0. `anndata/inspect` counts labels and `scibmetrics/benchmark` scores one batch; both stay
+  at 0.1.0, since no module is published yet.
+- Test profile `test_integrate`: Harmony on PCA and LSI and a regression, on the multiome samplesheet.
+- **Docs:** the Harmony and residual regression pages show the PBMC pair, PBMC10K pooled with 10x Genomics' sorted
+  PBMC 10k and labelled by CellTypist (`docs/_scripts/pbmc_pair/`), on both engines. The REQ-85978 example runs
+  Harmony on the pooled samples and a depth regression.
+
+### Changed
+- **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only
+  (no baseline, no PCR comparison); before, only datasets with two or more batches were scored. A dataset whose
+  object has no `--batch_key` column (a sample on its own) counts as one batch instead of failing.
+
 ## 0.1.1 (2026-12-18)
 
 One module per engine, modules without `meta` ready for the registry, and one Methods section in the docs.
