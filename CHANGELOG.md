@@ -5,7 +5,8 @@ minor version, anything else the patch.
 
 ## Unreleased
 
-Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap).
+Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap), and
+classic modality integration (0.3.0).
 
 ### Added
 - **Harmony** (`integrate: harmony` in a runs-sheet entry, on any route): corrects the run's embedding for the obs
@@ -34,6 +35,26 @@ Classic batch integration, the HTML report and scores for datasets with one batc
 - **Docs:** the Harmony and residual regression pages show the PBMC pair, PBMC10K pooled with 10x Genomics' sorted
   PBMC 10k and labelled by CellTypist (`docs/_scripts/pbmc_pair/`), on both engines. The REQ-85978 example runs
   Harmony on the pooled samples and a depth regression.
+- **Multiome routes** embed a multiome dataset's two modalities together, on its shared cells, from a gex run and an
+  atac run of the runs sheet, which the entry names (`gex_run`, `atac_run`, both required):
+  - `multiome:wnn`: weighted nearest neighbours of the two runs' embeddings, each scaled to unit length per cell, with
+    muon (`MUON_WNN`). Its graph is the run's kNN graph (`--neighbors_n_neighbors` neighbours), and its embedding the
+    graph's spectral embedding (`--wnn_n_comps`, 30).
+  - `multiome:mofa`: MOFA+ factors of the matrices the two runs' embeddings read, with mofapy2 (`MOFAPY2_MOFA`,
+    `--mofa_n_factors`, 10). It holds both matrices dense.
+  - `multiome:spectral`: snapATAC2's joint spectral embedding of the two modalities' counts, in the two runs'
+    features (`SNAPATAC2_MULTISPECTRAL`, `--multispectral_n_comps` 30, `--multispectral_weighted_by_sd` true); its
+    runs are named `multispectral` by default.
+
+  A multiome run belongs to its shared folder: its embedding is in both objects, its rows name the gex dataset
+  (`<name>.shared.gex.<run>`), and scib scores it with the folder's other runs, against the gex baseline. From an
+  embeddings sheet, a `multiome:*` row gets a kNN graph of its embedding. The launch stops on a multiome entry whose
+  inputs are missing or of the wrong modality, or that sets chain keys, and on a multiome route without shared cells.
+- The muon image (`docker/muon/environment.yml`, conda only: muon, mudata, mofapy2) and modules `muon/wnn`,
+  `mofapy2/mofa` and `snapatac2/multispectral`, at 0.1.0.
+- Test profile `test_multiome` runs the three multiome routes on every shared-cell folder.
+- **Docs:** a Modality integration step in Methods, with WNN, MOFA+ and joint spectral pages and their PBMC10K
+  figures.
 
 ### Changed
 - **scib scores datasets with one batch when their cells have labels**, with the bio-conservation metrics only

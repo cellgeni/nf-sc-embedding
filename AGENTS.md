@@ -65,7 +65,7 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   .nextflow -exclude .nf-test -exclude nf-test.config -exclude work -exclude nf-work -exclude .dev -exclude
   .nf-test-shards -exclude .claude`. Expected warnings: `collectFile` and `toList` (twice: the samplesheet and the
   embeddings sheet) with static typing in `main.nf`, `collectFile` in ASSEMBLE (the processed listings), the
-  right-wins join in ingest, and four `projectDir` uses in `docker/wave/main.nf`.
+  right-wins join in ingest, and five `projectDir` uses in `docker/wave/main.nf`.
 - **Module specs:** `nextflow module validate modules/cellgeni/<tool>/<step>`. Publishing to the registry
   (`nextflow module publish <dir>`) needs `NXF_REGISTRY_TOKEN`; `-dry-run` validates without uploading.
 - **Tests on the farm:** `tests/scripts/run_tests.sh` (from the repository root) submits LSF jobs, each a `.bsub` in
@@ -143,7 +143,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (30 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
+- **Modules** (33 in `modules/cellgeni/`, all at 0.1.0 and none published yet, and `cellgeni/irods/getfile` from
   the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`);
@@ -212,6 +212,13 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 
   A new normalisation or selection is a value in `modalitySteps` and a stage in its modality's embed workflow.
 
+  A multiome route (`multiome:wnn`, `multiome:mofa`, `multiome:spectral`) has one step and no chain keys. Its entry
+  names a gex run and an atac run of the sheet (`gex_run`, `atac_run`: `jointInputs()`, checked in `checkPoints`),
+  and its `Run` is a run of the shared folder's gex dataset with modality `multiome`. EMBED_MULTIOME joins each run
+  to its two inputs' `Embedding` records (after INTEGRATE) by `<unit>.<modality>.<run>`. WNN's `Embedding.graph`
+  replaces NEIGHBORS' graph; MOFA+ reads `processed ?: counts` through `selected`, the joint spectral the counts
+  through the processed matrix's features.
+
   Every runs-schema property carries nf-schema's `meta`, so entries come back as maps.
 - **GPU:** one module per engine. GPU code has modules of its own, named by tool (`rapidssinglecell/pca`,
   `rapidssinglecell/regressout`, `rapidssinglecell/harmony`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`,
@@ -224,7 +231,7 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **Containers:**
   - CPU images and the scib-metrics image are Seqera Containers (Wave) builds of `docker/<image>/environment.yml`
     (pip packages), pinned by tag. Wave builds pip packages only for a signed-in user (`TOWER_ACCESS_TOKEN`) since
-    December 2026, so the harmonypy image is conda only;
+    December 2026, so the harmonypy and muon images are conda only;
   - the CUDA RAPIDS image is `quay.io/cellgeni/rapids-singlecell:0.18.1`;
   - never `latest`, and no `docker://` prefix.
 - **Scripts:** module scripts live in `resources/usr/bin/` and are self-contained: no shared helper copied between
@@ -359,7 +366,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 - **snapATAC2 has two IDF formulas:** its cosine spectral (Rust) weights features by log(n / df), its Python `idf()`
   (jaccard, Nystrom) by log(n / (1 + df)). The GPU port first used the second: eigenvalues off by about 1e-4. Since
   phase 12 SNAPATAC2_SPECTRAL passes `feature_weights` of one and CUPY_SPECTRAL (the port) has no IDF line: the
-  weighting is the normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding.
+  weighting is the normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding. Its
+  `multi_spectral` (2.10) takes no feature weights and applies log(n / df) itself, so SNAPATAC2_MULTISPECTRAL reads
+  counts: a TF-IDF input would be weighted twice.
+- **muon's WNN** (0.2.2) keeps each cell as its own neighbour, like rapids-singlecell, and leaves Seurat's per-cell
+  L2 scaling of the embeddings to the caller (`mu.pp.l2norm`): MUON_WNN scales them and drops the diagonal.
 - **cuSPARSE uses int32 indices:** CUPY_LSI and CUPY_SPECTRAL refuse matrices with 2^31 or more non-zeros.
 - **cuSPARSE SpGEMM runs out at scale:** even a product with a diagonal matrix failed with
   `CUSPARSE_STATUS_INSUFFICIENT_RESOURCES` at 1.35e9 non-zeros. Scale a CSR matrix's stored values in place instead

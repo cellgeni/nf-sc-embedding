@@ -216,6 +216,35 @@ both objects on the same cells in the same order.
 
 **Done when:** the three methods on `test_multiome` and on a real multiome dataset, with their pages.
 
+### As built (2026-12-19), for the maintainer's review
+
+Built under the same instruction as 0.2.0's list; these wait for review before the release:
+
+1. **Routes, not steps:** `multiome:wnn`, `multiome:mofa` and `multiome:spectral`. An entry names its inputs with
+   `gex_run` and `atac_run`, both required, each a run of the sheet of that modality (a grid's run, not its base
+   name). A multiome entry takes no chain keys, and runs wherever its `datasets` match a dataset with shared cells.
+2. **What each reads:** WNN the two runs' final embeddings (after Harmony when they integrate); MOFA+ the matrices
+   their embeddings read (`processed`, or the counts, through the selection's mask); the joint spectral the counts in
+   those features, since snapATAC2 applies IDF itself (checked: its result on IDF-weighted input equals
+   `tl.spectral`'s).
+3. **WNN:** each embedding scaled to unit length per cell first (Seurat's `l2.norm` default; muon leaves it out), then
+   muon's defaults (20 bandwidth neighbours, 200 candidates). k is `--neighbors_n_neighbors`, and the WNN graph is
+   the run's kNN graph: NEIGHBORS takes it instead of computing one, and the UMAP is drawn from it. The run's
+   embedding, for scib and the numpy files, is the graph's spectral embedding (`--wnn_n_comps`, 30).
+4. **No `.h5mu`:** a multiome run belongs to its shared folder. Its embedding goes into both objects, its rows name
+   the folder's gex dataset (`<name>.shared.gex.<run>`, modality `gex` in `index/embeddings.csv`; the route says
+   `multiome:`), and FROM_EMBEDDINGS turns those rows back into multiome runs, with a kNN graph of their embedding.
+5. **scib** scores multiome runs in the folder's table, against the gex baseline (with batches), or with bio
+   conservation only (one batch, with labels).
+6. **Defaults and names:** `--wnn_n_comps` 30, `--mofa_n_factors` 10 (Gaussian, centred, unscaled, `fast`
+   convergence), `--multispectral_n_comps` 30, `--multispectral_weighted_by_sd` true, seed 4. Default run names are
+   the steps, `wnn`, `mofa` and `multispectral` (`spectral` is the ATAC route's). Modules `muon/wnn`, `mofapy2/mofa`,
+   `snapatac2/multispectral`; image `docker/muon` (conda only).
+7. **CPU only:** no GPU WNN or MOFA+ (mofapy2's CuPy mode is not used), and the CuPy spectral port covers one
+   modality.
+8. **Figures:** PBMC10K (shared cells) on each method page, and on the step page the three with the `pca` and `lsi`
+   runs they read. REQ-85978's sko pairs no sample, so PBMC10K is the real multiome dataset of this release.
+
 ## 0.4.0: deep models
 
 **Methods:** scVI (`gex:scvi`), scANVI (with labels), biVI, PeakVI (`atac:peakvi`) and MultiVI (multiome).
