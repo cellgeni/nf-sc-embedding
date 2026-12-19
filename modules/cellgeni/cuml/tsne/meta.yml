@@ -1,0 +1,68 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/cuml/tsne
+version: 0.1.0
+kind: Process
+description: >
+  t-SNE of an embedding into a slim object with obsm['X_tsne'], on a GPU; reads the embedding only. cuML's TSNE,
+  called directly and set as cellgeni/opentsne/tsne (the CPU module, with the same options and outputs) sets openTSNE:
+  exact neighbours, PCA initialisation, 250 iterations at early exaggeration 12 and then 500, cuML's adaptive mode
+  off. Not fully deterministic, even with a seed.
+keywords:
+  - cuml
+  - tsne
+  - visualisation
+  - gpu
+  - rapids
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - cuml:
+      description: GPU machine learning algorithms (RAPIDS).
+      homepage: https://docs.rapids.ai/api/cuml/stable/
+      license:
+        - Apache-2.0
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding object.
+      pattern: "*.h5ad"
+    - name: embedding_key
+      type: string
+      description: "obsm key of the embedding (default: the first one)."
+    - name: cuml_tsne_args
+      type: string
+      description: Optional per-item options (--perplexity, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: tsne
+      type: file
+      description: The slim t-SNE object.
+      pattern: "*.tsne.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.tsne.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `cuml`.
+    - name: version
+      type: string
+      description: versions topic, the cuML version.

@@ -1,0 +1,66 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/opentsne/tsne
+version: 0.1.0
+kind: Process
+description: >
+  t-SNE of an embedding into a slim object with obsm['X_tsne']; reads the embedding only. openTSNE on CPU, with its
+  own neighbour search (exact below 1,000 cells, Annoy above), PCA initialisation and schedule (250 iterations at
+  early exaggeration 12, then 500; learning rate n/12, then n). cellgeni/cuml/tsne is the GPU module, with the same
+  options and outputs.
+keywords:
+  - opentsne
+  - tsne
+  - visualisation
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - opentsne:
+      description: Extensible, parallel implementations of t-SNE.
+      homepage: https://opentsne.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: embedding
+      type: file
+      description: Slim embedding object.
+      pattern: "*.h5ad"
+    - name: embedding_key
+      type: string
+      description: "obsm key of the embedding (default: the first one)."
+    - name: opentsne_tsne_args
+      type: string
+      description: Optional per-item options (--perplexity, --seed); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: tsne
+      type: file
+      description: The slim t-SNE object.
+      pattern: "*.tsne.h5ad"
+    - name: summary
+      type: file
+      description: The step summary.
+      pattern: "*.tsne.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `opentsne`.
+    - name: version
+      type: string
+      description: versions topic, the openTSNE version.

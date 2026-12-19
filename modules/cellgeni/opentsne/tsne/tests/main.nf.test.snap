@@ -1,0 +1,26 @@
+{
+    "t-SNE of a PCA embedding": {
+        "content": [
+            {
+                "key": "X_tsne",
+                "source_key": "X_pca",
+                "n_obs": 400,
+                "params": {
+                    "perplexity": 20.0,
+                    "n_neighbors": 60,
+                    "initialization": "pca",
+                    "early_exaggeration": 12.0,
+                    "early_exaggeration_iter": 250,
+                    "n_iter": 500,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T22:42:12.03437287",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

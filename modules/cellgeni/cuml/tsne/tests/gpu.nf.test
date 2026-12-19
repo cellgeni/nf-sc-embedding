@@ -1,0 +1,69 @@
+nextflow_process {
+
+    name "Test Process CUML_TSNE"
+    script "../main.nf"
+    process "CUML_TSNE"
+
+    // GPU tests run in the farm runner's GPU job (tests/scripts/run_gpu_tests.bsub), never with the CPU tests
+    tag "gpu"
+    tag "cuml/tsne"
+
+    test("t-SNE of a PCA embedding, on a GPU") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../../scanpy/log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../../scanpy/pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_HVG.out.map { p ->
+                        record(id: p.id, adata: p.selected, selected: null, scanpy_pca_args: '--n-comps 20',
+                               output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.map { p ->
+                    record(id: "\${p.id}.tsne", embedding: p.embedding, embedding_key: 'X_pca',
+                           cuml_tsne_args: '--perplexity 20', output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            def cpu = new groovy.json.JsonSlurper().parse(file("${moduleDir}/../../opentsne/tsne/tests/main.nf.test.snap"))
+            def expected = cpu["t-SNE of a PCA embedding"].content[0]
+            def same = ['key', 'source_key', 'n_obs', 'params']
+            assertAll(
+                { assert process.success },
+                { assert summary.device == 'gpu' },
+                { assert summary.engine.tool == 'cuML' },
+                { assert summary.subMap(same) == expected.subMap(same) }
+            )
+        }
+    }
+}

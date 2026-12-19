@@ -33,6 +33,8 @@ hvg = load("modules/cellgeni/scanpy/hvg/resources/usr/bin/scanpy_hvg.py", "scanp
 label = load("modules/cellgeni/adata/concat/resources/usr/bin/adata_concat_label.py", "adata_concat_label")
 plots = load("modules/cellgeni/scanpy/plotembedding/resources/usr/bin/scanpy_plotembedding.py", "plotembedding")
 assemble = load("modules/cellgeni/anndata/assemble/resources/usr/bin/anndata_assemble.py", "assemble")
+cpu_tsne = load("modules/cellgeni/opentsne/tsne/resources/usr/bin/opentsne_tsne.py", "opentsne_tsne")
+gpu_tsne = load("modules/cellgeni/cuml/tsne/resources/usr/bin/cuml_tsne.py", "cuml_tsne")
 
 
 def test_tfidf_matches_muon_formula():
@@ -391,6 +393,15 @@ def test_assemble_refusals(tmp_path, monkeypatch, extra, message):
 def test_plot_file_names_are_safe():
     assert plots.safe("CD4+ T/cells") == "CD4+_T_cells"
     assert plots.safe("pca-01") == "pca-01"
+
+
+def test_tsne_neighbourhood_is_the_same_on_both_engines():
+    # 3 x perplexity neighbours, and on a small dataset the largest perplexity it allows, as openTSNE does
+    assert cpu_tsne.neighbourhood(10_000, 30.0) == (90, 30.0)
+    assert cpu_tsne.neighbourhood(61, 30.0) == (60, 20.0)
+    assert cpu_tsne.neighbourhood(50, 30.0) == (49, 49 / 3)
+    for n_obs, perplexity in [(10_000, 30.0), (61, 30.0), (50, 30.0), (5_000, 12.5)]:
+        assert gpu_tsne.neighbourhood(n_obs, perplexity) == cpu_tsne.neighbourhood(n_obs, perplexity)
 
 
 def test_plot_genes_found_by_id_or_symbol():
