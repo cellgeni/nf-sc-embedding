@@ -1,0 +1,76 @@
+$schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
+name: cellgeni/scanpy/scale
+version: 0.1.0
+kind: Process
+description: >
+  Scaling of an RNA matrix (normally the log-normalised highly variable genes, or their residuals), each gene across
+  all cells or within each group of an obs column: z-scores (scanpy's pp.scale, once per group) or robust scores,
+  (x - median) / (1.4826 MAD), with the gene's standard deviation where its MAD is 0; both clipped at --max-value.
+  Writes a dense float32 X with the cell and gene names. On CPU.
+keywords:
+  - scanpy
+  - scale
+  - z-score
+  - robust
+  - batch-correction
+  - single-cell
+license: MIT
+authors:
+  - "@claptar"
+maintainers:
+  - "@claptar"
+requires:
+  nextflow: ">=26.10.6"
+tools:
+  - scanpy:
+      description: Single-cell analysis in Python.
+      homepage: https://scanpy.readthedocs.io/
+      license:
+        - BSD-3-Clause
+input:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: nnz
+      type: integer
+      description: Optional number of stored values of the input's largest matrix (from cellgeni/anndata/inspect). The task does not use it; memory config can scale with it.
+    - name: adata
+      type: file
+      description: The dataset, whose obs holds the groups (--by); also the matrix when `matrix` is null.
+      pattern: "*.{h5ad,zarr}"
+    - name: matrix
+      type: file
+      description: Optional object with the matrix to scale (normally scanpy/hvg's, scanpy/log1pnorm's or scanpy/regressout's output), matched to `adata` by cell name.
+      pattern: "*.h5ad"
+    - name: selected
+      type: file
+      description: Optional feature mask (var['selected'], e.g. from scanpy/hvg), matched by name; scales those genes only.
+      pattern: "*.h5ad"
+    - name: scanpy_scale_args
+      type: string
+      description: Per-item options (--method zscore or robust, required, --by, --max-value, --matrix-key); ext.args, set by users, replaces them.
+    - name: output_prefix
+      type: string
+      description: Optional output name prefix (default id).
+output:
+  - - name: id
+      type: string
+      description: Item id; default output name.
+    - name: scaled
+      type: file
+      description: The scaled values, a dense float32 X with the cell and gene names.
+      pattern: "*.scale.h5ad"
+    - name: summary
+      type: file
+      description: The step summary, with each group's size, its constant genes and, for robust scores, the genes scaled by their standard deviation (sd_fallback).
+      pattern: "*.scale.json"
+topics:
+  - - name: process
+      type: string
+      description: versions topic, the process name.
+    - name: tool
+      type: string
+      description: versions topic, `scanpy`.
+    - name: version
+      type: string
+      description: versions topic, the scanpy version.

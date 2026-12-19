@@ -1,0 +1,110 @@
+nextflow_process {
+
+    name "Test Process SCANPY_SCALE"
+    script "../main.nf"
+    process "SCANPY_SCALE"
+
+    tag "modules"
+    tag "scanpy/scale"
+
+    test("robust scores of 300 log-normalised seurat genes within each batch") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'S1.rna', adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: '--target-sum 10000', output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/rna.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 300', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: h.id, nnz: null, adata: file("${projectDir}/tests/data/rna.h5ad"), matrix: h.selected,
+                           selected: null, scanpy_scale_args: '--method robust --by batch --max-value 10',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.scaled).name == 'S1.rna.scale.h5ad' },
+                { assert snapshot(summary.subMap(['step', 'n_obs', 'n_vars', 'method', 'by', 'n_groups', 'groups',
+                                                  'finite', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("z-scores of the counts across all cells") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), matrix: null,
+                                  selected: null, scanpy_scale_args: '--method zscore --max-value 10',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assertAll(
+                { assert process.success },
+                { assert snapshot(summary.subMap(['step', 'n_obs', 'n_vars', 'method', 'by', 'n_groups', 'finite',
+                                                  'params'])).match() }
+            )
+        }
+    }
+
+    test("a group column the object does not have") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), matrix: null,
+                                  selected: null, scanpy_scale_args: '--method zscore --by no_such_column',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.stdout.any { line -> line.contains('no obs column no_such_column') } || process.stderr.any { line -> line.contains('no obs column no_such_column') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.rna', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), matrix: null,
+                                  selected: null, scanpy_scale_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].scaled).name == 'S1.rna.scale.h5ad'
+        }
+    }
+}

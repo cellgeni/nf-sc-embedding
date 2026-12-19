@@ -1,0 +1,63 @@
+{
+    "robust scores of 300 log-normalised seurat genes within each batch": {
+        "content": [
+            {
+                "step": "scale",
+                "n_obs": 400,
+                "n_vars": 300,
+                "method": "robust",
+                "by": "batch",
+                "n_groups": 2,
+                "groups": {
+                    "b1": {
+                        "n_obs": 199,
+                        "constant": 25,
+                        "sd_fallback": 291
+                    },
+                    "b2": {
+                        "n_obs": 201,
+                        "constant": 14,
+                        "sd_fallback": 288
+                    }
+                },
+                "finite": true,
+                "params": {
+                    "matrix_key": "X",
+                    "method": "robust",
+                    "by": "batch",
+                    "max_value": 10.0
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-19T12:32:04.624762544",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "z-scores of the counts across all cells": {
+        "content": [
+            {
+                "step": "scale",
+                "n_obs": 400,
+                "n_vars": 1000,
+                "method": "zscore",
+                "by": null,
+                "n_groups": 1,
+                "finite": true,
+                "params": {
+                    "matrix_key": "X",
+                    "method": "zscore",
+                    "by": null,
+                    "max_value": 10.0
+                }
+            }
+        ],
+        "timestamp": "2026-12-19T12:32:23.359848195",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
