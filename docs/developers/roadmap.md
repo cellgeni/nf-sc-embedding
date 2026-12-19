@@ -392,11 +392,16 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - **ATAC on the PBMC pair,** peaks called by nf-atac on the SCREEN reference as for PBMC10K, whose ATAC and multiome
   pages switch to SCREEN too.
 - **A spatial dataset** for the spatial routes' pages, from a shortlist.
-- **t-SNE beside UMAP,** each switched on or off by a parameter, both meant to stay feasible on large datasets:
-  openTSNE (FFT-accelerated) on the CPU and rapids-singlecell's `tl.tsne` (cuML) on the GPU, on each run's embedding.
-  Their outputs move to `lowdim/` (the maintainer's layout): `lowdim/umap/<run>.npy` and `lowdim/tsne/<run>.npy`,
-  with the listings (CSV and JSON) at the top of `lowdim/`, as `plots/` holds only figures at its top. To agree first:
-  the switch (one list parameter or a flag per method), the defaults, the t-SNE parameters and the figures' layout.
+- **t-SNE beside UMAP** (agreed 2026-12-19), both meant to stay feasible on large datasets:
+  - `--lowdim` (a list, default `umap,tsne`; `none` for neither) replaces `--umap` (breaking);
+  - t-SNE reads each run's embedding with perplexity 30 (`--tsne_perplexity`), PCA initialisation and seed 4:
+    openTSNE (FFT-accelerated) on the CPU, rapids-singlecell's `tl.tsne` (cuML) on the GPU (`--tsne_engine`);
+  - outputs in `lowdim/` (the maintainer's layout): `lowdim/umap/<run>.npy` and `lowdim/tsne/<run>.npy`, with the
+    listings (`umap.csv`, `tsne.csv` and their JSON) at the top of `lowdim/`, and obsm `X_umap_<run>` and
+    `X_tsne_<run>` in the slim objects;
+  - figures in `plots/umap/` and `plots/tsne/` (`<colour>.png` with every run side by side, `<colour>/<run>.png`);
+    `plots/spatial/` stays;
+  - to check while building: cuML's initialisation (PCA, to match openTSNE) and how each tool searches neighbours.
 
 ## Not scheduled
 
