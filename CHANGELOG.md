@@ -35,6 +35,12 @@ minor version, anything else the patch.
 - **Docs:** the site is built from the `dev` branch, so it shows a change as soon as it is merged, before a release
   has it.
 
+### Fixed
+- **The ATAC peak selection is the same on every host:** snapATAC2 2.10 ranks peaks with NumPy's default sort, which
+  orders equal totals differently on AMD and Intel CPUs, so peaks tied at a cut-off changed with the node (up to 26
+  of 100,000 selected peaks swapped on a real dataset). `snapatac2/selectfeatures` 0.1.1 ranks tied peaks by their
+  position, later first (scverse/SnapATAC2#531).
+
 ## 0.5.0 (2026-12-19)
 
 Classic batch integration, the HTML report and scores for datasets with one batch (0.2.0 on the roadmap),

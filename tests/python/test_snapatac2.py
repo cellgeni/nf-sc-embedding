@@ -1,5 +1,5 @@
-"""Tests of the spectral script's CPU path against snapATAC2 itself. Run inside the snapatac2 image (pytest installed
-on the fly):
+"""Tests of the spectral script's CPU path against snapATAC2 itself, and of the feature selection's ranking. Run inside
+the snapatac2 image (pytest installed on the fly):
 
     python -m pytest tests/python/test_snapatac2.py -q
 """
@@ -14,12 +14,17 @@ import scipy.sparse as sp
 
 snap = pytest.importorskip("snapatac2", reason="needs the snapatac2 image")
 import anndata as ad  # noqa: E402
+import pandas as pd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "spectral", ROOT / "modules/cellgeni/snapatac2/spectral/resources/usr/bin/snapatac2_spectral.py")
 spectral = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(spectral)
+SELECT_SPEC = importlib.util.spec_from_file_location(
+    "selectfeatures", ROOT / "modules/cellgeni/snapatac2/selectfeatures/resources/usr/bin/snapatac2_selectfeatures.py")
+selectfeatures = importlib.util.module_from_spec(SELECT_SPEC)
+SELECT_SPEC.loader.exec_module(selectfeatures)
 
 
 def clustered(empty=(), lonely=None):
@@ -146,3 +151,42 @@ def test_main_refuses_negative_values(tmp_path):
     ad.AnnData(X=matrix).write_h5ad(tmp_path / "atac.h5ad")
     with pytest.raises(SystemExit, match="negative values"):
         spectral.main(["--adata", str(tmp_path / "atac.h5ad"), "--prefix", str(tmp_path / "out")])
+
+
+def tied_counts():
+    """Binary counts of 50 cells in 40 features, in a fixed shuffled order: 10 without counts, 20 with a total of 2 and
+    10 with totals 3 to 12, so every cut below falls among the tied ones."""
+    totals = np.random.default_rng(5).permutation([0] * 10 + [2] * 20 + list(range(3, 13)))
+    dense = np.zeros((50, totals.size), dtype=np.float32)
+    for j, total in enumerate(totals):
+        dense[np.arange(total) + j % 7, j] = 1
+    return sp.csr_matrix(dense), totals
+
+
+def ranked(totals, lower, upper, n_features):
+    """The selection by hand: features with a positive total, ranked by total and then by position (later is
+    higher), without the lowest and highest quantiles, then the n_features highest."""
+    order = sorted((j for j in range(totals.size) if totals[j] > 0), key=lambda j: (totals[j], j))
+    n = len(order)
+    kept = order[int(lower * n):n - int(upper * n)][::-1][:n_features]
+    mask = np.zeros(totals.size, dtype=bool)
+    mask[kept] = True
+    return mask
+
+
+@pytest.mark.parametrize("lower, upper, n_features", [(0, 0, 25), (0.1, 0.1, 100), (0.1, 0.1, 20)])
+def test_selectfeatures_ranks_ties_by_position(tmp_path, lower, upper, n_features):
+    """snapATAC2 2.10 ranks with NumPy's default sort, whose order of ties depends on the CPU (scverse/SnapATAC2#531):
+    the script's stable ranking takes tied features by position, on every host."""
+    counts, totals = tied_counts()
+    ad.AnnData(X=counts, var=pd.DataFrame(index=[f"f{j}" for j in range(totals.size)])).write_h5ad(tmp_path / "a.h5ad")
+    assert selectfeatures.main(["--adata", str(tmp_path / "a.h5ad"), "--prefix", str(tmp_path / "out"),
+                                "--n-features", str(n_features), "--filter-lower-quantile", str(lower),
+                                "--filter-upper-quantile", str(upper)]) == 0
+    from snapatac2.preprocessing import _basic
+    assert _basic._find_most_accessible_features is selectfeatures.most_accessible
+    var = ad.read_h5ad(tmp_path / "out.selectfeatures.h5ad").var
+    assert np.array_equal(var["count"].to_numpy(), totals)
+    expected = ranked(totals, lower, upper, n_features)
+    assert np.array_equal(var["selected"].to_numpy(), expected)
+    assert 0 < (expected & (totals == 2)).sum() < 20

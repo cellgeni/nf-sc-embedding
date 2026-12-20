@@ -1,6 +1,6 @@
 # cellgeni/snapatac2/selectfeatures
 
-Selects informative ATAC features with snapATAC2 into a feature mask: every feature of the input with var['selected'] and var['count'], and no cells; with --subset, into the selected features of the input instead.
+Selects informative ATAC features with snapATAC2 into a feature mask: every feature of the input with var['selected'] and var['count'], and no cells; with --subset, into the selected features of the input instead. Features whose totals tie at a cut-off are ranked by their position (later first), the same on every host: snapATAC2 2.10 orders them with NumPy's default sort, which differs between CPU types ([scverse/SnapATAC2#531](https://github.com/scverse/SnapATAC2/issues/531)).
 
 Part of [cellgeni/nf-sc-embedding](https://github.com/cellgeni/nf-sc-embedding). The module takes one record and emits
 one record, and declares only the fields it uses: carry anything else around it and join its output back by `id`.
