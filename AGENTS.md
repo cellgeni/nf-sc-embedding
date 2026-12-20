@@ -400,6 +400,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   weighting is the normalisation step's, and an IDF-weighted input gives snapATAC2's own embedding. Its
   `multi_spectral` (2.10) takes no feature weights and applies log(n / df) itself, so SNAPATAC2_MULTISPECTRAL reads
   counts: a TF-IDF input would be weighted twice.
+- **snapATAC2 2.10's `select_features` orders tied totals by CPU:** it ranks with `np.argsort`'s default sort, which
+  orders equal values differently on AMD EPYC7713 and Intel hosts (same NumPy 2.5.5; `NPY_DISABLE_CPU_FEATURES` does
+  not change it), so peaks tied at a cut swapped between REQ-85978 runs (7 of 45,382 and 26 of 100,000).
+  SNAPATAC2_SELECTFEATURES replaces its private `_find_most_accessible_features` with a stable copy
+  (`most_accessible`) and stops if that function is gone: drop the copy once scverse/SnapATAC2#531 is fixed.
 - **muon's WNN** (0.2.2) keeps each cell as its own neighbour, like rapids-singlecell, and leaves Seurat's per-cell
   L2 scaling of the embeddings to the caller (`mu.pp.l2norm`): MUON_WNN scales them and drops the diagonal.
 - **cuSPARSE uses int32 indices:** CUPY_LSI and CUPY_SPECTRAL refuse matrices with 2^31 or more non-zeros.

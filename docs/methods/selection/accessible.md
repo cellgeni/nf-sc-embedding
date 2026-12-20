@@ -56,6 +56,10 @@ not used: the selection is one pass, by accessibility.
   With `normalize: none`, the embedding reads the selected peaks' counts.
 - **Shared tasks:** runs that agree on the step's parameters, and on the steps before it, share its task, whatever
   route follows: LSI and the spectral embedding at their defaults read one selection.
+- **Ties:** features whose totals tie at a cut-off, common with counts, are ranked by their position, later first, so
+  every host keeps the same ones. snapATAC2 2.10 orders them with NumPy's default sort, which orders equal values
+  differently on different CPU types: on a real dataset, an AMD and an Intel node swapped 26 of the 100,000
+  selected peaks ([scverse/SnapATAC2#531](https://github.com/scverse/SnapATAC2/issues/531)).
 - **To use every feature**, set `select: none`.
 
 ## References
