@@ -1,0 +1,4 @@
+id,dataset,gex
+V1,,tests/data/velocyto.h5ad
+V1,pool,tests/data/velocyto.h5ad
+V2,pool,tests/data/velocyto_s2.h5ad

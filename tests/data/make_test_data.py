@@ -35,6 +35,11 @@ irods.csv and downloaded with tests/fetch_data.nf (tests/scripts/upload_test_dat
                           some of its neighbours' counts (segmentation spillover)
     spatial_s2.h5ad       P2, another slice in the same coordinate frame, its domains in the reverse order: a
                           neighbour graph that spanned both slices would join cells of different domains
+    velocyto.h5ad         V1, 300 cells and 400 genes with each gene's spliced, unspliced and ambiguous counts in
+                          layers (int32, as STARsolo's Velocyto gives them) and their sum in X, obs: celltype, leiden,
+                          batch. Cell types differ in their transcription rates, and genes in their splicing and
+                          degradation rates, so each gene has its own unspliced share
+    velocyto_s2.h5ad      V2, 200 more cells of the same kind
 """
 
 import gzip
@@ -172,6 +177,37 @@ def spatial_slice(rng: np.random.Generator, name: str, order: list[int]) -> ad.A
     return ad.AnnData(x, obs=obs, var=var, obsm={"spatial": xy.astype(np.float32)})
 
 
+def velocyto_sample(rng: np.random.Generator, n_cells: int) -> ad.AnnData:
+    """One sample's spliced, unspliced and ambiguous counts per gene, as STARsolo's Velocyto gives them, with their
+    sum in X. Each cell type has its own transcription rates (40 marker genes each), drawn for each cell from a gamma
+    distribution; each gene has a splicing rate beta and a degradation rate gamma, so a cell's mean unspliced counts of
+    a gene are its rate / beta and its spliced ones rate / gamma. Ambiguous molecules are a tenth as many as the
+    unspliced ones."""
+    n_genes = 400
+    types = np.sort(rng.integers(0, N_TYPES, n_cells))
+    profiles = np.tile(rng.gamma(0.5, 0.6, size=n_genes), (N_TYPES, 1))
+    for t in range(N_TYPES):
+        markers = np.arange(t * 40, (t + 1) * 40)
+        profiles[t, markers] *= rng.uniform(4, 12, size=markers.size)
+    beta = rng.lognormal(0.5, 0.5, size=n_genes)
+    gamma = rng.lognormal(-0.5, 0.5, size=n_genes)
+    library = rng.lognormal(mean=0.0, sigma=0.35, size=n_cells)[:, None]
+    rate = rng.gamma(shape=2.0, scale=profiles[types] * library / 2.0)
+    unspliced = rng.poisson(rate / beta).astype(np.int32)
+    spliced = rng.poisson(rate / gamma).astype(np.int32)
+    ambiguous = rng.poisson(0.1 * rate / beta).astype(np.int32)
+    var = pd.DataFrame({"gene_ids": [f"ENSG{i:011d}" for i in range(n_genes)]},
+                       index=pd.Index(gene_names()[:n_genes], name=None))
+    var.index = ad.utils.make_index_unique(var.index.astype(str))
+    return ad.AnnData(
+        sp.csr_matrix(spliced + unspliced + ambiguous),
+        obs=make_obs(barcodes(rng, n_cells), types, rng),
+        var=var,
+        layers={"spliced": sp.csr_matrix(spliced), "unspliced": sp.csr_matrix(unspliced),
+                "ambiguous": sp.csr_matrix(ambiguous)},
+    )
+
+
 def make_obs(obs_names, types: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -251,6 +287,11 @@ def main(out: Path) -> None:
     spatial_slice(srng, "P1", [0, 1, 2]).write_h5ad(out / "spatial.h5ad", compression="gzip")
     spatial_slice(srng, "P2", [2, 1, 0]).write_h5ad(out / "spatial_s2.h5ad", compression="gzip")
 
+    # Spliced, unspliced and ambiguous counts of two samples (their own generator, so the files above stay as they were)
+    vrng = np.random.default_rng(5)
+    velocyto_sample(vrng, 300).write_h5ad(out / "velocyto.h5ad", compression="gzip")
+    velocyto_sample(vrng, 200).write_h5ad(out / "velocyto_s2.h5ad", compression="gzip")
+
     rel = Path("tests/data")
     sheets = {
         # Each sample on its own, and both pooled into one dataset `all`
@@ -274,6 +315,8 @@ def main(out: Path) -> None:
         "samplesheet_split.csv": "id,gex,split_by\nS1,{d}/rna.h5ad,batch\n",
         # Spatial: P1 on its own (no sample column: one slice), and P1 and P2 pooled into `tissue`, one slice each
         "samplesheet_spatial.csv": "id,dataset,gex\nP1,,{d}/spatial.h5ad\nP1,tissue,{d}/spatial.h5ad\nP2,tissue,{d}/spatial_s2.h5ad\n",
+        # Spliced and unspliced counts: V1 on its own, and V1 and V2 pooled into `pool`
+        "samplesheet_splicing.csv": "id,dataset,gex\nV1,,{d}/velocyto.h5ad\nV1,pool,{d}/velocyto.h5ad\nV2,pool,{d}/velocyto_s2.h5ad\n",
         # Existing embeddings: S1's from an .h5ad, with its PCA's route and both runs' parameters given; S2's from a
         # .zarr, in a folder of its own
         "embeddings_gex.csv": (
