@@ -1,0 +1,117 @@
+nextflow_process {
+
+    name "Test Process BIVI"
+    script "../main.nf"
+    process "BIVI"
+
+    tag "modules"
+    tag "bivi"
+
+    test("V1's spliced and unspliced counts in its highly variable genes, a few epochs on the CPU") {
+        setup {
+            run("SCANPY_LOG1PNORM") {
+                script "../../scanpy/log1pnorm/main.nf"
+                process {
+                    """
+                    input[0] = record(id: 'V1.gex', adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true),
+                                      selected: null, scanpy_log1pnorm_args: null, output_prefix: null)
+                    """
+                }
+            }
+            run("SCANPY_HVG") {
+                script "../../scanpy/hvg/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOG1PNORM.out.map { n ->
+                        record(id: n.id, adata: file("${projectDir}/tests/data/velocyto.h5ad"), normalized: n.normalized,
+                               scanpy_hvg_args: '--n-top-genes 200', output_prefix: null)
+                    }
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVG.out.map { h ->
+                    record(id: 'V1.gex.bivi', engine: 'cpu', nnz: null,
+                           adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true), features: h.selected,
+                           selected: null,
+                           bivi_args: '--unspliced-key layers/unspliced,layers/ambiguous --batch-key none --n-latent 8 --max-epochs 3 --seed 4',
+                           output_prefix: null)
+                }
+                """
+            }
+        }
+        then {
+            def out = process.out[0][0]
+            def summary = new groovy.json.JsonSlurper().parse(file(out.summary))
+            assertAll(
+                { assert process.success },
+                { assert file(out.embedding).name == 'V1.gex.bivi.bivi.h5ad' },
+                { assert file("${out.model}/model.pt").exists() },
+                { assert file("${out.model}/history.csv").exists() },
+                { assert summary.versions.biVI == '0.1.0+8e4b6c9' },
+                { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_batches', 'n_dims', 'n_empty_cells',
+                                                  'unspliced_fraction', 'finite', 'epochs', 'params', 'device'])).match() }
+            )
+        }
+    }
+
+    test("every gene, the constitutive model, two batches") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'V1.gex.bivi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true),
+                                  features: null, selected: null,
+                                  bivi_args: '--mode constitutive --batch-key batch --max-epochs 2', output_prefix: null)
+                """
+            }
+        }
+        then {
+            def summary = new groovy.json.JsonSlurper().parse(file(process.out[0][0].summary))
+            assertAll(
+                { assert process.success },
+                { assert summary.params.mode == 'constitutive' },
+                { assert summary.n_features == 400 && summary.n_batches == 2 },
+                { assert summary.n_dims == 10 && summary.finite },
+                { assert summary.epochs == 2 && summary.params.n_epochs_kl_warmup == 1 }
+            )
+        }
+    }
+
+    test("an object without spliced and unspliced counts") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'S1.gex.bivi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/rna.h5ad", checkIfExists: true), features: null,
+                                  selected: null, bivi_args: '--max-epochs 1', output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains('no element layers/spliced, layers/unspliced') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = record(id: 'V1.gex.bivi', engine: null, nnz: null,
+                                  adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true),
+                                  features: null, selected: null, bivi_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert file(process.out[0][0].embedding).name == 'V1.gex.bivi.bivi.h5ad'
+            assert file("${process.out[0][0].model}/model.pt").exists()
+        }
+    }
+}
