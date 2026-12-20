@@ -93,7 +93,8 @@ module load cellgen/nextflow/26.10.7 cellgen/nf-test
   sheets are in git. `nextflow run tests/fetch_data.nf` downloads them (cellgeni/irods/getfile, installed from the
   registry); `tests/data/make_test_data.py` writes them anywhere (its header has the `uv run` command). A version is
   never changed: `tests/scripts/upload_test_data.sh v2` uploads a new one, as `cellgeni-su`, the only account that
-  may write under `/archive/cellgeni` (ab76's iRODS home has no quota either).
+  may write under `/archive/cellgeni` (ab76's iRODS home has no quota either). v1 lacks the spatial and Velocyto
+  files (`spatial*.h5ad`, `velocyto*.h5ad`): the farm test jobs make them with `make_test_data.py`.
 - **Docs site:** `docs/` is a Jekyll site (Just the Docs as a remote theme) that GitHub Pages builds from `dev`
   `/docs` (a branch build: `main` from 0.1.0, `dev` since 2026-12-19), so the site shows a change as soon as it merges
   into `dev`, before a release. Parents in the nav are matched by title, so titles are unique. `.dev/jekyll/build.sh`
@@ -148,11 +149,11 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (45 in `modules/cellgeni/`, 43 of them published to the registry at 0.1.0 with release 0.5.0, and
+- **Modules** (46 in `modules/cellgeni/`, 43 of them published to the registry at 0.1.0 with release 0.5.0, and
   `cellgeni/irods/getfile` from the registry) take one record and emit one, with no `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
-    six `scvitools/*` models);
+    six `scvitools/*` models, `bivi`);
   - everything else goes around the process and is joined back by `id` after the call: an input is part of the task
     hash, so anything carried through reruns the task on `-resume` when it changes
     ([docs/developers/architecture.md](docs/developers/architecture.md), "Records");
@@ -249,8 +250,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   `rapidssinglecell/regressout`, `rapidssinglecell/harmony`, `rapidssinglecell/neighbors`, `rapidssinglecell/umap`,
   `cuml/tsne`, `cupy/lsi`, `cupy/spectral`), each with a self-contained
   script, the RAPIDS image, label `process_gpu` and `accelerator 1`; the CPU module of the same step (`scanpy/pca`,
-  `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark` and the `scvitools/*` modules (PyTorch in one image) set
-  `accelerator` from their `engine` input, and `conf/sanger.config` asks 10000 MB of GPU memory for the latter
+  `atac/lsi`, …) has no GPU path. `scibmetrics/benchmark`, the `scvitools/*` modules and `bivi` (PyTorch in one image)
+  set `accelerator` from their `engine` input, and `conf/sanger.config` asks 10000 MB of GPU memory for the latter
   (their PyTorch has V100 kernels; scVI used 1–2 GB in tic-4101). The workflow
   resolves each task's engine (`resolveEngine`), sends the task to the CPU or the GPU module (`filter` on the engine,
   then `mix`), and joins the output back by `id`. `conf/base.config` gives tasks with an accelerator `--nv`, and
@@ -460,6 +461,16 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   own graph. ResolVI takes the section as `prepare_data_kwargs={"slice_key": ...}` and scVIVA as `sample_key`.
 - **ResolVI trains through Pyro's mixin,** whose argument is `device`, not `devices` ("TrainRunner() got multiple
   values for keyword argument 'devices'"), and asserts that every cell has counts; scVIVA trains like scVI.
+- **biVI** (pachterlab/CGCCP_2023 at 8e4b6c9, a paper repository; `from BIVI import biVI`, the class is
+  `biVI.biVI`):
+  - its X is `[unspliced | spliced]`, genes in the same order twice, and the decoder's softmax runs over all 2G
+    outputs;
+  - the bursty mode's nnNB network loads onto CUDA at import whenever a GPU is visible, so a CPU task must hide
+    the GPU;
+  - its bursty likelihood's gradient is infinite in float32 when an unspliced mean falls below about 1.4e-13
+    (`var1/mu1**2`, a 1/μ³ derivative): one such step turned PBMC10K's weights NaN at epoch 213, so `bivi.py`
+    skips steps whose gradients are not all finite and counts them (`skipped_steps`);
+  - `get_likelihood_parameters()` works in every mode (the broken copy in `bivae.py` is not the one users call).
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
   gave 0.462 and 0.489. The other metrics agree to within 1e-4 between runs and between CPU and GPU.

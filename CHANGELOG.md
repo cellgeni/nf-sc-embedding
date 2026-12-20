@@ -13,6 +13,27 @@ minor version, anything else the patch.
   `lowdim/tsne/<run>.npy` and obsm `X_tsne_<run>`, listed in `lowdim/tsne.csv` and `.json`, with figures in
   `plots/tsne/` and a "t-SNEs" section in the report; `index/embeddings.csv` has `tsne_key` and `tsne_npy` columns.
 - Modules `opentsne/tsne` and `cuml/tsne`, at 0.1.0.
+- **biVI** (`gex:bivi`): an embedding of each gene's unspliced and spliced counts by biVI (Carilli et al. 2024), scVI
+  with a likelihood from a model of transcription, splicing and degradation: `bivi_mode` `bursty` (the default),
+  `extrinsic` or `constitutive`. Default steps `log1pnorm` → `hvg` → `bivi`, sharing `gex:pca`'s tasks; it models the
+  batch (`bivi_batch_key`, default `--batch_key`) and trains on the GPU by default (`bivi_engine`), its model
+  published like scVI's. Hyperparameters `bivi_n_latent` (10), `bivi_n_hidden` (128), `bivi_n_layers` (3),
+  `bivi_dropout_rate` (0.1), `bivi_max_epochs` (scvi-tools' heuristic), `bivi_batch_size` (128) and `bivi_lr`
+  (0.001), with the KL term warmed up over half the epochs and the seed `--seed`. Training skips each step whose
+  gradients are not all finite, leaving the weights as they were, and the summary counts them (`skipped_steps`): the
+  bursty likelihood's gradient is infinite in float32 when a gene's unspliced mean falls below about 10⁻¹³, which made
+  PBMC10K's training NaN at epoch 213 without it. New module `bivi` (`BIVI`), at
+  0.1.0, and image `quay.io/cellgeni/bivi:8e4b6c9`: biVI from pachterlab/CGCCP_2023 at that commit, on the
+  scvi-tools image. Method page: Methods › Embedding › biVI, with PBMC10K and the PBMC pair (their Velocyto counts
+  from STARsolo, `docs/_scripts/bivi/`).
+- **`--spliced_key` and `--unspliced_key`** (defaults `layers/spliced`, `layers/unspliced`): where each gene's
+  spliced and unspliced counts are, `X` or a layer, several joined by commas summed
+  (`layers/unspliced,layers/ambiguous`). A dataset that a `gex:bivi` run applies to without them stops the launch,
+  which names the runs and the matrices the dataset has.
+- **ANNDATA_INSPECT lists each object's matrices** (`X`, `raw/X`, `layers/<name>`) as the dataset's `elements`;
+  module `anndata/inspect` 0.1.1.
+- **Test profile `test_splicing`:** synthetic spliced, unspliced and ambiguous counts (`velocyto.h5ad`,
+  `velocyto_s2.h5ad`, from `tests/data/make_test_data.py`), with scVI and biVI's three modes.
 
 ### Changed
 - **`--lowdim` replaces `--umap`** (breaking): a comma-separated list of the low-dimensional visualisations to

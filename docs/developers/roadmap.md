@@ -277,7 +277,7 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
 1. **Routes:** `gex:scvi`, `gex:scanvi`, `atac:peakvi` and `multiome:multivi`, with scvi-tools 1.5.3. **biVI is left
    out:** it is a paper repository, not a package, and needs spliced and unspliced layers the pipeline's inputs do not
    carry. It waits for a package, or for a request. The maintainer wants it later, perhaps as a pipeline of its own
-   (2026-12-19).
+   (2026-12-19). It came on 2026-12-20, as a route of this pipeline: see "biVI" below.
 2. **What they read:** the counts (checked to be whole numbers) in the features of the step before them. At their
    defaults scVI and scANVI share `gex:pca`'s `log1pnorm` → `hvg` tasks (the PCA's genes), and PeakVI shares LSI's
    `accessible` selection, without a TF-IDF. scvi-tools' tutorials select with `seurat_v3` on the counts within
@@ -314,6 +314,37 @@ Built under the same instruction as 0.2.0's list; these wait for review before t
     multiome step page's comparison figure now shows MultiVI's inputs too (`scvi`, `peakvi`), eight panels in all. On
     the PBMC pair, scib's totals: scANVI 0.597, Harmony 0.565, scVI 0.560; scVI mixes the samples more than Harmony
     (iLISI 0.65 against 0.47), and scANVI's bio conservation (0.53) is scored on the labels it trained on.
+
+### biVI (built 2026-12-20, unreleased)
+
+The maintainer asked for it after 0.5.0, with Velocyto counts from STARsolo for PBMC10K; the plan was agreed before
+the code.
+
+1. **Route `gex:bivi`:** `log1pnorm` → `hvg` → `bivi`, sharing `gex:pca`'s tasks, like scVI. The model
+   reads `[unspliced | spliced]` counts of the selected genes, from `--unspliced_key` and `--spliced_key` (`X` or
+   layers, several summed). `X` stays Cell Ranger's counts and is not read. A dataset without the matrices stops the
+   launch, through ANNDATA_INSPECT's new `elements` (`anndata/inspect` 0.1.1).
+2. **Module `bivi`** (`modules/cellgeni/bivi`, 0.1.0, unpublished) and image `quay.io/cellgeni/bivi:8e4b6c9`
+   (private until the maintainer makes it public): biVI from pachterlab/CGCCP_2023 at commit 8e4b6c9, installed on the
+   scvi-tools image (scvi-tools 1.5.3, PyTorch 2.12), where its three modes train, save and reload, though its
+   `setup.py` pins scvi-tools 1.2.2 and leaves out `importlib_resources`. Issue pachterlab/CGCCP_2023#5 asks the
+   authors whether biVI may become a standalone package on PyPI, or whether they would rather take pull requests.
+3. **Hyperparameters:** `bivi_mode` (`bursty`, `extrinsic`, `constitutive`), `bivi_n_latent` (10), `bivi_n_hidden`
+   (128), `bivi_n_layers` (3, the paper's), `bivi_dropout_rate`, `bivi_max_epochs` (scvi-tools' heuristic),
+   `bivi_batch_size`, `bivi_lr`, `bivi_batch_key` (`--batch_key`) and `bivi_engine` (GPU by default); KL warm-up over
+   half the epochs, train size 0.9.
+4. **The bursty likelihood overflows:** its moment `var1/mu1**2` has a gradient in 1/μ³, infinite in float32 when a
+   gene's unspliced mean falls below about 1.4·10⁻¹³. On PBMC10K one such step at epoch 213 made every weight NaN.
+   The module skips each step whose gradients are not all finite (a Lightning callback clears them, so Adam leaves
+   the weights), and the summary counts them (`skipped_steps`). Flooring the means at 10⁻⁶ instead gave the same
+   final loss; skipping keeps biVI's likelihood as published. A follow-up to #5, with a reproducer, is drafted in
+   `.dev/bivi/upstream/` and waits for the maintainer.
+5. **Test data:** `test_splicing` reads synthetic `velocyto.h5ad` and `velocyto_s2.h5ad` (spliced, unspliced and
+   ambiguous layers), written by `tests/data/make_test_data.py`. They are not in iRODS v1, so a farm test job makes
+   them; whether to upload a v2 is the maintainer's call.
+6. **Docs:** Methods › Embedding › biVI, with PBMC10K's and the PBMC pair's Velocyto counts from STARsolo (the
+   `quay.io/cellgeni/starsolo:v4.4` wrapper; `docs/_scripts/bivi/`: `objects.sh` builds the objects with Cell Ranger's `X`, `run.sh` runs scVI and biVI's three
+   modes, `collect_figures.py` draws the figure and writes `_data/bivi.json`).
 
 ## 0.5.0: spatial
 
