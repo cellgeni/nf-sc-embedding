@@ -15,6 +15,7 @@ import scipy.sparse as sp
 snap = pytest.importorskip("snapatac2", reason="needs the snapatac2 image")
 import anndata as ad  # noqa: E402
 import pandas as pd  # noqa: E402
+from snapatac2.preprocessing import _basic  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -25,6 +26,7 @@ SELECT_SPEC = importlib.util.spec_from_file_location(
     "selectfeatures", ROOT / "modules/cellgeni/snapatac2/selectfeatures/resources/usr/bin/snapatac2_selectfeatures.py")
 selectfeatures = importlib.util.module_from_spec(SELECT_SPEC)
 SELECT_SPEC.loader.exec_module(selectfeatures)
+UPSTREAM_RANKING = _basic._find_most_accessible_features  # before the selection script replaces it
 
 
 def clustered(empty=(), lonely=None):
@@ -175,18 +177,40 @@ def ranked(totals, lower, upper, n_features):
 
 
 @pytest.mark.parametrize("lower, upper, n_features", [(0, 0, 25), (0.1, 0.1, 100), (0.1, 0.1, 20)])
-def test_selectfeatures_ranks_ties_by_position(tmp_path, lower, upper, n_features):
+def test_selectfeatures_ranks_ties_by_position(tmp_path, monkeypatch, lower, upper, n_features):
     """snapATAC2 2.10 ranks with NumPy's default sort, whose order of ties depends on the CPU (scverse/SnapATAC2#531):
-    the script's stable ranking takes tied features by position, on every host."""
+    the script's stable ranking takes tied features by position, on every host. A wrapper shows that select_features
+    calls it: this host's default sort may happen to order these ties by position too."""
+    calls = []
+
+    def recorded(*args):
+        calls.append(args)
+        return stable(*args)
+
+    stable = selectfeatures.most_accessible
+    monkeypatch.setattr(selectfeatures, "most_accessible", recorded)
     counts, totals = tied_counts()
     ad.AnnData(X=counts, var=pd.DataFrame(index=[f"f{j}" for j in range(totals.size)])).write_h5ad(tmp_path / "a.h5ad")
     assert selectfeatures.main(["--adata", str(tmp_path / "a.h5ad"), "--prefix", str(tmp_path / "out"),
                                 "--n-features", str(n_features), "--filter-lower-quantile", str(lower),
                                 "--filter-upper-quantile", str(upper)]) == 0
-    from snapatac2.preprocessing import _basic
-    assert _basic._find_most_accessible_features is selectfeatures.most_accessible
+    assert len(calls) == 1
     var = ad.read_h5ad(tmp_path / "out.selectfeatures.h5ad").var
     assert np.array_equal(var["count"].to_numpy(), totals)
     expected = ranked(totals, lower, upper, n_features)
     assert np.array_equal(var["selected"].to_numpy(), expected)
     assert 0 < (expected & (totals == 2)).sum() < 20
+
+
+@pytest.mark.parametrize("count", [[5, 0, 3, 9, 1, 0, 7, 2], [-2, 0, 4, -1, 6, 3], [4, 2, 8, 6]])
+@pytest.mark.parametrize("lower, upper, n_features", [(0, 0, 100), (0.2, 0.2, 100), (0, 0, 3)])
+def test_most_accessible_is_snapatac2s_ranking_without_ties(count, lower, upper, n_features):
+    count = np.array(count, dtype=np.float64)
+    assert np.array_equal(selectfeatures.most_accessible(count, lower, upper, n_features),
+                          UPSTREAM_RANKING(count, lower, upper, n_features))
+
+
+def test_most_accessible_keeps_one_feature_without_counts_as_snapatac2_does():
+    """Then the script stops: it needs two selected features."""
+    zeros = np.zeros(4)
+    assert selectfeatures.most_accessible(zeros, 0, 0, 10).size == UPSTREAM_RANKING(zeros, 0, 0, 10).size == 1

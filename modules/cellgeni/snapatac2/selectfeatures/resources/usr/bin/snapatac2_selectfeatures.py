@@ -8,9 +8,9 @@ their total value (accessibility, for counts) after the lower and upper quantile
 never selected. --whitelist/--blacklist take BED files and need region names (chr:start-end) as var names. Values come
 from --counts-key (X, layers/<name> or raw/X): counts, or a normalised matrix with --subset.
 
-Features whose totals tie at a cut (common with integer counts) are taken in their var order, the same on every host:
-snapATAC2 2.10 ranks with NumPy's default sort, whose order of ties depends on the CPU (scverse/SnapATAC2#531), so
-this script gives it a stable sort (most_accessible) until a release fixes it.
+Features whose totals tie at a cut (common with integer counts) are ranked by their position in var, later first, the
+same on every host: snapATAC2 2.10 ranks with NumPy's default sort, whose order of ties depends on the CPU
+(scverse/SnapATAC2#531), so this script gives it a stable sort (most_accessible) until a release fixes it.
 """
 
 import argparse
@@ -46,13 +46,16 @@ def versions(*packages):
 
 
 def most_accessible(feature_count, filter_lower_quantile, filter_upper_quantile, total_features):
-    """snapATAC2 2.10's _find_most_accessible_features with a stable sort, otherwise line for line. Of the features
+    """snapATAC2 2.10's _find_most_accessible_features with a stable sort, otherwise line for line: of the features
     with a positive total, drops the lowest and highest quantiles, then returns the indices of the total_features
-    highest. Ties are ranked by var position (later is higher), so the result is the same on every host."""
+    highest. Ties are ranked by position in var (later is higher), so the result is the same on every host."""
     import numpy as np
 
     idx = np.argsort(feature_count, kind="stable")
-    idx = idx[int(np.argmax(feature_count[idx] > 0)):]
+    for i in range(idx.size):
+        if feature_count[idx[i]] > 0:
+            break
+    idx = idx[i:]
     n = idx.size
     idx = idx[int(filter_lower_quantile * n):n - int(filter_upper_quantile * n)]
     return idx[::-1][:total_features]
