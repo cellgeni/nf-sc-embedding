@@ -99,7 +99,8 @@ through $$\theta_g$$.
   step's gradients, so Adam leaves the weights as they were, and counts the steps in the summary
   (`skipped_steps`): 141 of 31,200 on PBMC10K, 1,950 of 56,350 (3.5%) on the PBMC pair. The likelihood is biVI's
   own; on PBMC10K, flooring the means at $$10^{-6}$$ instead gave the same final loss. The extrinsic and
-  constitutive likelihoods have no such term and skipped none.
+  constitutive likelihoods have no such term and skipped none. The task warns when it skips any; a count near the
+  number of steps means the model learned little, which its training curves (`history.csv`) show.
 - **Engines:** `bivi_engine` (`auto`: the GPU), in the scvi-tools image with biVI added (`quay.io/cellgeni/bivi`). On
   the Sanger farm a GPU task asks for 10 GB of GPU memory, as scVI's do.
 - **Outputs:** the latent means as `X_<run>`; the model, as scvi-tools saves it, and its training curves

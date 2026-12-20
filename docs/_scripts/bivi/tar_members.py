@@ -43,7 +43,7 @@ def members(url):
         else:
             full = long_name or (f"{prefix}/{name}" if prefix else name)
             long_name = None
-            yield data, size, kind.decode() or "0", full
+            yield data, size, kind.rstrip(b"\0").decode() or "0", full  # an old-format regular file's type is NUL
         offset = data + (size + 511) // 512 * 512
 
 
