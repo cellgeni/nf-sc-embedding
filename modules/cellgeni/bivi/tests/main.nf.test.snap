@@ -1,0 +1,43 @@
+{
+    "V1's spliced and unspliced counts in its highly variable genes, a few epochs on the CPU": {
+        "content": [
+            {
+                "key": "X_bivi",
+                "n_obs": 300,
+                "n_features": 200,
+                "n_batches": 1,
+                "n_dims": 8,
+                "n_empty_cells": 0,
+                "unspliced_fraction": 0.2714,
+                "finite": true,
+                "epochs": 3,
+                "params": {
+                    "unspliced_key": [
+                        "layers/unspliced",
+                        "layers/ambiguous"
+                    ],
+                    "spliced_key": [
+                        "layers/spliced"
+                    ],
+                    "mode": "bursty",
+                    "batch_key": null,
+                    "n_latent": 8,
+                    "n_hidden": 128,
+                    "n_layers": 3,
+                    "dropout_rate": 0.1,
+                    "max_epochs": 3,
+                    "n_epochs_kl_warmup": 1,
+                    "batch_size": 128,
+                    "lr": 0.001,
+                    "seed": 4
+                },
+                "device": "cpu"
+            }
+        ],
+        "timestamp": "2026-12-20T10:28:00.413361056",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
