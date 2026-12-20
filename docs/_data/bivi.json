@@ -1,0 +1,465 @@
+{
+  "pair": {
+    "agreement": {
+      "bivi": {
+        "bivi": 1.0,
+        "bivi_constitutive": 0.147,
+        "bivi_extrinsic": 0.166,
+        "scvi": 0.124
+      },
+      "bivi_constitutive": {
+        "bivi": 0.147,
+        "bivi_constitutive": 1.0,
+        "bivi_extrinsic": 0.141,
+        "scvi": 0.121
+      },
+      "bivi_extrinsic": {
+        "bivi": 0.166,
+        "bivi_constitutive": 0.141,
+        "bivi_extrinsic": 1.0,
+        "scvi": 0.124
+      },
+      "scvi": {
+        "bivi": 0.124,
+        "bivi_constitutive": 0.121,
+        "bivi_extrinsic": 0.124,
+        "scvi": 1.0
+      }
+    },
+    "n_batches": 2,
+    "n_labels": 69,
+    "n_obs": 22868,
+    "runs": {
+      "bivi": {
+        "device": "gpu",
+        "epochs": 350,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": "sample",
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "bursty",
+          "n_epochs_kl_warmup": 175,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 3296.4,
+        "skipped_steps": 1950,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "bivi_constitutive": {
+        "device": "gpu",
+        "epochs": 350,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": "sample",
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "constitutive",
+          "n_epochs_kl_warmup": 175,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 411.5,
+        "skipped_steps": 0,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "bivi_extrinsic": {
+        "device": "gpu",
+        "epochs": 350,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": "sample",
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "extrinsic",
+          "n_epochs_kl_warmup": 175,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 469.2,
+        "skipped_steps": 0,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "scvi": {
+        "device": "gpu",
+        "epochs": 350,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": "sample",
+          "batch_size": 128,
+          "categorical_covariate_keys": [],
+          "continuous_covariate_keys": [],
+          "counts_key": "X",
+          "dropout_rate": 0.1,
+          "gene_likelihood": "zinb",
+          "lr": 0.001,
+          "max_epochs": null,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 1,
+          "seed": 4
+        },
+        "route": "gex:scvi",
+        "runtime_s": 327.7,
+        "skipped_steps": null,
+        "steps": "log1pnorm → hvg → scvi",
+        "versions": {
+          "anndata": "0.13.4",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      }
+    },
+    "scib": {
+      "bivi": {
+        "BRAS": 0.819,
+        "Batch correction": 0.699,
+        "Bio conservation": 0.493,
+        "Graph connectivity": 0.63,
+        "Isolated labels": 0.475,
+        "KBET": 0.354,
+        "KMeans ARI": 0.094,
+        "KMeans NMI": 0.461,
+        "PCR comparison": 0.926,
+        "Silhouette label": 0.443,
+        "Total": 0.576,
+        "cLISI": 0.995,
+        "iLISI": 0.768
+      },
+      "bivi_constitutive": {
+        "BRAS": 0.808,
+        "Batch correction": 0.693,
+        "Bio conservation": 0.492,
+        "Graph connectivity": 0.637,
+        "Isolated labels": 0.477,
+        "KBET": 0.378,
+        "KMeans ARI": 0.094,
+        "KMeans NMI": 0.466,
+        "PCR comparison": 0.883,
+        "Silhouette label": 0.428,
+        "Total": 0.573,
+        "cLISI": 0.996,
+        "iLISI": 0.76
+      },
+      "bivi_extrinsic": {
+        "BRAS": 0.807,
+        "Batch correction": 0.712,
+        "Bio conservation": 0.493,
+        "Graph connectivity": 0.622,
+        "Isolated labels": 0.477,
+        "KBET": 0.415,
+        "KMeans ARI": 0.092,
+        "KMeans NMI": 0.469,
+        "PCR comparison": 0.928,
+        "Silhouette label": 0.43,
+        "Total": 0.581,
+        "cLISI": 0.996,
+        "iLISI": 0.789
+      },
+      "scvi": {
+        "BRAS": 0.795,
+        "Batch correction": 0.649,
+        "Bio conservation": 0.501,
+        "Graph connectivity": 0.636,
+        "Isolated labels": 0.477,
+        "KBET": 0.322,
+        "KMeans ARI": 0.1,
+        "KMeans NMI": 0.489,
+        "PCR comparison": 0.845,
+        "Silhouette label": 0.442,
+        "Total": 0.56,
+        "cLISI": 0.997,
+        "iLISI": 0.649
+      }
+    }
+  },
+  "pbmc10k": {
+    "figure": "assets/bivi/pbmc10k.celltype.png",
+    "n_obs": 10970,
+    "runs": {
+      "bivi": {
+        "device": "gpu",
+        "epochs": 400,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": null,
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "bursty",
+          "n_epochs_kl_warmup": 200,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 1819.0,
+        "skipped_steps": 141,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "bivi_constitutive": {
+        "device": "gpu",
+        "epochs": 400,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": null,
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "constitutive",
+          "n_epochs_kl_warmup": 200,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 241.4,
+        "skipped_steps": 0,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "bivi_extrinsic": {
+        "device": "gpu",
+        "epochs": 400,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": null,
+          "batch_size": 128,
+          "dropout_rate": 0.1,
+          "lr": 0.001,
+          "max_epochs": null,
+          "mode": "extrinsic",
+          "n_epochs_kl_warmup": 200,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 3,
+          "seed": 4,
+          "spliced_key": [
+            "layers/spliced"
+          ],
+          "unspliced_key": [
+            "layers/unspliced"
+          ]
+        },
+        "route": "gex:bivi",
+        "runtime_s": 334.5,
+        "skipped_steps": 0,
+        "steps": "log1pnorm → hvg → bivi",
+        "versions": {
+          "anndata": "0.13.4",
+          "biVI": "0.1.0+8e4b6c9",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      },
+      "scvi": {
+        "device": "gpu",
+        "epochs": 400,
+        "gpu": "NVIDIA L40S",
+        "n_dims": 10,
+        "params": {
+          "batch_key": null,
+          "batch_size": 128,
+          "categorical_covariate_keys": [],
+          "continuous_covariate_keys": [],
+          "counts_key": "X",
+          "dropout_rate": 0.1,
+          "gene_likelihood": "zinb",
+          "lr": 0.001,
+          "max_epochs": null,
+          "n_hidden": 128,
+          "n_latent": 10,
+          "n_layers": 1,
+          "seed": 4
+        },
+        "route": "gex:scvi",
+        "runtime_s": 190.3,
+        "skipped_steps": null,
+        "steps": "log1pnorm → hvg → scvi",
+        "versions": {
+          "anndata": "0.13.4",
+          "python": "3.12.16",
+          "scvi-tools": "1.5.3",
+          "torch": "2.12.1"
+        }
+      }
+    }
+  },
+  "runs": [
+    "scvi",
+    "bivi",
+    "bivi_extrinsic",
+    "bivi_constitutive"
+  ],
+  "samples": {
+    "pbmc10k": {
+      "n_labels": 61,
+      "n_obs": 10970,
+      "scib": {
+        "bivi": {
+          "Bio conservation": 0.46,
+          "Isolated labels": 0.421,
+          "KMeans ARI": 0.078,
+          "KMeans NMI": 0.418,
+          "Silhouette label": 0.395,
+          "cLISI": 0.99
+        },
+        "bivi_constitutive": {
+          "Bio conservation": 0.467,
+          "Isolated labels": 0.423,
+          "KMeans ARI": 0.083,
+          "KMeans NMI": 0.436,
+          "Silhouette label": 0.402,
+          "cLISI": 0.991
+        },
+        "bivi_extrinsic": {
+          "Bio conservation": 0.466,
+          "Isolated labels": 0.435,
+          "KMeans ARI": 0.076,
+          "KMeans NMI": 0.417,
+          "Silhouette label": 0.411,
+          "cLISI": 0.99
+        },
+        "scvi": {
+          "Bio conservation": 0.474,
+          "Isolated labels": 0.435,
+          "KMeans ARI": 0.09,
+          "KMeans NMI": 0.442,
+          "Silhouette label": 0.41,
+          "cLISI": 0.992
+        }
+      }
+    },
+    "pbmc_sorted": {
+      "n_labels": 56,
+      "n_obs": 11898,
+      "scib": {
+        "bivi": {
+          "Bio conservation": 0.515,
+          "Isolated labels": 0.457,
+          "KMeans ARI": 0.123,
+          "KMeans NMI": 0.513,
+          "Silhouette label": 0.484,
+          "cLISI": 0.997
+        },
+        "bivi_constitutive": {
+          "Bio conservation": 0.513,
+          "Isolated labels": 0.446,
+          "KMeans ARI": 0.128,
+          "KMeans NMI": 0.527,
+          "Silhouette label": 0.467,
+          "cLISI": 0.997
+        },
+        "bivi_extrinsic": {
+          "Bio conservation": 0.514,
+          "Isolated labels": 0.462,
+          "KMeans ARI": 0.122,
+          "KMeans NMI": 0.514,
+          "Silhouette label": 0.473,
+          "cLISI": 0.996
+        },
+        "scvi": {
+          "Bio conservation": 0.523,
+          "Isolated labels": 0.462,
+          "KMeans ARI": 0.133,
+          "KMeans NMI": 0.536,
+          "Silhouette label": 0.487,
+          "cLISI": 0.997
+        }
+      }
+    }
+  }
+}

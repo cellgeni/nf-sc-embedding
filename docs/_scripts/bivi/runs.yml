@@ -1,0 +1,15 @@
+# The biVI page's runs, on the pooled PBMC pair and on each sample: scVI at its defaults, and biVI in its three modes on
+# the spliced and unspliced counts of the same genes (all four share log1pnorm > hvg), trained on a GPU. The unspliced
+# counts are Velocyto's unspliced layer alone (--unspliced_key at its default): its ambiguous reads are left out.
+- route: gex:scvi
+  scvi_engine: gpu
+- route: gex:bivi
+  bivi_engine: gpu
+- route: gex:bivi
+  name: bivi_extrinsic
+  bivi_mode: extrinsic
+  bivi_engine: gpu
+- route: gex:bivi
+  name: bivi_constitutive
+  bivi_mode: constitutive
+  bivi_engine: gpu
