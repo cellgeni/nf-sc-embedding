@@ -80,6 +80,9 @@ def elements(text):
     bad = [k for k in keys if k != "X" and not (k.startswith("layers/") and len(k) > len("layers/"))]
     if bad:
         raise SystemExit(f"{', '.join(bad)}: give X or layers/<name> (several joined by commas are summed)")
+    repeated = sorted({k for k in keys if keys.count(k) > 1})
+    if repeated:
+        raise SystemExit(f"{', '.join(repeated)} given twice: each element is counted once")
     return keys
 
 
@@ -147,12 +150,12 @@ def read_counts(path, groups, features=None, selected=None, columns=()):
                     raise SystemExit(f"{path}: {key} is {matrix.shape[0]} x {matrix.shape[1]}, not cells x genes "
                                      f"({len(obs_names)} x {len(var_names)})")
                 matrix = matrix[:, keep].astype(np.float32)
+                if matrix.nnz and (matrix.data.min() < 0 or not np.all(np.mod(matrix.data, 1) == 0)):
+                    raise SystemExit(f"{path}: {key} does not hold counts (non-negative integers): give elements "
+                                     f"that do with --{name}-key")
                 total = matrix if total is None else total + matrix
             total.sum_duplicates()
             total.eliminate_zeros()
-            if total.nnz and (total.data.min() < 0 or not np.all(np.mod(total.data, 1) == 0)):
-                raise SystemExit(f"{path}: {','.join(keys)} does not hold counts (non-negative integers): give the "
-                                 f"elements that do with --{name}-key")
             sums[name] = total
     finally:
         if hasattr(store, "close"):

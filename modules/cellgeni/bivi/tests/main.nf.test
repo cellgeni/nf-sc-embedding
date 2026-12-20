@@ -98,6 +98,24 @@ nextflow_process {
         }
     }
 
+    test("an element given twice") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'V1.gex.bivi', engine: 'cpu', nnz: null,
+                                  adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true),
+                                  features: null, selected: null,
+                                  bivi_args: '--max-epochs 1 --unspliced-key layers/unspliced,layers/unspliced',
+                                  output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert (process.stdout + process.stderr).any { line -> line.contains('layers/unspliced given twice') }
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {
