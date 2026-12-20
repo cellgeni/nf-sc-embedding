@@ -18,8 +18,8 @@ nav_order: 3
 
 | Key | Required | Value |
 |---|---|---|
-| `route` | yes | `gex:pca`, `gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`, `gex:banksy`, `atac:lsi`, `atac:spectral`, `atac:peakvi`, `multiome:wnn`, `multiome:mofa`, `multiome:spectral` or `multiome:multivi` ([Routes and steps](routes.md)) |
-| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `resolvi`, `scviva`, `banksy`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
+| `route` | yes | `gex:pca`, `gex:scvi`, `gex:scanvi`, `gex:bivi`, `gex:resolvi`, `gex:scviva`, `gex:banksy`, `atac:lsi`, `atac:spectral`, `atac:peakvi`, `multiome:wnn`, `multiome:mofa`, `multiome:spectral` or `multiome:multivi` ([Routes and steps](routes.md)) |
+| `name` | no | The run's name: letters, digits or `_`. Default: the route's embedding step (`pca`, `scvi`, `scanvi`, `bivi`, `resolvi`, `scviva`, `banksy`, `lsi`, `spectral`, `peakvi`, `wnn`, `mofa`, `multispectral`, `multivi`) |
 | `datasets` | no | A list of glob patterns of dataset names, without the modality: `atlas`, `S?`, `pbmc.*`. Default: every dataset of the route's modality (a multiome route's: every dataset with shared cells) |
 | `gex_run`, `atac_run` | multiome routes | The names of the gex run and the atac run a multiome route embeds together ([Multiome routes](#multiome-routes)) |
 | `normalize` | no | The normalisation: `log1pnorm`, `pearson_residuals` or `pflog` (gex), `tfidf` (atac) or `none`. Default: the route's ([Steps](#steps)) |
@@ -51,6 +51,7 @@ The parameters each step reads:
 | `multispectral` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multispectral_n_comps`, `multispectral_weighted_by_sd`, `seed` |
 | `scvi` | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `scvi_engine`, `seed` |
 | `scanvi` | `scanvi_label_key`, `scanvi_max_epochs`, `scanvi_engine`, `seed` |
+| `bivi` | `bivi_mode`, `bivi_batch_key`, `bivi_n_latent`, `bivi_n_hidden`, `bivi_n_layers`, `bivi_dropout_rate`, `bivi_max_epochs`, `bivi_batch_size`, `bivi_lr`, `bivi_engine`, `seed` |
 | `resolvi` | `gex_counts_key`, `resolvi_batch_key`, `resolvi_n_neighbors`, `resolvi_n_latent`, `resolvi_n_hidden`, `resolvi_n_layers`, `resolvi_dropout_rate`, `resolvi_dispersion`, `resolvi_gene_likelihood`, `resolvi_max_epochs`, `resolvi_batch_size`, `resolvi_lr`, `resolvi_engine`, `seed` |
 | `scviva` | `scviva_label_key`, `scviva_batch_key`, `scviva_k_nn`, `scviva_n_latent`, `scviva_n_hidden`, `scviva_n_layers`, `scviva_gene_likelihood`, `scviva_max_epochs`, `scviva_engine`, `seed` |
 | `banksy` | `gex_counts_key`, `banksy_lambda`, `banksy_k_geom`, `banksy_max_m`, `banksy_n_comps`, `seed` |
@@ -58,7 +59,8 @@ The parameters each step reads:
 | `multivi` | `gex_run`, `atac_run`, `gex_counts_key`, `atac_counts_key`, `multivi_batch_key`, `multivi_n_hidden`, `multivi_n_latent`, `multivi_max_epochs`, `multivi_engine`, `seed` |
 
 [Parameters](parameters.md) gives each one's values and default. The spatial steps also read `--spatial_key` and
-`--slice_key`, which name the same things in every dataset and are pipeline parameters only.
+`--slice_key`, and `bivi` reads `--spliced_key` and `--unspliced_key`, which name the same things in every dataset
+and are pipeline parameters only.
 
 ## Steps
 
@@ -71,6 +73,7 @@ those steps:
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `log1pnorm`, `hvg`, `normalized` |
 | `gex:scvi` | `log1pnorm` → `hvg` → `scvi` | `log1pnorm`, `hvg`, `normalized` |
 | `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` → `scanvi` | `log1pnorm`, `hvg`, `normalized` |
+| `gex:bivi` | `log1pnorm` → `hvg` → `bivi` | `log1pnorm`, `hvg`, `normalized` |
 | `atac:lsi` | `accessible` → `tfidf` → `lsi` | `tfidf`, `accessible`, `counts` |
 | `atac:spectral` | `accessible` → `tfidf` → `spectral` | `tfidf`, `accessible`, `counts` |
 | `atac:peakvi` | `accessible` → `peakvi` | `none`, `accessible`, `counts` |
@@ -100,9 +103,9 @@ those steps:
 - **`integrate: harmony`** puts a `harmony` step after the embedding, which corrects it for the obs column
   `harmony_batch_key` (default: `--batch_key`). `integrate: [none, harmony]` makes one run plain and one corrected,
   which share every task up to the embedding. It is for `gex:pca`, `gex:banksy`, `atac:lsi` and `atac:spectral`: the
-  generative models (`gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`, `atac:peakvi`) correct for batches
-  themselves, through their batch key, and refuse it.
-- **The generative models read the counts** (`scvi`, `scanvi`, `peakvi`), in the features the step before them
+  generative models (`gex:scvi`, `gex:scanvi`, `gex:bivi`, `gex:resolvi`, `gex:scviva`, `atac:peakvi`) correct for
+  batches themselves, through their batch key, and refuse it.
+- **The generative models read the counts** (`scvi`, `scanvi`, `bivi`, `peakvi`), in the features the step before them
   selects, so a normalisation serves them only for a selection on its values: a run that normalises and selects on
   the counts, or does not select, is refused. `gex:scvi` and `gex:scanvi` at their defaults share `gex:pca`'s tasks;
   `normalize: none` with `hvg_flavor: seurat_v3` selects on the counts instead.

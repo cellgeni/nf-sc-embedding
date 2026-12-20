@@ -12,6 +12,7 @@ pybanksy, openTSNE and scanpy 1.13 ones:
 | `community.wave.seqera.io/library/python_muon_mudata_mofapy2_pruned:f1639873f9bbbdff` | `muon/environment.yml` | WNN, MOFA+ |
 | `community.wave.seqera.io/library/python_pip_gcc_conda-gcc-specs_pruned:b8199b0e3c90fd81` | `snapatac2/environment.yml` | accessible-peak selection, CPU spectral, joint spectral |
 | `community.wave.seqera.io/library/python_scvi-tools_pytorch_mudata_pruned:e2eb56eb6c684141` | `scvi-tools/environment.yml` | scVI, scANVI, PeakVI, MultiVI, ResolVI, scVIVA, on CPU and GPU |
+| `quay.io/cellgeni/bivi:8e4b6c9` | `bivi/Dockerfile` | biVI, on CPU and GPU |
 | `community.wave.seqera.io/library/python_pybanksy_scanpy_anndata_pandas:9967fc91c60220f2` | `pybanksy/environment.yml` | BANKSY |
 | `community.wave.seqera.io/library/python_opentsne_anndata_pandas:a3dcc9435a815632` | `opentsne/environment.yml` | CPU t-SNE |
 | `community.wave.seqera.io/library/python_pip_scib-metrics_jaxcuda12_pruned:76f04a4c8c409e92` | `scib-metrics/environment.yml` | scib-metrics on CPU and GPU |
@@ -26,6 +27,10 @@ pybanksy, openTSNE and scanpy 1.13 ones:
   through CUDA's minor-version compatibility, with kernels from sm_50 to sm_120 (V100s included). The same image
   trains on the CPU. Its Wave build was marked failed (exit 137, in the cache export) although the image had been
   pushed: check the registry before rebuilding.
+- **The biVI image** is the scvi-tools image with biVI added: biVI is a paper repository
+  ([pachterlab/CGCCP_2023](https://github.com/pachterlab/CGCCP_2023)), not a package on PyPI or conda-forge, so pip
+  installs its `BIVI/` folder from a commit, which tags the image, without its dependencies (its `setup.py` pins
+  scvi-tools 1.2.2). A Docker build on cellgeni's build host, pushed to quay.io.
 - **The pybanksy image:** pybanksy is on bioconda only (1.3.5, GPL-3.0), not on PyPI, so the environment is conda
   only and builds without a Wave token.
 - **The scanpy 1.13 image:** scanpy 1.13 needs Python 3.13, so PFlog's `pp.normalize_shifted_clr` has an image of its

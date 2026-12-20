@@ -265,8 +265,8 @@ x = ad.read_h5ad("results/S1/processed/tasks/hvg-01.h5ad")   # cells x selected 
 
 ## Models
 
-`models/tasks/` holds the generative models the runs trained (`gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`,
-`atac:peakvi`, `multiome:multivi`), once per task, named after it: a `gex:scanvi` or `gex:scviva` run has two, its
+`models/tasks/` holds the generative models the runs trained (`gex:scvi`, `gex:scanvi`, `gex:bivi`, `gex:resolvi`,
+`gex:scviva`, `atac:peakvi`, `multiome:multivi`), once per task, named after it: a `gex:scanvi` or `gex:scviva` run has two, its
 scVI model and the model that continues it, and a `gex:scvi` run with the same `scvi_*` parameters shares the first. For a folder with an
 scVI run and an scANVI run at their defaults:
 
@@ -297,7 +297,7 @@ atlas/gex/models/
   ResolVI and scVIVA load the same way (`scvi.external.RESOLVI`, `scvi.external.SCVIVA`), after their own setup:
   ResolVI's spatial neighbours (`setup_anndata`) and scVIVA's niches (`preprocessing_anndata`), within each section.
 - **`index/models.csv`** lists every model: id (`<dataset>.<task>`), dataset, dir, task, step (`scvi`, `scanvi`,
-  `resolvi`, `scviva`, `peakvi` or `multivi`) and model (the folder).
+  `bivi`, `resolvi`, `scviva`, `peakvi` or `multivi`) and model (the folder).
 
 ## kNN graphs
 

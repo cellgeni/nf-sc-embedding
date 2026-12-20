@@ -27,6 +27,7 @@ integration scores) works on those vectors.
 | [NMF](nmf.md) | factorization | none yet | planned (`gex:nmf`) |
 | [scVI](scvi.md) | generative model | `gex:scvi` | in the pipeline (0.4.0) |
 | [scANVI](scanvi.md) | generative model, with labels | `gex:scanvi` | in the pipeline (0.4.0) |
+| [biVI](bivi.md) | generative model, of unspliced and spliced counts | `gex:bivi` | in the pipeline (unreleased) |
 | [PeakVI](peakvi.md) | generative model | `atac:peakvi` | in the pipeline (0.4.0) |
 
 Spatial data has methods of its own, which read the cells' coordinates too: [Spatial embedding](../spatial/index.md).
@@ -73,6 +74,7 @@ GPU) and results that depend on the seed and the hardware.
 |---|---|---|---|
 | [scVI](scvi.md) | RNA counts | (zero-inflated) negative binomial | `gex:scvi` |
 | [scANVI](scanvi.md) | RNA counts and cell labels | as scVI, with a label per mixture component | `gex:scanvi` |
+| [biVI](bivi.md) | each gene's unspliced and spliced RNA counts | a model of transcription: bursty, extrinsic (bivariate negative binomial) or constitutive (Poisson) | `gex:bivi` |
 | [PeakVI](peakvi.md) | ATAC accessibility, binarised | Bernoulli | `atac:peakvi` |
 | [MultiVI](../multiome/multivi.md) | both, on the same cells | both | `multiome:multivi` |
 

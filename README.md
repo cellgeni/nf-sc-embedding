@@ -19,6 +19,7 @@ once.
 |---|---|---|
 | gex | `gex:pca` | log1p(total) → highly variable genes → PCA; Pearson residuals or PFlog in place of log1p |
 | gex | `gex:scvi`, `gex:scanvi` | log1p(total) → highly variable genes → scVI (→ scANVI), on those genes' counts |
+| gex, splicing | `gex:bivi` | log1p(total) → highly variable genes → biVI, on those genes' unspliced and spliced counts |
 | gex, spatial | `gex:resolvi`, `gex:scviva`, `gex:banksy` | every gene, with the cells' coordinates, per tissue section |
 | atac | `atac:lsi`, `atac:spectral` | most accessible peaks → TF-IDF → LSI or spectral embedding |
 | atac | `atac:peakvi` | most accessible peaks → PeakVI, on their counts |

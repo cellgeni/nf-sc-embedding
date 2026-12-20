@@ -32,8 +32,9 @@ share its task.
   entry that does not set it.
 - **`datasets`** matches dataset names without their modality: `atlas`, `S*`, and `pbmc.*` for the parts of a
   dataset split by `split_by`. A pattern that matches no dataset is an error.
-- **Generative models** (`gex:scvi`, `gex:scanvi`, `gex:resolvi`, `gex:scviva`, `atac:peakvi`) read the counts in the
-  features their selection keeps, train on the GPU by default, and publish their model
+- **Generative models** (`gex:scvi`, `gex:scanvi`, `gex:bivi`, `gex:resolvi`, `gex:scviva`, `atac:peakvi`) read the
+  counts in the features their selection keeps (`gex:bivi` the unspliced and spliced counts, `--unspliced_key` and
+  `--spliced_key`), train on the GPU by default, and publish their model
   ([Outputs](../reference/outputs.md#models)).
 - **Spatial routes** (`gex:resolvi`, `gex:scviva`, `gex:banksy`) read the cells' coordinates (`--spatial_key`) and
   find neighbours within each section (`--slice_key`); they read every gene by default. A dataset they apply to must

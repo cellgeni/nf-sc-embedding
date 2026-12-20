@@ -2,7 +2,7 @@
 title: PeakVI
 parent: Embedding
 grand_parent: Methods
-nav_order: 7
+nav_order: 8
 ---
 
 # PeakVI

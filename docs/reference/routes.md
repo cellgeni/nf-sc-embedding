@@ -26,6 +26,7 @@ set of parameter values on one dataset ([How it works](../how-it-works.md)). The
 | `gex:pca` | `log1pnorm` → `hvg` → `pca` | `X_<run>`, cells × `pca_n_comps` | [log1p(total)](../methods/normalisation/log1p.md), [Highly variable genes](../methods/selection/hvg.md), [PCA](../methods/embedding/pca.md) |
 | `gex:scvi` | `log1pnorm` → `hvg` → `scvi` | `X_<run>`, cells × `scvi_n_latent` | [Highly variable genes](../methods/selection/hvg.md), [scVI](../methods/embedding/scvi.md), [scVI integration](../methods/batch-correction/scvi.md) |
 | `gex:scanvi` | `log1pnorm` → `hvg` → `scvi` → `scanvi` | `X_<run>`, cells × `scvi_n_latent` | [scANVI](../methods/embedding/scanvi.md) |
+| `gex:bivi` | `log1pnorm` → `hvg` → `bivi` | `X_<run>`, cells × `bivi_n_latent` | [biVI](../methods/embedding/bivi.md) |
 | `gex:resolvi` | `resolvi` (every gene's counts) | `X_<run>`, cells × `resolvi_n_latent` | [ResolVI](../methods/spatial/resolvi.md) |
 | `gex:scviva` | `scvi` → `scviva` (every gene's counts) | `X_<run>`, cells × `scviva_n_latent` | [scVIVA](../methods/spatial/scviva.md) |
 | `gex:banksy` | `log1pnorm` → `banksy` (every gene) | `X_<run>`, cells × `banksy_n_comps` | [BANKSY](../methods/spatial/banksy.md) |
@@ -50,9 +51,9 @@ The spatial routes (`gex:resolvi`, `gex:scviva`, `gex:banksy`) also read the cel
 coordinates, or the launch stops. They read every gene by default, as spatial panels are chosen in advance
 ([Spatial embedding](../methods/spatial/index.md)).
 
-The generative models (`scvi`, `scanvi`, `resolvi`, `scviva`, `peakvi`, `multivi`) read the counts, in the features of the matrix the step
-before them wrote: at their defaults, `gex:scvi` and `gex:scanvi` model the counts of the genes `gex:pca` selects, and
-share its `log1pnorm` and `hvg` tasks. A normalisation is useful to them only for a selection on its values, so a run
+The generative models (`scvi`, `scanvi`, `bivi`, `resolvi`, `scviva`, `peakvi`, `multivi`) read the counts, in the
+features of the matrix the step before them wrote: at their defaults, `gex:scvi`, `gex:scanvi` and `gex:bivi` model the
+counts of the genes `gex:pca` selects, and share its `log1pnorm` and `hvg` tasks. A normalisation is useful to them only for a selection on its values, so a run
 that normalises without selecting afterwards is refused. Each trained model is published in its folder's
 `models/tasks/` ([Outputs](outputs.md#models)). A `gex:scanvi` or `gex:scviva` run continues the scVI model of its
 `scvi_*` parameters, which a `gex:scvi` run of the same steps and parameters shares.
@@ -105,6 +106,7 @@ Without a normalisation, or with a dense one (`pearson_residuals`, `pflog`), `se
 | `spectral` | atac embedding | `atac_counts_key`, `spectral_n_comps`, `spectral_weighted_by_sd`, `seed`, `spectral_engine` | snapATAC2 | a CuPy port of snapATAC2's algorithm | GPU |
 | `scvi` | gex embedding | `gex_counts_key`, `scvi_batch_key`, `scvi_categorical_covariate_keys`, `scvi_continuous_covariate_keys`, `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dropout_rate`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_batch_size`, `scvi_lr`, `seed`, `scvi_engine` | scvi-tools | scvi-tools | GPU |
 | `scanvi` | gex embedding | `scanvi_label_key`, `scanvi_max_epochs`, `seed`, `scanvi_engine` (and its `scvi` step's) | scvi-tools | scvi-tools | GPU |
+| `bivi` | gex embedding | `spliced_key`, `unspliced_key`, `bivi_mode`, `bivi_batch_key`, `bivi_n_latent`, `bivi_n_hidden`, `bivi_n_layers`, `bivi_dropout_rate`, `bivi_max_epochs`, `bivi_batch_size`, `bivi_lr`, `seed`, `bivi_engine` | biVI (on scvi-tools) | biVI | GPU |
 | `resolvi` | gex embedding | `gex_counts_key`, `spatial_key`, `slice_key`, `resolvi_batch_key`, `resolvi_n_neighbors`, `resolvi_n_latent`, `resolvi_n_hidden`, `resolvi_n_layers`, `resolvi_dropout_rate`, `resolvi_dispersion`, `resolvi_gene_likelihood`, `resolvi_max_epochs`, `resolvi_batch_size`, `resolvi_lr`, `seed`, `resolvi_engine` | scvi-tools | scvi-tools | GPU |
 | `scviva` | gex embedding | `spatial_key`, `slice_key`, `scviva_label_key`, `scviva_batch_key`, `scviva_k_nn`, `scviva_n_latent`, `scviva_n_hidden`, `scviva_n_layers`, `scviva_gene_likelihood`, `scviva_max_epochs`, `seed`, `scviva_engine` (and its `scvi` step's) | scvi-tools | scvi-tools | GPU |
 | `banksy` | gex embedding | `gex_counts_key`, `spatial_key`, `slice_key`, `banksy_lambda`, `banksy_k_geom`, `banksy_max_m`, `banksy_n_comps`, `seed` | pybanksy | none | CPU |
@@ -119,8 +121,9 @@ Without a normalisation, or with a dense one (`pearson_residuals`, `pflog`), `se
 
 An embedding reads its modality's counts key too: it reads the counts object when no step before it normalises. A
 run reads the parameters of its steps; those are the keys its runs-sheet entry may set
-([Runs sheet](runs-sheet.md#keys)), except `spatial_key` and `slice_key`, which are pipeline parameters only. Engines are parameters too, resolved to `cpu` or `gpu` before tasks are named,
-so a CPU run and a GPU run never share a task.
+([Runs sheet](runs-sheet.md#keys)), except `spatial_key`, `slice_key`, `spliced_key` and `unspliced_key`, which are
+pipeline parameters only. Engines are parameters too, resolved to `cpu` or `gpu` before tasks are named, so a CPU run
+and a GPU run never share a task.
 
 ## After every run
 
@@ -157,6 +160,7 @@ matches ([Troubleshooting](../troubleshooting.md#memory-and-time)).
 | `scvi` | `SCVITOOLS_SCVI` | `SCVITOOLS_SCVI` (one image runs on both) |
 | `scanvi` | `SCVITOOLS_SCANVI` | `SCVITOOLS_SCANVI` |
 | `peakvi` | `SCVITOOLS_PEAKVI` | `SCVITOOLS_PEAKVI` |
+| `bivi` | `BIVI` | `BIVI` |
 | `resolvi` | `SCVITOOLS_RESOLVI` | `SCVITOOLS_RESOLVI` |
 | `scviva` | `SCVITOOLS_SCVIVA` | `SCVITOOLS_SCVIVA` |
 | `banksy` | `PYBANKSY_BANKSY` | |

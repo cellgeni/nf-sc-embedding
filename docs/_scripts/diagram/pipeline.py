@@ -21,8 +21,8 @@ COLS = [("Read and pool", 150), ("Normalise and select", 220), ("Regress, scale"
 LANES = [
     ("gex:pca", "#2db572", [[], [("log1p | Pearson | PFlog", ""), ("HVG", "")], [("regress", "ob"), ("scale", "ob")],
                             [("PCA", "")], [("Harmony", "ob")]]),
-    ("gex:scvi|gex:scanvi", "#0570b0", [[], [("log1p", ""), ("HVG", "")], [], [("scVI", ""), ("scANVI", "")],
-                                        [("in the model", "b")]]),
+    ("gex:scvi|gex:scanvi|gex:bivi", "#0570b0", [[], [("log1p", ""), ("HVG", "")], [],
+                                                [("scVI", ""), ("scANVI", ""), ("biVI", "")], [("in the model", "b")]]),
     ("gex:banksy", "#e6550d", [[], [("log1p", "")], [], [("BANKSY", "")], [("Harmony", "ob")]]),
     ("gex:resolvi|gex:scviva", "#a63603", [[], [], [], [("ResolVI", ""), ("scVI", ""), ("scVIVA", "")],
                                            [("in the model", "b")]]),

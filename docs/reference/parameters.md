@@ -35,6 +35,8 @@ Parameters marked **per run** can also be set in a runs-sheet entry, where a lis
 | `--label_key` | `celltype` | The obs column holding cell labels, for figures and scib's bio-conservation metrics. |
 | `--multiome_mode` | `shared` | Datasets and samples whose rows give both modalities: embed gex and atac on the cells they share, side by side in the dataset's folder (`shared`), each on its own cells in `<folder>/gex` and `<folder>/atac` (`independent`), or both (`all`). `shared` needs every sample of such a dataset to give both; `all` leaves the others out of the shared cells, with a warning. A dataset with one modality runs on its own cells, whatever the mode ([Datasets](../guides/datasets.md#multiome-datasets)). Not read with `--embeddings`. |
 | `--spatial_key` | `spatial` | The obsm key of the cells' coordinates (x and y first). The spatial routes read them, and the figures show the cells at them; a dataset that a spatial run applies to must have them, or the launch stops ([Spatial embedding](../methods/spatial/index.md)). |
+| `--spliced_key` | `layers/spliced` | Where each gene's spliced counts are: `X` or `layers/<name>`; several joined by commas are summed. `gex:bivi` reads them, and a dataset it applies to without them stops the launch ([biVI](../methods/embedding/bivi.md)). |
+| `--unspliced_key` | `layers/unspliced` | The same for the unspliced counts, such as `layers/unspliced,layers/ambiguous` (Velocyto's ambiguous reads counted as unspliced). |
 | `--slice_key` | `sample` | The obs column naming each cell's tissue section: spatial neighbours are found within a section, and the figures on the coordinates have a panel per section. Pooling fills it with the samplesheet ids, as for `--batch_key`; a dataset without it is one section. |
 
 ## Runs
@@ -60,6 +62,7 @@ Each takes `cpu`, `gpu` or `auto`. A per-step engine overrides `--engine`, and a
 | `--scanvi_engine` | `--engine` | **Per run.** scANVI (`auto`: GPU). |
 | `--peakvi_engine` | `--engine` | **Per run.** PeakVI (`auto`: GPU). |
 | `--multivi_engine` | `--engine` | **Per run.** MultiVI (`auto`: GPU). |
+| `--bivi_engine` | `--engine` | **Per run.** biVI (`auto`: GPU). |
 | `--resolvi_engine` | `--engine` | **Per run.** ResolVI (`auto`: GPU). |
 | `--scviva_engine` | `--engine` | **Per run.** scVIVA (`auto`: GPU). |
 | `--neighbors_engine` | `--engine` | kNN graphs. |
@@ -138,7 +141,8 @@ gex and atac runs its entry names (`gex_run`, `atac_run`: runs-sheet keys, with 
 ## Generative models
 
 scvi-tools models of the counts ([Routes and steps](routes.md#routes)): scVI and scANVI (`gex:scvi`, `gex:scanvi`),
-PeakVI (`atac:peakvi`) and MultiVI (`multiome:multivi`). Each reads the counts in its run's features, trains on the
+biVI (`gex:bivi`, of each gene's unspliced and spliced counts), PeakVI (`atac:peakvi`) and MultiVI
+(`multiome:multivi`). Each reads the counts in its run's features, trains on the
 GPU by default, and publishes its model ([Outputs](outputs.md#models)). A batch key of `none` models no batch, and a
 dataset without the column is one batch (a single sample has no `sample` column).
 
@@ -157,6 +161,15 @@ dataset without the column is one batch (a single sample has no `sample` column)
 | `--scvi_lr` | `0.001` | **Per run.** The learning rate (Adam). |
 | `--scanvi_label_key` | `--label_key` | **Per run.** The obs column of the labels scANVI trains with; cells without one are kept, unlabelled. |
 | `--scanvi_max_epochs` | | **Per run.** scANVI's epochs after its scVI model. Default: scvi-tools', a third of scVI's heuristic, from 2 to 10. |
+| `--bivi_mode` | `bursty` | **Per run.** biVI's model of transcription: `bursty`, `extrinsic` (a constant rate that varies between cells) or `constitutive` (a constant rate). |
+| `--bivi_batch_key` | `--batch_key` | **Per run.** The obs column biVI models as the batch. |
+| `--bivi_n_latent` | `10` | **Per run.** biVI's latent dimensions: the embedding's. |
+| `--bivi_n_hidden` | `128` | **Per run.** Hidden units per layer of biVI's encoder and decoder. |
+| `--bivi_n_layers` | `3` | **Per run.** Hidden layers of biVI's encoder and decoder. |
+| `--bivi_dropout_rate` | `0.1` | **Per run.** Dropout rate of biVI's networks. |
+| `--bivi_max_epochs` | | **Per run.** biVI's training epochs. Default: scvi-tools' heuristic, as scVI's; the KL term warms up over the first half. |
+| `--bivi_batch_size` | `128` | **Per run.** Cells per biVI minibatch. |
+| `--bivi_lr` | `0.001` | **Per run.** biVI's learning rate (Adam). |
 | `--peakvi_batch_key` | `--batch_key` | **Per run.** The obs column PeakVI models as the batch. |
 | `--peakvi_n_hidden` | | **Per run.** Hidden units of PeakVI's networks. Default: the square root of the peaks. |
 | `--peakvi_n_latent` | | **Per run.** Latent dimensions. Default: the square root of the hidden units. |
@@ -166,7 +179,7 @@ dataset without the column is one batch (a single sample has no `sample` column)
 | `--multivi_n_latent` | | **Per run.** Latent dimensions. Default: the square root of the hidden units. |
 | `--multivi_max_epochs` | `500` | **Per run.** Most training epochs, with early stopping as PeakVI's. |
 
-[scVI](../methods/embedding/scvi.md), [scANVI](../methods/embedding/scanvi.md),
+[scVI](../methods/embedding/scvi.md), [scANVI](../methods/embedding/scanvi.md), [biVI](../methods/embedding/bivi.md),
 [PeakVI](../methods/embedding/peakvi.md) and [MultiVI](../methods/multiome/multivi.md) explain them.
 
 ## Spatial embeddings
