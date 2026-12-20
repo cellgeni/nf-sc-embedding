@@ -1,0 +1,10 @@
+# biVI in its three modes, a few epochs each (the synthetic data is small), and scVI for comparison, all on the PCA's
+# genes (log1pnorm > hvg), so the four share their normalisation and HVG tasks
+- route: gex:scvi
+  scvi_max_epochs: 5
+- route: gex:bivi
+  bivi_max_epochs: 5
+- route: gex:bivi
+  name: bivi_modes
+  bivi_mode: [extrinsic, constitutive]
+  bivi_max_epochs: 5

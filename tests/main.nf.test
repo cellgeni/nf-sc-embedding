@@ -288,6 +288,52 @@ nextflow_pipeline {
         }
     }
 
+    test("test_splicing: biVI in its three modes on spliced and unspliced counts, its models published, scored") {
+        config "../conf/test_splicing.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            def check = Outputs.check(baseDir, outputDir)
+            def runs = Outputs.rows("${outputDir}/runs.csv").collectEntries { r -> [r.run, r] }
+            def models = Outputs.rows("${outputDir}/index/models.csv").collect { r -> "${r.dataset}/${r.task}".toString() }
+            def scored = Outputs.rows("${outputDir}/pool/scib/pool.gex.scib.csv").collect { r -> r.run }
+            assertAll(
+                { assert workflow.success },
+                { assert check.status == 0 : check.output },
+                { assert runs['bivi'].steps == 'log1pnorm>hvg>bivi' },
+                { assert runs['bivi_modes-01'].steps == 'log1pnorm>hvg>bivi' },
+                // three biVI tasks (one per mode) and one scVI task per folder
+                { assert models.toSorted() == ['V1.gex', 'pool.gex'].collectMany { d ->
+                      ['bivi-01', 'bivi-02', 'bivi-03', 'scvi'].collect { t -> "${d}/${t}".toString() } }.toSorted() },
+                { assert new File("${outputDir}/pool/models/tasks/bivi-01/model.pt").exists() },
+                { assert scored.containsAll(['scvi', 'bivi', 'bivi_modes-01', 'bivi_modes-02']) },
+                { assert snapshot(Outputs.files(outputDir), Outputs.datasets(outputDir)).match() }
+            )
+        }
+    }
+
+    test("biVI on objects without spliced and unspliced counts stops the launch") {
+        config "../conf/test.config"
+        when {
+            Inputs.link(baseDir, launchDir)
+            params {
+                outdir = "$outputDir"
+                runs = 'tests/data/runs_splicing.yml'
+            }
+        }
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert new File("${launchDir}/meta/nextflow.log").text.contains(
+                      'has no layers/spliced, layers/unspliced, which runs bivi, bivi_modes-01 and bivi_modes-02 read') }
+            )
+        }
+    }
+
     test("the spatial routes on objects without coordinates stop the launch") {
         config "../conf/test.config"
         when {
