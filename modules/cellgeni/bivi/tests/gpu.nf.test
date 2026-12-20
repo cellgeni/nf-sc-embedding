@@ -27,7 +27,7 @@ nextflow_process {
                 { assert summary.device == 'gpu' && summary.gpu },
                 { assert summary.params.mode == 'bursty' },
                 { assert summary.n_dims == 8 && summary.finite },
-                { assert summary.epochs == 3 },
+                { assert summary.epochs == 3 && summary.skipped_steps == 0 },
                 { assert file("${out.model}/model.pt").exists() }
             )
         }

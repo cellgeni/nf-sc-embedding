@@ -21,6 +21,11 @@ scvi-tools' seed is --seed, so a run repeats on the same hardware and software; 
 the KL term warms up over the first half of the epochs, and 90% of the cells train the model (scvi-tools'
 default).
 
+A training step whose gradients are not all finite is skipped, and counted (skipped_steps in the summary): biVI's
+bursty likelihood divides by the square of each unspliced mean, so its gradient overflows float32 when the decoder
+gives a mean below about 1e-13. On PBMC10K one such gradient, at epoch 213 of 400, made every weight NaN; skipping
+141 of 31,200 steps trained it to the same final loss as flooring the means. The likelihood itself is biVI's.
+
 Writes <prefix>.bivi.h5ad, a slim embedding: the cell names and obsm['X_bivi'] (float32, the latent means);
 <prefix>.bivi.model/, the trained model (model.pt, as scvi-tools saves it, without the data) and history.csv (the
 training curves per epoch); and <prefix>.bivi.json, a summary.
@@ -171,6 +176,25 @@ def device_args(device):
     return {"accelerator": "cpu", "devices": 1}, None
 
 
+def skip_nonfinite():
+    """A Lightning callback that drops every gradient of a step whose gradients are not all finite, so Adam leaves
+    the weights as they are (a parameter without a gradient is not stepped), and counts those steps."""
+    import lightning.pytorch as pl
+    import torch
+
+    class SkipNonFinite(pl.Callback):
+        skipped = 0
+
+        def on_after_backward(self, trainer, module):
+            grads = [p.grad for p in module.parameters() if p.grad is not None]
+            if grads and not bool(torch.stack([torch.isfinite(g).all() for g in grads]).all()):
+                self.skipped += 1
+                for p in module.parameters():
+                    p.grad = None
+
+    return SkipNonFinite()
+
+
 def max_epochs_heuristic(n_obs):
     """scvi-tools' default number of epochs (scvi.model._utils.get_max_epochs_heuristic)."""
     return max(1, min(400, round(20000 / n_obs * 400)))
@@ -279,8 +303,11 @@ def main(argv=None):
     log.info("biVI (%s) of %d genes' unspliced and spliced counts on %d cells (%s), %d epochs, %s", args.mode,
              len(genes), adata.n_obs, f"{obs[batch].nunique()} batches in {batch}" if batch else "no batch",
              max_epochs, args.device)
+    skip = skip_nonfinite()
     model.train(max_epochs=max_epochs, batch_size=args.batch_size, train_size=0.9,
-                plan_kwargs={"lr": args.lr, "n_epochs_kl_warmup": warmup}, **trainer)
+                plan_kwargs={"lr": args.lr, "n_epochs_kl_warmup": warmup}, callbacks=[skip], **trainer)
+    if skip.skipped:
+        log.warning("skipped %d training steps whose gradients were not all finite", skip.skipped)
 
     latent = np.asarray(model.get_latent_representation(), dtype=np.float32)
     ad.AnnData(obs=pd.DataFrame(index=adata.obs_names), obsm={"X_bivi": latent}).write_h5ad(f"{args.prefix}.bivi.h5ad")
@@ -304,6 +331,7 @@ def main(argv=None):
         "unspliced_fraction": unspliced_fraction,
         "finite": bool(np.isfinite(latent).all()),
         "epochs": int(len(history)),
+        "skipped_steps": skip.skipped,
         "elbo_train": last(history, "elbo_train"),
         "reconstruction_loss_train": last(history, "reconstruction_loss_train"),
         "params": params,

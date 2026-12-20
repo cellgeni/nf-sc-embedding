@@ -38,7 +38,7 @@ BIVI(channel.of(record(id: …, engine: …, nnz: …, adata: …, features: …
 | `id` | string | Item id; default output name. |
 | `embedding` | file | Slim embedding, obsm['X_bivi'] (float32, the latent means). |
 | `model` | directory | The trained biVI model, as scvi-tools saves it (model.pt, without the data), and history.csv, the training curves per epoch. |
-| `summary` | file | The step summary (JSON). |
+| `summary` | file | The step summary (JSON), with the number of training steps skipped (`skipped_steps`): a step whose gradients are not all finite is skipped, since biVI's bursty likelihood overflows float32 in its gradient when an unspliced mean falls below about 1e-13. |
 
 Versions go to the `versions` topic: `record(process, tool, version)`, one for biVI (its package version and the
 commit it was installed from, `0.1.0+8e4b6c9`) and one for scvi-tools.

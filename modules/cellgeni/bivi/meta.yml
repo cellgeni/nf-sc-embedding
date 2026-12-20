@@ -76,7 +76,7 @@ output:
       pattern: "*.bivi.model"
     - name: summary
       type: file
-      description: The step summary (JSON).
+      description: The step summary (JSON), with skipped_steps, the training steps skipped because their gradients were not all finite.
       pattern: "*.bivi.json"
 topics:
   - - name: process

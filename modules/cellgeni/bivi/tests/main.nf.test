@@ -53,7 +53,8 @@ nextflow_process {
                 { assert file("${out.model}/history.csv").exists() },
                 { assert summary.versions.biVI == '0.1.0+8e4b6c9' },
                 { assert snapshot(summary.subMap(['key', 'n_obs', 'n_features', 'n_batches', 'n_dims', 'n_empty_cells',
-                                                  'unspliced_fraction', 'finite', 'epochs', 'params', 'device'])).match() }
+                                                  'unspliced_fraction', 'finite', 'epochs', 'skipped_steps', 'params',
+                                                  'device'])).match() }
             )
         }
     }
