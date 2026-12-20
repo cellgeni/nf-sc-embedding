@@ -107,7 +107,8 @@ record Assay {
 // values of the --batch_key column (1 without it); nnz, the stored values of the largest matrix, sizes the memory of
 // the steps that load it; n_labels counts the distinct labels of the --label_key column among the cells with one (0
 // without it); n_spatial_dims counts the columns of the cells' coordinates, obsm[--spatial_key] (0 without them: the
-// spatial routes refuse the dataset); summary is ANNDATA_INSPECT's.
+// spatial routes refuse the dataset); elements lists its cells-by-features matrices (X, raw/X, layers/<name>: the
+// routes that read the spliced and unspliced counts refuse a dataset without theirs); summary is ANNDATA_INSPECT's.
 record Dataset {
     id: String
     name: String
@@ -121,6 +122,7 @@ record Dataset {
     n_batches: Integer
     n_labels: Integer
     n_spatial_dims: Integer
+    elements: List<String>
     nnz: Long
     summary: Path
 }

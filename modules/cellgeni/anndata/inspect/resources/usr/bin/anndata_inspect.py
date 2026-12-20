@@ -4,9 +4,11 @@ coordinates.
 
 Writes <prefix>.inspect.json (n_obs, n_vars, the stored values of each matrix, the batch and label columns and their
 value counts, n_labels, the distinct labels among the cells with one, and the coordinates' obsm entry), and n_obs.txt,
-n_batches.txt, n_labels.txt, nnz.txt and n_spatial_dims.txt for the workflow. nnz is the largest matrix's number of
-stored values (every value of a dense one), which steps that load a matrix size their memory by; n_spatial_dims is the
-number of columns of obsm[--spatial-key], 0 without it. Fails on duplicate cell names, which would make every later
+n_batches.txt, n_labels.txt, nnz.txt, n_spatial_dims.txt and elements.txt for the workflow. nnz is the largest
+matrix's number of stored values (every value of a dense one), which steps that load a matrix size their memory by;
+n_spatial_dims is the number of columns of obsm[--spatial-key], 0 without it; elements lists the cells-by-features
+matrices (X, raw/X, layers/<name>), joined by commas, so that the workflow can refuse a run that reads one the object
+does not have. Fails on duplicate cell names, which would make every later
 alignment by name ambiguous. A missing batch column counts as one batch; a missing label column is reported, not an
 error.
 """
@@ -117,6 +119,7 @@ def main(argv=None):
         "batch": batch,
         "label": label,
         "spatial": {"key": args.spatial_key, "n_dims": n_spatial_dims},
+        "elements": list(nnz),
         "obs_columns": [str(c) for c in obs.columns],
     }
     with open(f"{args.prefix}.inspect.json", "w") as handle:
@@ -131,6 +134,8 @@ def main(argv=None):
         handle.write(f"{summary['nnz']}\n")
     with open("n_spatial_dims.txt", "w") as handle:
         handle.write(f"{n_spatial_dims}\n")
+    with open("elements.txt", "w") as handle:
+        handle.write(",".join(nnz) + "\n")
     if args.batch_key and not batch["present"]:
         print(f"Warning: no obs column {args.batch_key}: the dataset counts as one batch", file=sys.stderr)
     if args.label_key and not label["present"]:

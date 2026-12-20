@@ -41,8 +41,8 @@ workflow FROM_EMBEDDINGS {
         }
 
     // STEP 2: ANNDATA_INSPECT, once per dataset
-    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz, n_spatial_dims), 2, e.g. S2.gex. The counts are
-    // the text of a file each, so Strings that end with a newline.
+    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz, n_spatial_dims, elements), 2, e.g. S2.gex. The
+    // counts and the elements are the text of a file each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
         per_dataset.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                       output_prefix: d.id) }
@@ -74,6 +74,7 @@ workflow FROM_EMBEDDINGS {
                            shared: null, adata: d.adata, n_obs: d.n_obs.trim().toInteger(),
                            n_batches: d.n_batches.trim().toInteger(), n_labels: d.n_labels.trim().toInteger(),
                            n_spatial_dims: d.n_spatial_dims.trim().toInteger(),
+                           elements: d.elements.trim().tokenize(','),
                            nnz: d.nnz.trim().toLong(),
                            summary: d.summary) }
 

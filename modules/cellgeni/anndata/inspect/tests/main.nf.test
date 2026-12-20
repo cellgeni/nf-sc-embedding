@@ -24,8 +24,24 @@ nextflow_process {
                 { assert out.n_obs.trim() == '400' },
                 { assert out.n_batches.trim() == '2' },
                 { assert out.nnz.trim() == "${summary.nnz}" && summary.nnz == summary.stored_values.X },
+                { assert out.elements.trim() == 'X' && summary.elements == ['X'] },
                 { assert snapshot(summary.subMap(['n_obs', 'n_vars', 'nnz', 'n_batches', 'batch', 'label'])).match() }
             )
+        }
+    }
+
+    test("layers are listed among the matrices") {
+        when {
+            process {
+                """
+                input[0] = record(id: 'V1.gex', adata: file("${projectDir}/tests/data/velocyto.h5ad", checkIfExists: true),
+                                  anndata_inspect_args: null, output_prefix: null)
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0].elements.trim() == 'X,layers/ambiguous,layers/spliced,layers/unspliced'
         }
     }
 

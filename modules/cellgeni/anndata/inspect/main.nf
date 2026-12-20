@@ -4,7 +4,8 @@ nextflow.enable.types = true
  * Summarise an AnnData store without loading its matrices: cells, features, the stored values of its largest matrix
  * (nnz, which memory requests can be sized by), the value counts of a batch and a label column, the number of
  * distinct labels among the cells with one (n_labels, 0 without the column), and the number of columns of the cells'
- * coordinates (n_spatial_dims, 0 without them). Fails on duplicate cell names. Options in anndata_inspect_args (per
+ * coordinates (n_spatial_dims, 0 without them), and its cells-by-features matrices (elements: X, raw/X and
+ * layers/<name>, joined by commas). Fails on duplicate cell names. Options in anndata_inspect_args (per
  * item) or ext.args (users): --batch-key, --label-key, --spatial-key (an obsm key).
  */
 process ANNDATA_INSPECT {
@@ -28,7 +29,8 @@ process ANNDATA_INSPECT {
         n_batches: eval('cat n_batches.txt'),
         n_labels: eval('cat n_labels.txt'),
         nnz: eval('cat nnz.txt'),
-        n_spatial_dims: eval('cat n_spatial_dims.txt')
+        n_spatial_dims: eval('cat n_spatial_dims.txt'),
+        elements: eval('cat elements.txt')
     )
 
     topic:
@@ -49,7 +51,9 @@ process ANNDATA_INSPECT {
     echo 2 > n_batches.txt
     echo 2 > n_labels.txt
     echo 1000 > nnz.txt
-    # two coordinates, so that a stub run of spatial routes passes the pipeline's check for them
+    # two coordinates, so that a stub run of spatial routes passes the pipeline's check for them,
     echo 2 > n_spatial_dims.txt
+    # and spliced and unspliced counts, for the pipeline's check of the routes that read them
+    echo X,layers/ambiguous,layers/spliced,layers/unspliced > elements.txt
     """
 }

@@ -4,7 +4,7 @@ version: 0.1.0
 kind: Process
 description: >
   Summarises an AnnData store without loading its matrices: cells, features, the value counts of a batch and a
-  label column, and the columns of the cells' coordinates. Fails on duplicate cell names.
+  label column, the columns of the cells' coordinates, and its matrices. Fails on duplicate cell names.
 keywords:
   - anndata
   - summary
@@ -59,6 +59,9 @@ output:
     - name: n_spatial_dims
       type: string
       description: Columns of the cells' coordinates, obsm[--spatial-key]; 0 without them (or without --spatial-key).
+    - name: elements
+      type: string
+      description: The cells-by-features matrices (X, raw/X and layers/<name>), joined by commas.
 topics:
   - - name: process
       type: string

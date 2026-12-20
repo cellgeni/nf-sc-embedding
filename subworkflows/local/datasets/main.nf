@@ -115,8 +115,8 @@ workflow DATASETS {
     // STEP 4: ANNDATA_INSPECT, once per dataset
     // candidates: 9: single, pooled and parts, in the order they arrive
     candidates = single.mix(pooled).mix(parts)
-    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz, n_spatial_dims), 9, e.g. atlas.gex. The counts
-    // are the text of a file each, so Strings that end with a newline.
+    // inspected: record(id, summary, n_obs, n_batches, n_labels, nnz, n_spatial_dims, elements), 9, e.g. atlas.gex.
+    // The counts and the elements are the text of a file each, so Strings that end with a newline.
     inspected = ANNDATA_INSPECT(
         candidates.map { d -> record(id: d.id, adata: d.adata, anndata_inspect_args: inspect_args,
                                      output_prefix: d.id) }
@@ -130,6 +130,7 @@ workflow DATASETS {
                            shared: d.shared, adata: d.adata, n_obs: d.n_obs.trim().toInteger(),
                            n_batches: d.n_batches.trim().toInteger(), n_labels: d.n_labels.trim().toInteger(),
                            n_spatial_dims: d.n_spatial_dims.trim().toInteger(),
+                           elements: d.elements.trim().tokenize(','),
                            nnz: d.nnz.trim().toLong(),
                            summary: d.summary) }
 }
