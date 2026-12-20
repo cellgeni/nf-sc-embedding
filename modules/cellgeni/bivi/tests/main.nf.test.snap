@@ -11,6 +11,7 @@
                 "unspliced_fraction": 0.2714,
                 "finite": true,
                 "epochs": 3,
+                "skipped_steps": 0,
                 "params": {
                     "unspliced_key": [
                         "layers/unspliced",
@@ -34,7 +35,7 @@
                 "device": "cpu"
             }
         ],
-        "timestamp": "2026-12-20T10:28:00.413361056",
+        "timestamp": "2026-12-20T13:52:06.479984082",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
