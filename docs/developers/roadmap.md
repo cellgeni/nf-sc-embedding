@@ -434,6 +434,9 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637), and
   scanpy scaling within batches with a robust flavour (a comment on scverse/scanpy#2572: on sparse input a `mask` loop
   takes 17–161 s for 2–200 batches where one pass takes 2.5 s);
+- a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
+  (scverse/SnapATAC2#531, another user's issue; a comment with a CPU pair and a stable-sort fix is drafted).
+  SNAPATAC2_SELECTFEATURES carries a stable copy of its ranking until a release fixes it;
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
 - CPU LSI is ARPACK-bound: 36–49 min on REQ-85978's pooled ATAC object, against 76 s on a GPU;
