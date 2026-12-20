@@ -111,6 +111,19 @@
           "default": "sample",
           "description": "obs column naming each cell's tissue section: spatial neighbours are found within a section, and the figures draw a panel per section.",
           "help_text": "A pooled dataset of several sections lays them on the same coordinates, so a neighbour search across them would join unrelated cells. Pooling adds the column (with the samplesheet ids, as for --batch_key); a dataset without it is one section."
+        },
+        "spliced_key": {
+          "type": "string",
+          "default": "layers/spliced",
+          "pattern": "^(X|layers/[^/,]+)(,(X|layers/[^/,]+))*$",
+          "description": "Where each gene's spliced counts are: X or layers/<name>, several joined by commas summed. gex:bivi reads them.",
+          "help_text": "STARsolo's Velocyto counts and velocyto's loom files give spliced, unspliced and ambiguous counts per gene, as layers of the counts object. A dataset that a gex:bivi run reads must have the layers named here and in --unspliced_key, or the run stops before any task. They must be whole numbers."
+        },
+        "unspliced_key": {
+          "type": "string",
+          "default": "layers/unspliced",
+          "pattern": "^(X|layers/[^/,]+)(,(X|layers/[^/,]+))*$",
+          "description": "Where each gene's unspliced counts are: X or layers/<name>, several joined by commas summed (such as layers/unspliced,layers/ambiguous). gex:bivi reads them."
         }
       }
     },
@@ -148,6 +161,7 @@
         "harmony_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of Harmony (runs-sheet integrate: harmony)." },
         "scvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scVI (gex:scvi, and gex:scanvi's scVI model): auto trains on the GPU." },
         "scanvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of scANVI (gex:scanvi): auto trains on the GPU." },
+        "bivi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of biVI (gex:bivi): auto trains on the GPU." },
         "peakvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of PeakVI (atac:peakvi): auto trains on the GPU." },
         "multivi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of MultiVI (multiome:multivi): auto trains on the GPU." },
         "resolvi_engine": { "type": "string", "enum": ["cpu", "gpu", "auto"], "description": "Engine of ResolVI (gex:resolvi): auto trains on the GPU." },
@@ -238,7 +252,7 @@
       "title": "Generative models",
       "type": "object",
       "fa_icon": "fas fa-brain",
-      "description": "scvi-tools models of the counts: scVI and scANVI (gex), PeakVI (atac) and MultiVI (multiome). Each trains on the GPU by default (--engine auto) and publishes its model.",
+      "description": "scvi-tools models of the counts: scVI and scANVI (gex), biVI (gex, of each gene's spliced and unspliced counts), PeakVI (atac) and MultiVI (multiome). Each trains on the GPU by default (--engine auto) and publishes its model.",
       "properties": {
         "scvi_batch_key": {
           "type": "string",
@@ -273,7 +287,22 @@
         "multivi_batch_key": { "type": "string", "description": "obs column MultiVI models as the batch (default: --batch_key; none: no batch)." },
         "multivi_n_hidden": { "type": "integer", "minimum": 1, "description": "Hidden units of MultiVI's networks (default: the square root of the peaks)." },
         "multivi_n_latent": { "type": "integer", "minimum": 1, "description": "MultiVI latent dimensions (default: the square root of its hidden units)." },
-        "multivi_max_epochs": { "type": "integer", "default": 500, "minimum": 1, "description": "Most MultiVI training epochs; training stops earlier when the validation loss stops improving." }
+        "multivi_max_epochs": { "type": "integer", "default": 500, "minimum": 1, "description": "Most MultiVI training epochs; training stops earlier when the validation loss stops improving." },
+        "bivi_mode": {
+          "type": "string",
+          "default": "bursty",
+          "enum": ["bursty", "extrinsic", "constitutive"],
+          "description": "biVI's model of transcription (gex:bivi): bursty, extrinsic (a constant rate that varies between cells) or constitutive (a constant rate).",
+          "help_text": "biVI's Bursty, NBcorr and Poisson models. Each gives a gene's unspliced and spliced counts a joint distribution from its rates of transcription, splicing and degradation, which the decoder sets for each cell."
+        },
+        "bivi_batch_key": { "type": "string", "description": "obs column biVI models as the batch (default: --batch_key; none: no batch)." },
+        "bivi_n_latent": { "type": "integer", "default": 10, "minimum": 1, "description": "biVI latent dimensions (gex:bivi)." },
+        "bivi_n_hidden": { "type": "integer", "default": 128, "minimum": 1, "description": "Hidden units per layer of biVI's encoder and decoder." },
+        "bivi_n_layers": { "type": "integer", "default": 3, "minimum": 1, "description": "Hidden layers of biVI's encoder and decoder." },
+        "bivi_dropout_rate": { "type": "number", "default": 0.1, "minimum": 0, "maximum": 1, "description": "Dropout rate of biVI's networks." },
+        "bivi_max_epochs": { "type": "integer", "minimum": 1, "description": "biVI training epochs (default: scvi-tools' heuristic, 400 up to 20,000 cells and fewer above); the KL term warms up over the first half." },
+        "bivi_batch_size": { "type": "integer", "default": 128, "minimum": 2, "description": "Cells per biVI minibatch." },
+        "bivi_lr": { "type": "number", "default": 0.001, "minimum": 0, "description": "biVI's learning rate (Adam)." }
       }
     },
     "spatial_options": {

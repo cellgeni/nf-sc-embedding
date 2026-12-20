@@ -23,6 +23,7 @@ def routeEmbedding() -> Map<String, String> {
         'gex:pca': 'pca',
         'gex:scvi': 'scvi',
         'gex:scanvi': 'scanvi',
+        'gex:bivi': 'bivi',
         'gex:resolvi': 'resolvi',
         'gex:scviva': 'scviva',
         'gex:banksy': 'banksy',
@@ -42,16 +43,24 @@ def routeModels() -> Map<String, List<String>> {
     return ['gex:scanvi': ['scvi'], 'gex:scviva': ['scvi']]
 }
 
-// The steps that read the counts, in the features of the step before them (or its mask): the generative models. A
-// normalisation before one of them only serves a selection on its values (checkPoints).
+// The steps that read the counts, in the features of the step before them (or its mask): the generative models (biVI
+// each gene's spliced and unspliced counts). A normalisation before one of them only serves a selection on its values
+// (checkPoints).
 def countSteps() -> List<String> {
-    return ['scvi', 'scanvi', 'peakvi', 'resolvi', 'scviva']
+    return ['scvi', 'scanvi', 'bivi', 'peakvi', 'resolvi', 'scviva']
 }
 
 // The steps that read the cells' coordinates (obsm[spatial_key] of the counts object): a dataset without them is
 // refused by every run that has one (main.nf, before the runs start)
 def spatialSteps() -> List<String> {
     return ['resolvi', 'scviva', 'banksy']
+}
+
+// The steps that read each gene's spliced and unspliced counts (the elements spliced_key and unspliced_key name in the
+// counts object, such as STARsolo's Velocyto layers): a dataset without them is refused by every run that has one
+// (main.nf, before the runs start)
+def splicingSteps() -> List<String> {
+    return ['bivi']
 }
 
 // The steps a run of each modality can put around its embedding: the runs sheet's normalize:, select: and integrate:
@@ -78,9 +87,10 @@ def chainKeys() -> List<String> {
 
 // Each route's normalize, select, select_on, regress and scale (gex:pca) and integrate when the runs sheet leaves them
 // out.
-// Without a normalize step, or with a dense one (denseSteps), select_on defaults to counts, its only order. scVI and
-// scANVI select the PCA's genes by default (the HVG of the log-normalised values, shared with gex:pca runs of the same
-// parameters) and read their counts; PeakVI selects on the counts and reads them. The spatial routes read every gene
+// Without a normalize step, or with a dense one (denseSteps), select_on defaults to counts, its only order. scVI,
+// scANVI and biVI select the PCA's genes by default (the HVG of the log-normalised values, shared with gex:pca runs of
+// the same parameters) and read their counts (biVI their spliced and unspliced counts); PeakVI selects on the counts
+// and reads them. The spatial routes read every gene
 // of a spatial panel by default: ResolVI and scVIVA their counts, BANKSY their log-normalised values.
 def routeDefaults() -> Map<String, Map<String, String>> {
     return [
@@ -88,6 +98,7 @@ def routeDefaults() -> Map<String, Map<String, String>> {
                     integrate: 'none'],
         'gex:scvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'gex:scanvi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
+        'gex:bivi': [normalize: 'log1pnorm', select: 'hvg', select_on: 'normalized', integrate: 'none'],
         'gex:resolvi': [normalize: 'none', select: 'none', select_on: 'counts', integrate: 'none'],
         'gex:scviva': [normalize: 'none', select: 'none', select_on: 'counts', integrate: 'none'],
         'gex:banksy': [normalize: 'log1pnorm', select: 'none', select_on: 'normalized', integrate: 'none'],
@@ -129,6 +140,11 @@ def stepParams() -> Map<String, List<String>> {
                'scvi_n_latent', 'scvi_n_hidden', 'scvi_n_layers', 'scvi_dropout_rate', 'scvi_gene_likelihood',
                'scvi_max_epochs', 'scvi_batch_size', 'scvi_lr', 'seed', 'scvi_engine'],
         scanvi: ['scanvi_label_key', 'scanvi_max_epochs', 'seed', 'scanvi_engine'],
+        // biVI reads each gene's unspliced and spliced counts (elements of the counts object, several summed), not
+        // gex_counts_key
+        bivi: ['spliced_key', 'unspliced_key', 'bivi_mode', 'bivi_batch_key', 'bivi_n_latent', 'bivi_n_hidden',
+               'bivi_n_layers', 'bivi_dropout_rate', 'bivi_max_epochs', 'bivi_batch_size', 'bivi_lr', 'seed',
+               'bivi_engine'],
         peakvi: ['atac_counts_key', 'peakvi_batch_key', 'peakvi_n_hidden', 'peakvi_n_latent', 'peakvi_max_epochs', 'seed',
                  'peakvi_engine'],
         multivi: ['gex_run', 'atac_run', 'gex_counts_key', 'atac_counts_key', 'multivi_batch_key', 'multivi_n_hidden',
@@ -155,14 +171,14 @@ def jointInputs() -> List<String> {
 
 // Steps whose `auto` engine is the GPU: the ones whose gain is large and grows with the data
 def autoGpuSteps() -> List<String> {
-    return ['lsi', 'spectral', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva', 'neighbors', 'umap', 'tsne',
-            'scib']
+    return ['lsi', 'spectral', 'scvi', 'scanvi', 'bivi', 'peakvi', 'multivi', 'resolvi', 'scviva', 'neighbors', 'umap',
+            'tsne', 'scib']
 }
 
 // Steps with a GPU path at all
 def gpuSteps() -> List<String> {
-    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'peakvi', 'multivi', 'resolvi', 'scviva',
-            'neighbors', 'umap', 'tsne', 'scib']
+    return ['pca', 'lsi', 'spectral', 'regress', 'harmony', 'scvi', 'scanvi', 'bivi', 'peakvi', 'multivi', 'resolvi',
+            'scviva', 'neighbors', 'umap', 'tsne', 'scib']
 }
 
 // A run's steps, in order: a selection on the counts, the normalisation, a selection on the normalised values, the
@@ -852,6 +868,27 @@ def scanviArgs(values: Map<String, String>) -> String {
         "--counts-key '${values['gex_counts_key']}'",
         "--label-key '${values['scanvi_label_key']}'",
         values['scanvi_max_epochs'] ? "--max-epochs ${values['scanvi_max_epochs']}" : '',
+        "--seed ${values['seed']}",
+    ].findAll { a -> a }.join(' ')
+}
+
+// biVI reads each gene's unspliced and spliced counts in its run's genes (elements of the counts object, several
+// summed); max_epochs only when the run sets it
+//   [spliced_key: layers/spliced, unspliced_key: layers/unspliced,layers/ambiguous, bivi_mode: bursty, ...]
+//     ->  "--spliced-key 'layers/spliced' --unspliced-key 'layers/unspliced,layers/ambiguous' --mode bursty ..."
+def biviArgs(values: Map<String, String>) -> String {
+    return [
+        "--spliced-key '${values['spliced_key']}'",
+        "--unspliced-key '${values['unspliced_key']}'",
+        "--mode ${values['bivi_mode']}",
+        "--batch-key '${values['bivi_batch_key']}'",
+        "--n-latent ${values['bivi_n_latent']}",
+        "--n-hidden ${values['bivi_n_hidden']}",
+        "--n-layers ${values['bivi_n_layers']}",
+        "--dropout-rate ${values['bivi_dropout_rate']}",
+        values['bivi_max_epochs'] ? "--max-epochs ${values['bivi_max_epochs']}" : '',
+        "--batch-size ${values['bivi_batch_size']}",
+        "--lr ${values['bivi_lr']}",
         "--seed ${values['seed']}",
     ].findAll { a -> a }.join(' ')
 }

@@ -64,6 +64,7 @@ include { ASSEMBLE } from './subworkflows/local/assemble'
 include { FROM_EMBEDDINGS } from './subworkflows/local/from_embeddings'
 include { REPORT_HTML } from './modules/cellgeni/report/html'
 include { baselineRuns; baselineSpecs; lowdimMethods; matchesAny; resolveEngine; runSpecs; spatialSteps } from './workflows/routes'
+include { splicingSteps } from './workflows/routes'
 include { Assembled; DatasetRow; EmbeddingInput; EmbeddingRow; Imported; Master; Member; Model; Plots } from './workflows/types'
 include { ProcessedListing; ProcessedRow; Row; RunSpec; Scores; ScoreTable } from './workflows/types'
 
@@ -87,6 +88,10 @@ params {
     // coordinate frame; a dataset without the column is one slice)
     spatial_key: String = 'spatial'
     slice_key: String = 'sample'
+    // Each gene's spliced and unspliced counts (gex:bivi): elements of the counts object, X or layers/<name>, several
+    // joined by commas summed (such as layers/unspliced,layers/ambiguous)
+    spliced_key: String = 'layers/spliced'
+    unspliced_key: String = 'layers/unspliced'
 
     // Runs (with --input)
     runs: Path?
@@ -100,6 +105,7 @@ params {
     harmony_engine: String?
     scvi_engine: String?
     scanvi_engine: String?
+    bivi_engine: String?
     peakvi_engine: String?
     multivi_engine: String?
     resolvi_engine: String?
@@ -167,6 +173,19 @@ params {
     multivi_n_hidden: Integer?
     multivi_n_latent: Integer?
     multivi_max_epochs: Integer = 500
+
+    // biVI (gex:bivi): a model of each gene's spliced and unspliced counts (--spliced_key, --unspliced_key), its
+    // transcription bursty, extrinsic or constitutive. Its batch column defaults to --batch_key; unset epochs are
+    // scvi-tools' heuristic.
+    bivi_mode: String = 'bursty'
+    bivi_batch_key: String?
+    bivi_n_latent: Integer = 10
+    bivi_n_hidden: Integer = 128
+    bivi_n_layers: Integer = 3
+    bivi_dropout_rate: Float = 0.1
+    bivi_max_epochs: Integer?
+    bivi_batch_size: Integer = 128
+    bivi_lr: Float = 0.001
 
     // Spatial embeddings (gex): ResolVI and scVIVA (scvi-tools), BANKSY (pybanksy). Their batch columns default to
     // --batch_key, scVIVA's labels to --label_key; unset sizes and epochs are the tools' defaults.
@@ -297,6 +316,18 @@ workflow {
         scanvi_label_key: params.scanvi_label_key ?: params.label_key,
         scanvi_max_epochs: params.scanvi_max_epochs,
         scanvi_engine: params.scanvi_engine,
+        spliced_key: params.spliced_key,
+        unspliced_key: params.unspliced_key,
+        bivi_mode: params.bivi_mode,
+        bivi_batch_key: params.bivi_batch_key ?: params.batch_key,
+        bivi_n_latent: params.bivi_n_latent,
+        bivi_n_hidden: params.bivi_n_hidden,
+        bivi_n_layers: params.bivi_n_layers,
+        bivi_dropout_rate: params.bivi_dropout_rate,
+        bivi_max_epochs: params.bivi_max_epochs,
+        bivi_batch_size: params.bivi_batch_size,
+        bivi_lr: params.bivi_lr,
+        bivi_engine: params.bivi_engine,
         peakvi_batch_key: params.peakvi_batch_key ?: params.batch_key,
         peakvi_n_hidden: params.peakvi_n_hidden,
         peakvi_n_latent: params.peakvi_n_latent,
@@ -441,21 +472,32 @@ workflow {
     datasets = built.filter { d -> d.dir != null }.mix(shared).mix(given.datasets)
 
     // STEP 4: runs
-    // located: Dataset, 15, e.g. atlas.gex: the same datasets, each checked to have coordinates when a run that applies
-    // to it reads them (a spatial step: spatialSteps in workflows/routes.nf); one without them stops the run here,
-    // before any of its runs starts. (A map: an error raised in flatMap is reported only as an
-    // UndeclaredThrowableException.)
+    // located: Dataset, 15, e.g. atlas.gex: the same datasets, each checked to have what a run that applies to it reads
+    // besides its counts: the cells' coordinates (a spatial step: spatialSteps in workflows/routes.nf), and each gene's
+    // spliced and unspliced counts (a splicing step: splicingSteps); one without them stops the run here, before any of
+    // its runs starts. (A map: an error raised in flatMap is reported only as an UndeclaredThrowableException.)
     located = datasets.map { d ->
         def unit = d.unit == d.id ? [d.modality] : ['gex', 'atac', 'multiome']
         def own = d.unit != d.id && d.modality == 'gex' ? ['gex', 'multiome'] : [d.modality]
-        def spatial = unitSpecs(specs, baselines, unit, d.name, d.n_batches)
-            .findAll { s -> s.modality in own && s.steps.any { step -> step in spatialSteps() } }
+        def applying = unitSpecs(specs, baselines, unit, d.name, d.n_batches)
+            .findAll { s -> s.modality in own }.toList()
+        def spatial = applying.findAll { s -> s.steps.any { step -> step in spatialSteps() } }
             .collect { s -> s.run }.toList()
         if (spatial && d.n_spatial_dims < 2) {
-            def readers = spatial.size() == 1 ? "run ${spatial[0]} reads" :
-                "runs ${spatial.subList(0, spatial.size() - 1).join(', ')} and ${spatial[-1]} read"
-            error("Dataset ${d.id} has no coordinates in obsm['${params.spatial_key}'], which ${readers}: give their " +
-                  "obsm key with --spatial_key, or leave the dataset out of those runs with their `datasets` patterns")
+            error("Dataset ${d.id} has no coordinates in obsm['${params.spatial_key}'], which ${readersOf(spatial)}: " +
+                  "give their obsm key with --spatial_key, or leave the dataset out of those runs with their " +
+                  '`datasets` patterns')
+        }
+        def splicing = applying.findAll { s -> s.steps.any { step -> step in splicingSteps() } }
+            .collect { s -> s.run }.toList()
+        def wanted = applying.findAll { s -> splicing.contains(s.run) }.collectMany { s ->
+            ['spliced_key', 'unspliced_key'].collectMany { k -> s.params[k].tokenize(',').collect { e -> e.trim() } }
+        }.toList()
+        def missing = wanted.findAll { e -> !d.elements.contains(e) }.toUnique().toList()
+        if (missing) {
+            error("Dataset ${d.id} has no ${missing.join(', ')}, which ${readersOf(splicing)} as spliced or " +
+                  "unspliced counts (it has ${d.elements.join(', ')}): give their elements with --spliced_key and " +
+                  '--unspliced_key, or leave the dataset out of those runs with their `datasets` patterns')
         }
         d
     }
@@ -932,6 +974,14 @@ def unitSpecs(specs: List<RunSpec>, baselines: Map<String, String>, modalities: 
             && names.contains(s.params['gex_run']) && names.contains(s.params['atac_run'])
     }.toList()
     return plain + joint
+}
+
+// The runs that read something, for an error message
+//   ['bivi']                  ->  'run bivi reads'
+//   ['bivi', 'modes-01', 'modes-02']  ->  'runs bivi, modes-01 and modes-02 read'
+def readersOf(runs: List<String>) -> String {
+    return runs.size() == 1 ? "run ${runs[0]} reads" :
+        "runs ${runs.subList(0, runs.size() - 1).join(', ')} and ${runs[-1]} read"
 }
 
 def checkRows(rows: List<Row>, specs: List<RunSpec>, mode: String) -> List<String> {
