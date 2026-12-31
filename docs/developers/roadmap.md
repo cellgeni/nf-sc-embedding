@@ -344,8 +344,8 @@ the code.
    The module skips each step whose gradients are not all finite (a Lightning callback clears them, so Adam leaves
    the weights), and the summary counts them (`skipped_steps`). Flooring the means at 10⁻⁶ instead gave the same
    final loss; skipping keeps biVI's likelihood as published. The report, with a reproducer and two possible fixes (a
-   floor on the means, or float64 moments), goes to the bivi package's own issues (cellgeni/biVI), not to the paper
-   repository (pachterlab/CGCCP_2023#6 was opened there by mistake and closed on 2026-12-31).
+   floor on the means, or float64 moments), is cellgeni/biVI#1 (2026-12-31), in the package's own issues, not the
+   paper repository's (pachterlab/CGCCP_2023#6 was opened there by mistake and closed on 2026-12-31).
 5. **Test data:** `test_splicing` reads synthetic `velocyto.h5ad` and `velocyto_s2.h5ad` (spliced, unspliced and
    ambiguous layers), written by `tests/data/make_test_data.py`. They are not in iRODS v1, so a farm test job makes
    them; whether to upload a v2 is the maintainer's call.
@@ -473,8 +473,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - scanpy scaling within batches (scverse/scanpy#2572: on sparse input a `mask` loop takes 17–161 s for 2–200 batches
   where one pass takes 2.5 s): a maintainer answered on 2026-12-22 (a `batch` parameter taking an `AdRef`, per-batch
   statistics placed through `out`; robust scaling is a separate issue, #4502), and a pull request is being prepared;
-- to file in the bivi package's issues (cellgeni/biVI, released 2026-12-31), once the maintainer approves the draft:
-  its bursty likelihood overflowing in float32 (the module skips those steps until a fix);
+- a fix to choose in our bivi package: its bursty likelihood overflowing in float32 (cellgeni/biVI#1; the module
+  skips those steps until a fix);
 - a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
   (scverse/SnapATAC2#531, another user's issue; commented on 2026-12-31 with a CPU pair and a stable-sort fix, which is
   pull request scverse/SnapATAC2#546).

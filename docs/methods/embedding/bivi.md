@@ -98,7 +98,8 @@ through $$\theta_g$$.
   happened at epoch 213 of 400, and the one infinite gradient made every weight NaN. The pipeline drops such a
   step's gradients, so Adam leaves the weights as they were, and counts the steps in the summary
   (`skipped_steps`): 141 of 31,200 on PBMC10K, 1,950 of 56,350 (3.5%) on the PBMC pair. The likelihood is biVI's
-  own; on PBMC10K, flooring the means at $$10^{-6}$$ instead gave the same final loss. The extrinsic and
+  own ([cellgeni/biVI#1](https://github.com/cellgeni/biVI/issues/1)); on PBMC10K, flooring the means at
+  $$10^{-6}$$ instead gave the same final loss. The extrinsic and
   constitutive likelihoods have no such term and skipped none. The task warns when it skips any; a count near the
   number of steps means the model learned little, which its training curves (`history.csv`) show.
 - **Engines:** `bivi_engine` (`auto`: the GPU), in the scvi-tools image with biVI added (`quay.io/cellgeni/bivi`). On

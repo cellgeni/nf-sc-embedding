@@ -469,8 +469,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   - the bursty mode's nnNB network loads onto CUDA at import whenever a GPU is visible, so a CPU task must hide
     the GPU;
   - its bursty likelihood's gradient is infinite in float32 when an unspliced mean falls below about 1.4e-13
-    (`var1/mu1**2`, a 1/μ³ derivative): one such step turned PBMC10K's weights NaN at epoch 213, so `bivi.py`
-    skips steps whose gradients are not all finite and counts them (`skipped_steps`);
+    (`var1/mu1**2`, a 1/μ³ derivative; cellgeni/biVI#1): one such step turned PBMC10K's weights NaN at epoch 213,
+    so `bivi.py` skips steps whose gradients are not all finite and counts them (`skipped_steps`);
   - `get_likelihood_parameters()` works in every mode (the broken copy in `bivae.py` is not the one users call).
 - **scib-metrics:** version 0.6.x changed LISI and graph connectivity relative to 0.5.7; never mix their scores.
   jax must be checked to be on the GPU (it falls back silently). kBET is noisy: two GPU runs on the same embedding
