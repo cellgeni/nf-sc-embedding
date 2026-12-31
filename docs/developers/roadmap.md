@@ -337,8 +337,9 @@ the code.
    gene's unspliced mean falls below about 1.4·10⁻¹³. On PBMC10K one such step at epoch 213 made every weight NaN.
    The module skips each step whose gradients are not all finite (a Lightning callback clears them, so Adam leaves
    the weights), and the summary counts them (`skipped_steps`). Flooring the means at 10⁻⁶ instead gave the same
-   final loss; skipping keeps biVI's likelihood as published. pachterlab/CGCCP_2023#6 (2026-12-31) reports it with a
-   reproducer and offers a pull request for a floor on the means or float64 moments.
+   final loss; skipping keeps biVI's likelihood as published. The report, with a reproducer and two possible fixes (a
+   floor on the means, or float64 moments), goes to the standalone biVI package's own repository once it exists, not
+   to the paper repository (pachterlab/CGCCP_2023#6 was opened there by mistake and closed on 2026-12-31).
 5. **Test data:** `test_splicing` reads synthetic `velocyto.h5ad` and `velocyto_s2.h5ad` (spliced, unspliced and
    ambiguous layers), written by `tests/data/make_test_data.py`. They are not in iRODS v1, so a farm test job makes
    them; whether to upload a v2 is the maintainer's call.
@@ -462,12 +463,14 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 
 - upstream requests drafted but not sent: adata-cli `subset` keeping the names file's order (ANNDATA_INTERSECT works
   around it with anndata), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
-- upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637), and
-  scanpy scaling within batches with a robust flavour (a comment on scverse/scanpy#2572: on sparse input a `mask` loop
-  takes 17–161 s for 2–200 batches where one pass takes 2.5 s), and biVI's bursty likelihood overflowing in float32
-  (pachterlab/CGCCP_2023#6: the module skips those steps until a fix);
+- upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637);
+- scanpy scaling within batches (scverse/scanpy#2572: on sparse input a `mask` loop takes 17–161 s for 2–200 batches
+  where one pass takes 2.5 s): a maintainer answered on 2026-12-22 (a `batch` parameter taking an `AdRef`, per-batch
+  statistics placed through `out`; robust scaling is a separate issue, #4502), and a pull request is being prepared;
+- to file in the standalone biVI package's repository once it exists: its bursty likelihood overflowing in float32
+  (the module skips those steps until a fix);
 - a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
-  (scverse/SnapATAC2#531, another user's issue; a comment with a CPU pair and a stable-sort fix is drafted).
+  (scverse/SnapATAC2#531, another user's issue; commented on 2026-12-31 with a CPU pair and a stable-sort fix).
   SNAPATAC2_SELECTFEATURES carries a stable copy of its ranking until a release fixes it;
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
