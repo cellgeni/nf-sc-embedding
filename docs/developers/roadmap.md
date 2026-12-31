@@ -469,6 +469,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 
 - upstream requests drafted but not sent: adata-cli `subset` keeping the names file's order (ANNDATA_INTERSECT works
   around it with anndata), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
+- a reply drafted for pachterlab/CGCCP_2023#5, telling biVI's authors where the package is (cellgeni/biVI), to post
+  once the project is finished (the maintainer's call, 2026-12-31);
 - upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637);
 - scanpy scaling within batches (scverse/scanpy#2572: on sparse input a `mask` loop takes 17–161 s for 2–200 batches
   where one pass takes 2.5 s): a maintainer answered on 2026-12-22 (a `batch` parameter taking an `AdRef`, per-batch
