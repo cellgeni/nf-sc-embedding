@@ -327,8 +327,8 @@ the code.
 2. **Module `bivi`** (`modules/cellgeni/bivi`, 0.1.0, unpublished) and image `quay.io/cellgeni/bivi:8e4b6c9`
    (private until the maintainer makes it public): biVI from pachterlab/CGCCP_2023 at commit 8e4b6c9, installed on the
    scvi-tools image (scvi-tools 1.5.3, PyTorch 2.12), where its three modes train, save and reload, though its
-   `setup.py` pins scvi-tools 1.2.2 and leaves out `importlib_resources`. Issue pachterlab/CGCCP_2023#5 asks the
-   authors whether biVI may become a standalone package on PyPI, or whether they would rather take pull requests.
+   `setup.py` pins scvi-tools 1.2.2 and leaves out `importlib_resources`. Issue pachterlab/CGCCP_2023#5 asked the
+   authors whether biVI may become a standalone package on PyPI; they agreed on 2026-12-20, with the paper cited.
 3. **Hyperparameters:** `bivi_mode` (`bursty`, `extrinsic`, `constitutive`), `bivi_n_latent` (10), `bivi_n_hidden`
    (128), `bivi_n_layers` (3, the paper's), `bivi_dropout_rate`, `bivi_max_epochs` (scvi-tools' heuristic),
    `bivi_batch_size`, `bivi_lr`, `bivi_batch_key` (`--batch_key`) and `bivi_engine` (GPU by default); KL warm-up over
@@ -337,8 +337,8 @@ the code.
    gene's unspliced mean falls below about 1.4·10⁻¹³. On PBMC10K one such step at epoch 213 made every weight NaN.
    The module skips each step whose gradients are not all finite (a Lightning callback clears them, so Adam leaves
    the weights), and the summary counts them (`skipped_steps`). Flooring the means at 10⁻⁶ instead gave the same
-   final loss; skipping keeps biVI's likelihood as published. A follow-up to #5, with a reproducer, is drafted in
-   `.dev/bivi/upstream/` and waits for the maintainer.
+   final loss; skipping keeps biVI's likelihood as published. pachterlab/CGCCP_2023#6 (2026-12-31) reports it with a
+   reproducer and offers a pull request for a floor on the means or float64 moments.
 5. **Test data:** `test_splicing` reads synthetic `velocyto.h5ad` and `velocyto_s2.h5ad` (spliced, unspliced and
    ambiguous layers), written by `tests/data/make_test_data.py`. They are not in iRODS v1, so a farm test job makes
    them; whether to upload a v2 is the maintainer's call.
@@ -464,7 +464,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
   around it with anndata), and cellgeni/irods/getfile's `meta.yml`, which fails `nextflow module validate`;
 - upstream requests waiting for an answer: scanpy transforms that keep sparse results lazy (scverse/scanpy#4637), and
   scanpy scaling within batches with a robust flavour (a comment on scverse/scanpy#2572: on sparse input a `mask` loop
-  takes 17–161 s for 2–200 batches where one pass takes 2.5 s);
+  takes 17–161 s for 2–200 batches where one pass takes 2.5 s), and biVI's bursty likelihood overflowing in float32
+  (pachterlab/CGCCP_2023#6: the module skips those steps until a fix);
 - a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
   (scverse/SnapATAC2#531, another user's issue; a comment with a CPU pair and a stable-sort fix is drafted).
   SNAPATAC2_SELECTFEATURES carries a stable copy of its ranking until a release fixes it;
