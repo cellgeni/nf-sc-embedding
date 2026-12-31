@@ -324,11 +324,17 @@ the code.
    reads `[unspliced | spliced]` counts of the selected genes, from `--unspliced_key` and `--spliced_key` (`X` or
    layers, several summed). `X` stays Cell Ranger's counts and is not read. A dataset without the matrices stops the
    launch, through ANNDATA_INSPECT's new `elements` (`anndata/inspect` 0.1.1).
-2. **Module `bivi`** (`modules/cellgeni/bivi`, 0.1.0, unpublished) and image `quay.io/cellgeni/bivi:8e4b6c9`
-   (private until the maintainer makes it public): biVI from pachterlab/CGCCP_2023 at commit 8e4b6c9, installed on the
-   scvi-tools image (scvi-tools 1.5.3, PyTorch 2.12), where its three modes train, save and reload, though its
-   `setup.py` pins scvi-tools 1.2.2 and leaves out `importlib_resources`. Issue pachterlab/CGCCP_2023#5 asked the
-   authors whether biVI may become a standalone package on PyPI; they agreed on 2026-12-20, with the paper cited.
+2. **Module `bivi`** (`modules/cellgeni/bivi`, 0.1.1, unpublished) and image `quay.io/cellgeni/bivi:0.1.1`
+   (private until the maintainer makes it public), on the scvi-tools image (scvi-tools 1.5.3, PyTorch 2.12). Issue
+   pachterlab/CGCCP_2023#5 asked the authors whether biVI may become a standalone package; they agreed on 2026-12-20,
+   with the paper cited. The module first installed `BIVI/` from pachterlab/CGCCP_2023 at commit 8e4b6c9, whose
+   `setup.py` pins scvi-tools 1.2.2 and leaves out `importlib_resources`.
+   - **The bivi package** ([cellgeni/biVI](https://github.com/cellgeni/biVI), agreed 2026-12-31) is that folder with
+     its git history and its model code unchanged. It is packaged with uv, as distribution `bivi` 0.1.1, import
+     `BIVI`, BSD-2-Clause, crediting the authors and citing the paper.
+   - Its dependencies are the ones the code imports: scvi-tools from 1.2.2 to the 1.5 series, and
+     `importlib_resources`.
+   - It is not on PyPI (the maintainer's decision), so the image installs it from its git tag.
 3. **Hyperparameters:** `bivi_mode` (`bursty`, `extrinsic`, `constitutive`), `bivi_n_latent` (10), `bivi_n_hidden`
    (128), `bivi_n_layers` (3, the paper's), `bivi_dropout_rate`, `bivi_max_epochs` (scvi-tools' heuristic),
    `bivi_batch_size`, `bivi_lr`, `bivi_batch_key` (`--batch_key`) and `bivi_engine` (GPU by default); KL warm-up over
@@ -338,8 +344,8 @@ the code.
    The module skips each step whose gradients are not all finite (a Lightning callback clears them, so Adam leaves
    the weights), and the summary counts them (`skipped_steps`). Flooring the means at 10⁻⁶ instead gave the same
    final loss; skipping keeps biVI's likelihood as published. The report, with a reproducer and two possible fixes (a
-   floor on the means, or float64 moments), goes to the standalone biVI package's own repository once it exists, not
-   to the paper repository (pachterlab/CGCCP_2023#6 was opened there by mistake and closed on 2026-12-31).
+   floor on the means, or float64 moments), goes to the bivi package's own issues (cellgeni/biVI), not to the paper
+   repository (pachterlab/CGCCP_2023#6 was opened there by mistake and closed on 2026-12-31).
 5. **Test data:** `test_splicing` reads synthetic `velocyto.h5ad` and `velocyto_s2.h5ad` (spliced, unspliced and
    ambiguous layers), written by `tests/data/make_test_data.py`. They are not in iRODS v1, so a farm test job makes
    them; whether to upload a v2 is the maintainer's call.
@@ -467,8 +473,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - scanpy scaling within batches (scverse/scanpy#2572: on sparse input a `mask` loop takes 17–161 s for 2–200 batches
   where one pass takes 2.5 s): a maintainer answered on 2026-12-22 (a `batch` parameter taking an `AdRef`, per-batch
   statistics placed through `out`; robust scaling is a separate issue, #4502), and a pull request is being prepared;
-- to file in the standalone biVI package's repository once it exists: its bursty likelihood overflowing in float32
-  (the module skips those steps until a fix);
+- to file in the bivi package's issues (cellgeni/biVI) once the package is pushed: its bursty likelihood overflowing
+  in float32 (the module skips those steps until a fix);
 - a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
   (scverse/SnapATAC2#531, another user's issue; commented on 2026-12-31 with a CPU pair and a stable-sort fix, which is
   pull request scverse/SnapATAC2#546).

@@ -461,8 +461,8 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
   own graph. ResolVI takes the section as `prepare_data_kwargs={"slice_key": ...}` and scVIVA as `sample_key`.
 - **ResolVI trains through Pyro's mixin,** whose argument is `device`, not `devices` ("TrainRunner() got multiple
   values for keyword argument 'devices'"), and asserts that every cell has counts; scVIVA trains like scVI.
-- **biVI** (pachterlab/CGCCP_2023 at 8e4b6c9, a paper repository; `from BIVI import biVI`, the class is
-  `biVI.biVI`):
+- **biVI** (the bivi package, cellgeni/biVI 0.1.1: pachterlab/CGCCP_2023's code at 8e4b6c9, unchanged; not on PyPI,
+  so the image installs it from its git tag; `from BIVI import biVI`, the class is `biVI.biVI`):
   - its X is `[unspliced | spliced]`, genes in the same order twice, and the decoder's softmax runs over all 2G
     outputs;
   - the bursty mode's nnNB network loads onto CUDA at import whenever a GPU is visible, so a CPU task must hide

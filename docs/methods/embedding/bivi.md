@@ -21,7 +21,7 @@ an embedding, like scVI's, of data that also says how far along each gene's mole
 | Route | `gex:bivi` |
 |---|---|
 | Input | the unspliced and spliced counts (`--unspliced_key`, `--spliced_key`, whole numbers) of the run's genes: by default the highly variable genes `gex:pca` selects |
-| CPU | biVI 0.1.0 (pachterlab/CGCCP_2023 at 8e4b6c9) on scvi-tools 1.5, with PyTorch |
+| CPU | biVI 0.1.1 (the bivi package, cellgeni/biVI: pachterlab/CGCCP_2023's code at 8e4b6c9) on scvi-tools 1.5, with PyTorch |
 | GPU | the same, on CUDA (the default: `auto`) |
 | Output | `X_<run>`, cells × `bivi_n_latent`; the trained model in `models/tasks/<task>/` |
 | Deterministic | on the same hardware and software, given the seed |
@@ -115,7 +115,8 @@ through $$\theta_g$$.
 
 scVI at its defaults and biVI in its three modes, on the same 5,000 highly variable genes, trained on a GPU. The
 unspliced and spliced counts are STARsolo's Velocyto counts of PBMC10K's FASTQ files, for Cell Ranger's cells and
-genes (`docs/_scripts/bivi/objects.sh`); ambiguous reads are left out.
+genes (`docs/_scripts/bivi/objects.sh`); ambiguous reads are left out. These runs installed biVI from
+pachterlab/CGCCP_2023 at commit 8e4b6c9 (0.1.0+8e4b6c9). The bivi package 0.1.1 holds the same model code.
 
 {% assign data = site.data.bivi %}
 {%- if data %}
@@ -162,7 +163,8 @@ own tells the same about bio conservation: scVI 0.47 on PBMC10K and 0.52 on the 
 - Carilli, Gorin, Choi, Chari & Pachter 2024, Biophysical modeling with variational autoencoders for bimodal,
   single-cell RNA sequencing data, *Nature Methods* 21:1466,
   [doi:10.1038/s41592-024-02365-9](https://doi.org/10.1038/s41592-024-02365-9). Code:
-  [pachterlab/CGCCP_2023](https://github.com/pachterlab/CGCCP_2023).
+  [pachterlab/CGCCP_2023](https://github.com/pachterlab/CGCCP_2023), packaged as
+  [cellgeni/biVI](https://github.com/cellgeni/biVI).
 - La Manno et al. 2018, RNA velocity of single cells, *Nature* 560:494,
   [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
 - Lopez, Regier, Cole, Jordan & Yosef 2018, Deep generative modeling for single-cell transcriptomics, *Nature

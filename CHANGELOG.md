@@ -23,8 +23,9 @@ minor version, anything else the patch.
   gradients are not all finite, leaving the weights as they were, and the summary counts them (`skipped_steps`): the
   bursty likelihood's gradient is infinite in float32 when a gene's unspliced mean falls below about 10⁻¹³, which made
   PBMC10K's training NaN at epoch 213 without it. New module `bivi` (`BIVI`), at
-  0.1.0, and image `quay.io/cellgeni/bivi:8e4b6c9`: biVI from pachterlab/CGCCP_2023 at that commit, on the
-  scvi-tools image. Method page: Methods › Embedding › biVI, with PBMC10K and the PBMC pair (their Velocyto counts
+  0.1.1, and image `quay.io/cellgeni/bivi:0.1.1`: the bivi package 0.1.1
+  ([cellgeni/biVI](https://github.com/cellgeni/biVI), biVI's code from pachterlab/CGCCP_2023 at commit 8e4b6c9,
+  packaged with the authors' agreement), on the scvi-tools image. Method page: Methods › Embedding › biVI, with PBMC10K and the PBMC pair (their Velocyto counts
   from STARsolo, `docs/_scripts/bivi/`).
 - **`--spliced_key` and `--unspliced_key`** (defaults `layers/spliced`, `layers/unspliced`): where each gene's
   spliced and unspliced counts are, `X` or a layer, several joined by commas summed
