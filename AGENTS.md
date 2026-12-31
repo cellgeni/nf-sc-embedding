@@ -149,8 +149,9 @@ Agreed at the end of the 2026 pipeline review; new code follows them, and code t
 ## Conventions
 
 - **Strict syntax and static types** (`nextflow.enable.types = true`) in every script.
-- **Modules** (46 in `modules/cellgeni/`, 43 of them published to the registry at 0.1.0 with release 0.5.0, and
-  `cellgeni/irods/getfile` from the registry) take one record and emit one, with no `meta` (the design rules):
+- **Modules** (46 in `modules/cellgeni/`, 43 of them published to the registry at 0.1.0 with release 0.5.0 and `bivi`
+  at 0.1.1 on 2026-12-31, and `cellgeni/irods/getfile` from the registry) take one record and emit one, with no
+  `meta` (the design rules):
   - an input record declares only what the script or config reads: `nnz: Long?` where `conf/modules.config` sizes
     memory by it, `engine: String?` for a tool that runs on both engines in one image (`scibmetrics/benchmark`, the
     six `scvitools/*` models, `bivi`);
