@@ -470,7 +470,8 @@ The maintainer's list after reviewing 0.2.0–0.5.0 (2026-12-19): refine what ex
 - to file in the standalone biVI package's repository once it exists: its bursty likelihood overflowing in float32
   (the module skips those steps until a fix);
 - a fix waiting upstream: snapATAC2's `select_features` keeps different tied features on AMD and Intel CPUs
-  (scverse/SnapATAC2#531, another user's issue; commented on 2026-12-31 with a CPU pair and a stable-sort fix).
+  (scverse/SnapATAC2#531, another user's issue; commented on 2026-12-31 with a CPU pair and a stable-sort fix, which is
+  pull request scverse/SnapATAC2#546).
   SNAPATAC2_SELECTFEATURES carries a stable copy of its ranking until a release fixes it;
 - nf-test 0.9.5 parses a `stage` block but never stages it (the pipeline tests link `tests/data` themselves);
 - Nextflow 26.10.8;
