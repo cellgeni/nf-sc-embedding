@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """biVI (Carilli et al. 2024): a variational autoencoder of each gene's unspliced and spliced counts, whose
 decoder gives the parameters of a model of transcription, splicing and degradation; its latent means are the
-embedding. Built on scvi-tools (pachterlab/CGCCP_2023's BIVI package); given a batch column, its decoder models the
-batch, as scVI's does.
+embedding. Built on scvi-tools (the bivi package, cellgeni/biVI: the authors' code from pachterlab/CGCCP_2023);
+given a batch column, its decoder models the batch, as scVI's does.
 
 Reads the unspliced and spliced counts of --adata (--unspliced-key and --spliced-key: X or layers/<name>, each
 several elements joined by commas, which are summed, such as layers/unspliced,layers/ambiguous) in the run's genes:
@@ -216,18 +216,8 @@ def last(table, column):
     return None
 
 
-def bivi_version():
-    """biVI's package version and the commit it was installed from (it has no release)."""
-    distribution = importlib.metadata.distribution("BIVI")
-    try:
-        commit = json.loads(distribution.read_text("direct_url.json") or "{}")["vcs_info"]["commit_id"][:7]
-    except (KeyError, TypeError, ValueError):
-        return distribution.version
-    return f"{distribution.version}+{commit}"
-
-
 def versions(*packages):
-    found = {"python": platform.python_version(), "biVI": bivi_version()}
+    found = {"python": platform.python_version(), "biVI": importlib.metadata.version("bivi")}
     for package in packages:
         try:
             found[package] = importlib.metadata.version(package)

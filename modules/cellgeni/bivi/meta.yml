@@ -1,6 +1,6 @@
 $schema: https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json
 name: cellgeni/bivi
-version: 0.1.0
+version: 0.1.1
 kind: Process
 description: >
   biVI, a variational autoencoder of each gene's unspliced and spliced counts trained with scvi-tools on CPU or GPU
@@ -25,8 +25,8 @@ requires:
   nextflow: ">=26.10.6"
 tools:
   - biVI:
-      description: Biophysical modelling of unspliced and spliced counts with variational autoencoders (pachterlab/CGCCP_2023's BIVI package, on scvi-tools).
-      homepage: https://github.com/pachterlab/CGCCP_2023
+      description: Biophysical modelling of unspliced and spliced counts with variational autoencoders, on scvi-tools (the bivi package, the authors' code from pachterlab/CGCCP_2023).
+      homepage: https://github.com/cellgeni/biVI
       license:
         - BSD-2-Clause
   - scvi-tools:
@@ -87,7 +87,7 @@ topics:
       description: versions topic, `biVI`.
     - name: version
       type: string
-      description: versions topic, biVI's package version and the commit it was installed from (it has no release), such as 0.1.0+8e4b6c9.
+      description: versions topic, the bivi package's version, such as 0.1.1.
   - - name: process
       type: string
       description: versions topic, the process name.
